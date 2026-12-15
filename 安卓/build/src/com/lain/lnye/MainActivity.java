@@ -852,7 +852,7 @@ public class MainActivity extends Activity {
          * 与相册选图走同一套校验/重编码/回读管线，返回 {ok,rel,error}。
          */
         @JavascriptInterface
-        public String downloadImageToProject(String urlStr, String dirRel) {
+        public String downloadImageToProject(String treeUri, String urlStr, String dirRel) {
             try {
                 if (urlStr == null || urlStr.trim().isEmpty()) return 失败("网址为空").toString();
                 String u = urlStr.trim();
@@ -860,7 +860,9 @@ public class MainActivity extends Activity {
                 if (!low.startsWith("http://") && !low.startsWith("https://")) {
                     return 失败("只支持 http(s) 开头的图片网址").toString();
                 }
-                if (当前项目treeUri == null || 当前项目treeUri.isEmpty()) {
+                // 优先用前端显式传入的项目 uri（与 writeFile/listTree 一致），为空再回退拦截器同步的当前项目
+                String 项目uri = (treeUri != null && !treeUri.trim().isEmpty()) ? treeUri.trim() : 当前项目treeUri;
+                if (项目uri == null || 项目uri.isEmpty()) {
                     return 失败("还没有打开项目文件夹").toString();
                 }
                 byte[] raw = 下载字节(u);
@@ -869,7 +871,7 @@ public class MainActivity extends Activity {
                 }
                 String 源ext = 取扩展名(u);
                 String 目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel.trim();
-                String rel = 校验重编码写入(raw, -1, 源ext, Uri.parse(当前项目treeUri), 目录);
+                String rel = 校验重编码写入(raw, -1, 源ext, Uri.parse(项目uri), 目录);
                 JSONObject r = new JSONObject();
                 r.put("ok", true);
                 r.put("rel", rel);
