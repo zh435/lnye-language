@@ -1,6 +1,6 @@
 /**
  * LNYE 鸿蒙后端测试（Node，无浏览器）
- * 运行：cd 02 && node 鸿蒙/测试.js
+ * 运行（仓库根目录）：node HarmonyOS/tools/鸿蒙生成测试.js
  */
 const fs = require('fs');
 const path = require('path');

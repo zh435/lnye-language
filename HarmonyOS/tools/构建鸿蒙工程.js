@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
  * 构建鸿蒙工程
- * 用法：node 构建鸿蒙工程.js <输入.lnye> [输出目录] [应用名] [页面名]
- * 例：  node 构建鸿蒙工程.js ../示例.lnye ./生成工程 "我的鸿蒙应用"
+ * 用法（在仓库根目录执行）：
+ *   node HarmonyOS/tools/构建鸿蒙工程.js HarmonyOS/tools/示例.lnye ./生成工程 "我的鸿蒙应用"
+ * 也可在 HarmonyOS/tools/ 目录内：node 构建鸿蒙工程.js 示例.lnye ./生成工程 "我的鸿蒙应用"
  *
  * 输出：一个可以直接用 DevEco Studio 打开的完整工程目录。
  */
 const fs = require('fs');
 const path = require('path');
-const { 编译鸿蒙 } = require('./核心.js');
+const { 编译鸿蒙 } = require('../../核心.js');
 
 const 参数 = process.argv.slice(2);
 if (!参数.length) {

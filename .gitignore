@@ -28,16 +28,17 @@ Thumbs.db
 *.bak
 *.bak.html
 
-# ===== DevEco / HarmonyOS 鸿蒙工程（HAP 产物与本地配置不入库）=====
-# 构建产物
-DevEco/**/oh_modules/
-DevEco/**/.hvigor/
-DevEco/**/.cxx/
-DevEco/**/build/
-# 本地 SDK / IDE / 签名配置（每台机器不同，切勿提交）
-DevEco/**/local.properties
-DevEco/**/.idea/
-# HAP / APP 安装包与签名材料
+# ===== HarmonyOS 鸿蒙专区（DevEco 工程 / 编译器 App，产物与密钥不入库）=====
+# DevEco 工程构建产物与本地 IDE / SDK 配置（每台机器不同，切勿提交）
+HarmonyOS/DevEco-Project/**/oh_modules/
+HarmonyOS/DevEco-Project/**/.hvigor/
+HarmonyOS/DevEco-Project/**/.cxx/
+HarmonyOS/DevEco-Project/**/build/
+HarmonyOS/DevEco-Project/**/local.properties
+HarmonyOS/DevEco-Project/**/.idea/
+# 鸿蒙编译器 App 的 APK 构建工作目录（复制的 assets / classes / out / 临时 apk）
+HarmonyOS/Compiler-App/build/
+# HAP / APP 安装包与签名材料（*.apk / *.keystore / *.idsig 已在上方全局忽略）
 *.hap
 *.app
 *.appspack

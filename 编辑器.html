@@ -286,6 +286,13 @@
   #sb-保存 { cursor: pointer; }
   #sb-保存点 { width: 7px; height: 7px; border-radius: 50%; background: #7dffb0; flex: none; }
   @media (max-width: 600px) {
+    .topbar { flex-wrap: wrap; height: auto; row-gap: 4px; padding-bottom: 6px; }
+    .crumb { flex: 1 1 120px; }
+    .top-actions { gap: 3px; }
+    .p-target { order: 9; flex-basis: 100%; justify-content: flex-start; padding: 2px; }
+    .p-tg { padding: 5px 12px; font-size: 12px; }
+    .tbtn { padding: 6px 7px; }
+    .tbtn.icon { padding: 6px; }
     #sb-保存文字 { display: none; }
     #sb-保存 { padding: 0 6px; }
     #sb-语言 { display: none; }
@@ -323,6 +330,11 @@
     background: transparent; color: var(--次要);
   }
   .p-tab.active { background: var(--主色浅); color: var(--主色); border-color: #d3e0ff; font-weight: 600; }
+  .p-target { display: flex; gap: 2px; padding: 2px; background: #eef2f9; border-radius: 9px; flex: none; }
+  .p-tg { border: 0; background: transparent; font-family: inherit; font-size: 12px; color: #64748b; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+  .p-tg.active { background: #fff; color: var(--主色); font-weight: 600; box-shadow: 0 1px 3px rgba(31,36,48,.12); }
+  #鸿蒙条 { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; color: #7c4a03; background: #fff8e6; border-bottom: 1px solid #ffe2a8; }
+  #鸿蒙条[hidden] { display: none; }
   .preview-status { flex: 1; min-width: 0; font-size: 11.5px; color: var(--次要); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
   .preview-status.ok { color: var(--成功); }
   .preview-status.err { color: var(--危险); font-weight: 600; }
@@ -550,6 +562,10 @@
         <span class="crumb-sep" id="面包屑分隔" hidden>/</span>
         <span class="crumb-file" id="面包屑文件" hidden>未命名.lnye</span>
       </div>
+      <div class="p-target" title="编译目标：网页 HTML / 鸿蒙 ArkTS">
+        <button class="p-tg active" data-目标="web">网页</button>
+        <button class="p-tg" data-目标="harmony">鸿蒙</button>
+      </div>
       <div class="top-actions">
         <label class="switch" title="输入后自动编译">
           <input type="checkbox" id="自动编译" checked>自动
@@ -602,8 +618,10 @@
             <button class="p-tab" data-面板="代码">生成代码</button>
           </div>
           <button class="tbtn" id="导出HTML" title="导出图片全部内联的单文件 HTML（离线可看）"><span data-ico="download" class="ic-slot"></span>HTML</button>
+          <button class="tbtn" id="导出鸿蒙" hidden title="导出 DevEco Studio 工程（zip）"><span data-ico="download" class="ic-slot"></span>鸿蒙工程</button>
           <div class="preview-status" id="状态">就绪</div>
         </div>
+        <div id="鸿蒙条" hidden><span data-ico="code" class="ic-slot"></span><span id="鸿蒙条文字">鸿蒙预览（近似）：界面按 ArkUI 规则排的，真正效果要用 DevEco 跑。点右上「鸿蒙工程」导出 .ets 工程。</span></div>
         <div class="preview-body">
           <iframe id="预览" title="预览"></iframe>
           <pre id="代码输出" hidden></pre>
@@ -668,7 +686,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v0.9.6</span>
+        <span class="sb-item" id="sb-版本">v1.0.0</span>
       </div>
     </footer>
   </div>
@@ -1726,6 +1744,41 @@ js {
     调度编译();
   }
 
+  // 把一份 HTML 送进预览区：App 走原生拦截器 + 虚拟文档，电脑/旧版走 srcdoc 内联
+  function 显示预览html(html, 代码文本) {
+    if (v9支持拦截预览()) {
+      // v0.9.6 App 原生拦截器预览：虚拟文档地址 + <base>，浏览器原生解析本地/网络路径，不再正则替换 HTML
+      const 桥 = v9桥();
+      const P = v9项目();
+      const 目录 = v9当前文件目录();
+      try { 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
+      const 文档html = v9注入预览Base(html, 目录);
+      try { 桥.setPreviewHtml(文档html); } catch (e) {}
+      预览.removeAttribute('srcdoc');
+      预览.src = v9虚拟文档Url(目录);
+      代码输出.textContent = 代码文本 || html;
+      v9异步检查图片(html);
+    } else {
+      // 电脑网页 / 旧版 App：srcdoc + 本地 base64 内联降级（网络图保留在线加载）
+      let 预览html = html;
+      try {
+        const 内联 = v9内联本地(html);
+        预览html = 内联.html;
+        if (内联.失败 && 内联.失败.length) {
+          // 显示「代码里写的路径 → 实际查找的项目根路径（原因）」，方便定位是目录不对还是文件缺失
+          const 明细 = 内联.失败.slice(0, 3).map(function (f) {
+            return f.raw + ' → ' + f.rel + '（' + f.error + '）';
+          }).join('；');
+          console.warn('[LNYE图片] 未内联的本地图：', 内联.失败);
+          window.LNYE提示('有 ' + 内联.失败.length + ' 张本地图没读到：' + 明细, 7000);
+        }
+      } catch (e) { 预览html = html; }
+      预览.removeAttribute('src');
+      预览.srcdoc = 预览html;
+      代码输出.textContent = 代码文本 || 预览html;
+    }
+  }
+
   function 编译() {
     const 源码 = 代码.value;
     if (!源码.trim()) {
@@ -1748,6 +1801,35 @@ js {
     }
     显示错误('');
     上次成功 = true;
+
+    // ---- 鸿蒙目标：编译成 ArkTS / ArkUI 工程 ----
+    if (当前目标 === '鸿蒙') {
+      let 鸿;
+      try {
+        const 文件名 = (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE';
+        鸿 = window.LNYE.编译鸿蒙(源码, { 标题: 'LNYE 编辑器', 应用名: 文件名 + ' · 鸿蒙' });
+      } catch (err) {
+        上次成功 = false;
+        显示错误(err.信息 ? ('第 ' + err.行 + ' 行第 ' + err.列 + ' 列：' + err.信息) : (err.message || String(err)));
+        设状态('鸿蒙编译失败', 'err');
+        return;
+      }
+      上次鸿蒙工程 = 鸿;
+      设状态('鸿蒙编译成功', 'ok', 鸿.文件.length + ' 个文件 · ' + 鸿.node数 + ' 个节点 · ' + 鸿.耗时 + 'ms');
+      提示.style.display = 'none';
+      鸿蒙提示条.hidden = false;
+      导出鸿蒙按钮.hidden = false;
+      导出HTML.hidden = true;
+      显示预览html(鸿.预览html, 鸿.ets);
+      切面板('预览');
+      切页('预览');
+      if (鸿.警告 && 鸿.警告.length) {
+        window.LNYE提示(鸿.警告.length + ' 条属性没映射到 ArkUI（已忽略，不影响编译）：' + 鸿.警告.slice(0, 2).join('；'), 6500);
+      }
+      if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
+      return;
+    }
+
     if (结果.类型 === '后端') {
       设状态('后端服务已生成', 'back', '手机端不能运行 Node，请到电脑端 node 服务.js');
       代码输出.textContent = 结果.代码;
@@ -1755,42 +1837,183 @@ js {
       切面板('代码');
     } else {
       上次编译HTML = 结果.html; // 保留原始（含相对路径），导出单文件时再做全内联
-      if (v9支持拦截预览()) {
-        // v0.9.6 App 原生拦截器预览：虚拟文档地址 + <base>，浏览器原生解析本地/网络路径，不再正则替换 HTML
-        const 桥 = v9桥();
-        const P = v9项目();
-        const 目录 = v9当前文件目录();
-        try { 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
-        const 文档html = v9注入预览Base(结果.html, 目录);
-        try { 桥.setPreviewHtml(文档html); } catch (e) {}
-        预览.removeAttribute('srcdoc');
-        预览.src = v9虚拟文档Url(目录);
-        代码输出.textContent = 结果.html;
-        v9异步检查图片(结果.html);
-      } else {
-        // 电脑网页 / 旧版 App：srcdoc + 本地 base64 内联降级（网络图保留在线加载）
-        let 预览html = 结果.html;
-        try {
-          const 内联 = v9内联本地(结果.html);
-          预览html = 内联.html;
-          if (内联.失败 && 内联.失败.length) {
-            // 显示「代码里写的路径 → 实际查找的项目根路径（原因）」，方便定位是目录不对还是文件缺失
-            const 明细 = 内联.失败.slice(0, 3).map(function (f) {
-              return f.raw + ' → ' + f.rel + '（' + f.error + '）';
-            }).join('；');
-            console.warn('[LNYE图片] 未内联的本地图：', 内联.失败);
-            window.LNYE提示('有 ' + 内联.失败.length + ' 张本地图没读到：' + 明细, 7000);
-          }
-        } catch (e) { 预览html = 结果.html; }
-        预览.removeAttribute('src');
-        预览.srcdoc = 预览html;
-        代码输出.textContent = 预览html;
-      }
+      显示预览html(结果.html);
       设状态('编译成功', 'ok', 结果.node数 + ' 个节点 · ' + 结果.耗时 + 'ms');
       提示.style.display = 'none';
     }
     if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
   }
+  // ===================== 鸿蒙目标（v1.0.0） =====================
+  let 当前目标 = '网页';
+  try { if (localStorage.getItem('lnye.target.v1') === 'harmony') 当前目标 = '鸿蒙'; } catch (e) {}
+  let 上次鸿蒙工程 = null;
+  const 导出鸿蒙按钮 = $('导出鸿蒙');
+  const 鸿蒙提示条 = $('鸿蒙条');
+
+  // ---- 纯 JS 打 ZIP（store 不压缩 + CRC32 + UTF-8 文件名），不引任何外部库 ----
+  const CRC表 = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function CRC32(字节) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < 字节.length; i++) c = CRC表[(c ^ 字节[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function 文本到字节(文本) { return new TextEncoder().encode(文本); }
+  function base64到字节(b64) {
+    const 纯 = String(b64 || '').replace(/[^A-Za-z0-9+/=]/g, '');
+    const bin = atob(纯);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function 打包ZIP(文件列表) {
+    const 块 = [];
+    const 目录 = [];
+    let 偏移 = 0;
+    for (const f of 文件列表) {
+      const 名 = 文本到字节(f.路径);
+      const 数据 = f.base64 ? base64到字节(f.base64) : 文本到字节(f.文本 || '');
+      const crc = CRC32(数据);
+      const 本地 = new Uint8Array(30 + 名.length);
+      const lv = new DataView(本地.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);        // version needed
+      lv.setUint16(6, 0x0800, true);    // UTF-8 文件名
+      lv.setUint16(8, 0, true);         // store
+      lv.setUint16(10, 0, true);        // time
+      lv.setUint16(12, 0, true);        // date
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, 数据.length, true);
+      lv.setUint32(22, 数据.length, true);
+      lv.setUint16(26, 名.length, true);
+      lv.setUint16(28, 0, true);
+      本地.set(名, 30);
+
+      const 中 = new Uint8Array(46 + 名.length);
+      const cv = new DataView(中.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);        // made by
+      cv.setUint16(6, 20, true);        // needed
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, 数据.length, true);
+      cv.setUint32(24, 数据.length, true);
+      cv.setUint16(28, 名.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, 偏移, true);
+      中.set(名, 46);
+
+      块.push(本地, 数据);
+      目录.push(中);
+      偏移 += 本地.length + 数据.length;
+    }
+    let 目录长 = 0;
+    目录.forEach(function (c) { 目录长 += c.length; });
+    const 结束 = new Uint8Array(22);
+    const ev = new DataView(结束.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, 文件列表.length, true);
+    ev.setUint16(10, 文件列表.length, true);
+    ev.setUint32(12, 目录长, true);
+    ev.setUint32(16, 偏移, true);
+    ev.setUint16(20, 0, true);
+    return new Blob(块.concat(目录, [结束]), { type: 'application/zip' });
+  }
+
+  function Blob到base64(blob) {
+    return new Promise(function (解决, 拒绝) {
+      const fr = new FileReader();
+      fr.onload = function () {
+        const 全 = String(fr.result || '');
+        const 逗号 = 全.indexOf(',');
+        解决(逗号 >= 0 ? 全.slice(逗号 + 1) : 全);
+      };
+      fr.onerror = function () { 拒绝(fr.error || new Error('读取失败')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  async function 导出鸿蒙工程() {
+    if (!上次鸿蒙工程) { window.LNYE提示('先点「编译」生成鸿蒙工程，再导出', 4000); return; }
+    const 名 = String(上次鸿蒙工程.应用名 || 'LNYE鸿蒙工程').replace(/[\\/:*?"<>|]/g, '_') + '.zip';
+    let zip;
+    try { zip = 打包ZIP(上次鸿蒙工程.文件); }
+    catch (e) { window.LNYE提示('打包失败：' + (e.message || e), 6000); return; }
+
+    // App 内：走原生桥把二进制写进当前项目根目录（WebView 里 blob 下载不可靠）
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (桥 && 桥.writeFileBase64 && P && P.当前项目 && P.当前项目.uri) {
+      try {
+        const b64 = await Blob到base64(zip);
+        const r = JSON.parse(桥.writeFileBase64(P.当前项目.uri, 名, b64, 'application/zip'));
+        if (r && r.ok) { window.LNYE提示('已写入项目根目录：' + 名 + '\n传到电脑解压，DevEco Studio → Open 打开这个文件夹即可', 8000); return; }
+        window.LNYE提示('写入项目失败：' + ((r && r.error) || '未知原因'), 7000);
+        return;
+      } catch (e) {
+        window.LNYE提示('写入项目异常：' + (e.message || e), 7000);
+        return;
+      }
+    }
+
+    // 电脑网页 / 桌面版：直接下载
+    const url = URL.createObjectURL(zip);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 名;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    window.LNYE提示('已下载 ' + 名 + '（' + 上次鸿蒙工程.文件.length + ' 个文件），解压后用 DevEco 打开', 7000);
+  }
+
+  function 切换目标(目标) {
+    当前目标 = 目标 === 'harmony' ? '鸿蒙' : '网页';
+    try { localStorage.setItem('lnye.target.v1', 当前目标 === '鸿蒙' ? 'harmony' : 'web'); } catch (e) {}
+    document.querySelectorAll('.p-tg').forEach(function (b) {
+      b.classList.toggle('active', (当前目标 === '鸿蒙') === (b.getAttribute('data-目标') === 'harmony'));
+    });
+    if (当前目标 === '鸿蒙') {
+      导出HTML.hidden = true;
+      鸿蒙提示条.hidden = !上次鸿蒙工程;
+      导出鸿蒙按钮.hidden = !上次鸿蒙工程;
+    } else {
+      导出HTML.hidden = false;
+      导出鸿蒙按钮.hidden = true;
+      鸿蒙提示条.hidden = true;
+    }
+    if (代码.value.trim()) 编译();
+    else 设状态('已切到' + 当前目标 + '目标', 'ok');
+  }
+
+  document.querySelectorAll('.p-tg').forEach(function (b) {
+    b.addEventListener('click', function () { 切换目标(b.getAttribute('data-目标')); });
+  });
+  (function 恢复目标UI() {
+    document.querySelectorAll('.p-tg').forEach(function (b) {
+      b.classList.toggle('active', (当前目标 === '鸿蒙') === (b.getAttribute('data-目标') === 'harmony'));
+    });
+    if (当前目标 === '鸿蒙') { 导出HTML.hidden = true; }
+  })();
+  if (导出鸿蒙按钮) 导出鸿蒙按钮.addEventListener('click', 导出鸿蒙工程);
+
   function 调度编译() {
     clearTimeout(编译计时器);
     编译计时器 = setTimeout(function () { if (自动编译.checked) 编译(); }, 450);
@@ -2760,7 +2983,7 @@ js {
   <div class="m-panel" role="dialog" aria-label="LNYE 手册">
     <div class="m-head">
       <div>
-        <div class="m-title">LNYE 玲语言 · 完整手册<span>v0.7</span></div>
+        <div class="m-title">LNYE 玲语言 · 完整手册<span>v1.0.0</span></div>
         <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文块 + 标准 HTML 双语法，可混用</div>
       </div>
       <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
@@ -2778,6 +3001,7 @@ js {
       <a href="#m-editor">编辑器</a>
       <a href="#m-backend">后端</a>
       <a href="#m-err">报错</a>
+      <a href="#m-harmony">鸿蒙</a>
     </nav>
 
     <div class="m-body">
@@ -3222,7 +3446,57 @@ js {
         <tr><td>手机上点保存没写进文件夹</td><td>先在「文件」页或 ☰ 抽屉添加并选中一个项目文件夹；未关联项目的标签会走下载，需在文件管理里把下载的文件移回项目目录</td></tr>
       </table></div>
 
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.6 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
+      <h2 id="m-harmony">十三、鸿蒙原生（ArkTS）目标 · v1.0.0 新增</h2>
+      <p>同一个「编译」按钮，目标切到<b>鸿蒙</b>，产出的就不是 HTML，而是<b>ArkTS + ArkUI 声明式页面（.ets）</b>，外加一整套 DevEco Studio 工程。点「鸿蒙工程」导出 zip，传到电脑解压 → DevEco Studio 里 <b>File → Open</b> 选这个文件夹 → 自动签名 → Run，就能装到华为手机上。</p>
+
+      <h3>1. 组件对照（中文标签 → ArkUI）</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>你写的</th><th>鸿蒙产物</th><th>说明</th></tr>
+        <tr><td>页面 / 容器 / 卡片 / 列 / div</td><td>Column</td><td>纵向排列</td></tr>
+        <tr><td>行 / 头部 / 页脚 / 导航 / header</td><td>Row</td><td>横向排列，支持 <code>间隔</code> → Row({ space })</td></tr>
+        <tr><td>文字 / 段落 / 标题 / h1~h6</td><td>Text</td><td>字号、颜色、字重、行高、对齐全部映射</td></tr>
+        <tr><td>图片</td><td>Image</td><td>本地图 → <code>$r('app.media.xxx')</code>，网络图原样 URL 直连</td></tr>
+        <tr><td>按钮</td><td>Button</td><td>有圆角时自动 ButtonType.Normal（否则鸿蒙按钮是胶囊形）</td></tr>
+        <tr><td>输入框 / 文本域</td><td>TextInput / TextArea</td><td><code>占位</code> → placeholder，<code>类型</code> → InputType</td></tr>
+        <tr><td>列表 / 项</td><td>List / ListItem</td><td>子元素自动包一层 ListItem</td></tr>
+        <tr><td>分割线 / 复选框 / 单选框 / 滑块 / 进度条</td><td>Divider / Checkbox / Radio / Slider / Progress</td><td>直接对应</td></tr>
+        <tr><td>表格 / 表格行 / 单元格</td><td>Column / Row / Text</td><td>鸿蒙没有 table，按行列拍平</td></tr>
+        <tr><td>视频</td><td>Video({ src })</td><td>需在 module.json5 申请网络权限</td></tr>
+      </table></div>
+
+      <h3>2. 属性怎么变</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE</th><th>ArkUI</th></tr>
+        <tr><td>宽 / 高（数字）</td><td><code>.width(200)</code>（vp，不用写单位）</td></tr>
+        <tr><td>宽 = "100%"</td><td><code>.width('100%')</code></td></tr>
+        <tr><td>背景色 / 颜色 / 边框色</td><td>颜色名自动转十六进制，<code>.backgroundColor('#2F6BFF')</code></td></tr>
+        <tr><td>圆角 / 内边距 / 外边距</td><td><code>.borderRadius()</code> / <code>.padding()</code> / <code>.margin()</code>（支持四边不同）</td></tr>
+        <tr><td>边框 = "1px solid #ccc"</td><td><code>.border({ width: 1, color: '#cccccc', style: BorderStyle.Solid })</code></td></tr>
+        <tr><td>阴影 = "0 6px 18px rgba(...)"</td><td><code>.shadow({ radius, color, offsetX, offsetY })</code></td></tr>
+        <tr><td>居中 / 弹性 / 主轴对齐 / 交叉轴对齐</td><td><code>.justifyContent()</code> / <code>.alignItems()</code>，自动判断 Row 还是 Column</td></tr>
+        <tr><td>上 / 下 / 左 / 右（无绝对定位）</td><td>转成 <code>.margin({ top/bottom/left/right })</code>；只有写了 <code>位置="绝对"</code> 才用 position</td></tr>
+        <tr><td>透明度 / 层级 / 可见</td><td><code>.opacity()</code> / <code>.zIndex()</code> / <code>.visibility()</code></td></tr>
+      </table></div>
+
+      <h3>3. 交互：鸿蒙没有 DOM，所以编成 @State</h3>
+      <p><code>点击</code> 里写 <code>改文字</code> / <code>显示</code> / <code>隐藏</code> / <code>切换显示</code> / <code>改样式</code>，编译器会先在 <code>struct</code> 顶部生成 <code>@State 文字_xxx</code>、<code>@State 显示_xxx</code>，再把按钮的 <code>onClick</code> 改成给状态赋值 —— 点一下界面真的会变，不是假效果。其他事件：</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE</th><th>鸿蒙</th></tr>
+        <tr><td>提示 = "内容"</td><td><code>promptAction.showToast({ message })</code></td></tr>
+        <tr><td>打开 / 跳转 = "网址"</td><td><code>this.打开网址(url)</code>（Want 拉起系统浏览器）</td></tr>
+        <tr><td>请求 = "接口"</td><td><code>this.发请求(url)</code>（@kit.NetworkKit + Toast 回显）</td></tr>
+        <tr><td>执行 / 脚本</td><td>无法直译，生成注释提示你改写（鸿蒙不接受 eval）</td></tr>
+      </table></div>
+
+      <h3>4. 图片：本地图要拷一次</h3>
+      <p>网络图（http/https）在鸿蒙里<b>直接能用</b>，和网页一样。本地图因为要打进 HAP 资源，导出包里会生成一张清单：<code>images/tou.jpg → tou.png</code>，把原图改好名字放进 <code>entry/src/main/resources/base/media/</code> 即可。清单也在 zip 里的「鸿蒙导入说明.md」。</p>
+
+      <h3>5. 命令行 / 批量生成</h3>
+      <pre>node 构建鸿蒙工程.js 示例.lnye ./我的工程 "应用名"</pre>
+      <p>不用打开编辑器也能出工程；生成的目录直接用 DevEco 打开。</p>
+      <div class="m-note">能力边界：手机 App 和网页里只能生成工程 + 做网页近似预览（云主机跑不了 DevEco）。真机效果以你在 DevEco 里 Run 的结果为准。老项目不受影响：目标切回<b>网页</b>，产出还是原来的 HTML/CSS/JS。</div>
+
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v1.0.0 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
     </div>
   </div>
 </div>

@@ -1,4 +1,4 @@
-# LNYE · 玲语言 v0.9.6
+# LNYE · 玲语言 v1.0.0
 
 > LAIN 玲音集团 · 领樾科技 自研全栈声明式语言
 > **前端**：用中文写页面 → 编译成 HTML + CSS + JS
@@ -20,13 +20,16 @@
 >
 > **v0.9.6 预览彻底改回"浏览器原生读法"，本地图 / 网络图都直接显示，不再一遍遍做路径换算和正则内联**：① App 内预览改用 **WebView 原生资源拦截器 + 虚拟项目域名**（预览文档地址 `https://lnye.local/<当前 .lnye 所在目录>/__preview__`，并注入一致的 `<base href="https://lnye.local/<目录>/">`），预览里的 `<img src="images/a.jpg">`、`../images/a.jpg`、`./a.jpg`、`/images/a.jpg` 全部按**原生 HTML 规则**由浏览器自己解析（`../`、中文、空格、query 都不用编辑器算），拦截器只把该域名下的请求映射到 SAF 项目文件；新增不依赖 Android 的纯函数类 `资源路径.java` 负责 URL 规范化（去 query/fragment、URL 解码、栈式处理 `.`/`..`、根不逃逸）、预览文档判定和 MIME 猜测；真实 `http(s)` 网络图、`file:///android_asset` 编辑器自身资源、data/blob 一律 `return null` 放行。② 因此**在线图 / 网络图在 App 预览里直接联网显示**（WebSettings 已开 `MIXED_CONTENT_ALWAYS_ALLOW`，http 图也能在 https 虚拟预览页加载），旧代码里的 `../images/` 写法天然兼容，根治此前"正则替换把路径改坏、多标签 / 异步编译竞态算错基准"的反复出错。③ 新增 **「＋网址下载」**：项目图片浏览器路径栏、选图失败弹层都能粘贴图片网址，Java 端 `downloadImageToProject(项目uri, 网址, 目录)` 下载后走与相册选图同一套"魔数 + 大小 + 可解码校验 → 解码 → EXIF 矫正 → 最长边 1280 → 铺白底 → 重编码标准 JPEG → 回读校验"管线存进项目（默认 `images/`，浏览器里发起则存当前浏览目录），坏图 / 非图片 / 失效链接不会落盘；从选图失败弹层发起的，下载成功后直接插入光标处。④ 编译后异步做一次本地图存在性 / 完整性检查（不阻塞预览），缺失或坏图在顶部明确提示「代码路径 → 实际项目根路径（原因）」。⑤ 电脑网页 / 旧版 App 没有拦截桥时自动降级为原来的 `srcdoc + 本地 base64 内联`，导出单文件仍把本地图 + 网络图全部下载内联。⑥ 项目选择 / 自动选中 / 新建 / 移除都会把当前项目 treeUri 同步给拦截器，预览始终读当前项目。后台验证：Java `资源路径` 纯函数 **40 项单测全过**；前端 **29 项无头测试全过**（有桥虚拟预览端到端：base 注入、iframe 虚拟 URL、浏览器原生把 `iOS/../images/b.jpg` 规范成 `/images/b.jpg` 并发起请求、网址下载三参桥 / 失败保留 / 非法网址拦截、v0.9.5 保存防串写回归、无桥 srcdoc 降级）；`javac --release 8` 与 APK 构建通过，APK versionCode 18 / 0.9.6，签名 SHA-256 与 v0.4→v0.9.5 完全一致，可同签名覆盖安装。说明：云主机无模拟器 / 真机，`shouldInterceptRequest` 虚拟域名拦截、SAF 多级目录读取、网络图原生加载的真机表现仍需装 v0.9.6 实测；若个别华为 WebView 拦截异常，预览会自动 / 可回退到 v0.9.5 的 base64 内联方案（导出不受影响）。
 
+> **v1.0.0 双后端：同一份中文代码，可编成网页，也可编成鸿蒙原生（ArkTS / ArkUI）**。顶栏新增「网页 / 鸿蒙」目标切换，切到鸿蒙编译即产出 `@Entry @Component struct` 的 `.ets` 页面 + 一整套可直接用 DevEco Studio 打开的 18 文件工程，预览条「鸿蒙工程」可导出 zip；鸿蒙后端 82 项 Node 断言全过。**「LNYE 鸿蒙编译器」作为独立安卓 App 发行**：包名 `com.lain.lnye.harmony`、versionName 1.0.0 / versionCode 1、独立签名（证书 SHA-256 `c32b6b54…52ca9cc`），与主 App `com.lain.lnye` 互不覆盖、可同时安装，图标带 HarmonyOS 角标。鸿蒙相关内容已统一归拢到 [`HarmonyOS/`](HarmonyOS/README.md) 专区，发布见 [`harmony-v1.0.0`](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.0)。
+
 ---
 
 ## 一、三种用法，随你挑
 
 | 方式 | 怎么开 | 适合 |
 | --- | --- | --- |
-| **手机 App** | 安装 `LNYE编译器.apk`（v0.9.6，同签名可直接覆盖安装） | 躺床上改代码、看效果、查手册 |
+| **手机 App（网页版）** | 安装 `LNYE编译器.apk`（v0.9.6，同签名可覆盖安装） | 躺床上改代码、看效果、查手册 |
+| **手机 App（鸿蒙编译器）** | 安装 `LNYE鸿蒙编译器.apk`（**v1.0.0**，独立包名 `com.lain.lnye.harmony` + 独立签名，与网页版可同时装） | 手机上编译 / 导出鸿蒙 DevEco 工程 |
 | **电脑界面** | 双击 `编辑器.html` | 日常写页面，实时预览 |
 | **命令行** | `node 编译器.js 源码.lnye 输出.html` | 批量编译、跑后端服务 |
 
@@ -314,8 +317,8 @@ node 服务.js
 2. 没有数组、函数定义、对象嵌套（后端 `返回 = { }` 只支持一层）。
 3. 同一个元素重复写 `文字`/`内容`，**后者覆盖前者**，暂不支持 `内容 +=` 追加；多段文字请拆成多个子元素或多个卡片。
 4. 接口暂不支持路径参数（`/api/user/:id`）、Cookie、数据库。
-5. 后端只生成 Node 版本，还没有 ArkTS / 鸿蒙那一支。
-6. APK 是 WebView 壳：能通过 SAF 读写**你授权的文件夹**、管理多项目，但手机里仍不能跑 Node 后端（后端要回电脑 `node 服务.js`）；纯血鸿蒙 HarmonyOS NEXT 不能装 APK（需要 HAP，后续做）。
+5. 后端只生成 Node 版本；鸿蒙目标只编界面（`服务{}` 会明确报错），且 App 内无法真跑 ArkUI，只能做结构校验 + 网页近似预览（v1.0.0 已新增鸿蒙 ArkTS / ArkUI 前端后端，见 [`HarmonyOS/`](HarmonyOS/README.md)）。
+6. APK 是 WebView 壳：能通过 SAF 读写**你授权的文件夹**、管理多项目，但手机里仍不能跑 Node 后端（后端要回电脑 `node 服务.js`）；纯血鸿蒙 HarmonyOS NEXT 不能装安卓 APK（本编辑器是安卓壳），但你写的 LNYE 代码现在能编成鸿蒙 HAP 工程，用 DevEco Studio 打包即可。
 7. `css {}` / `js {}` 块目前只支持写在顶层；块内花括号配对按字符串/注释识别，特别复杂的 JS 建议拆独立文件。
 
 ---
@@ -343,7 +346,7 @@ node 服务.js
 
 - 数组 + `遍历 列表 用 项`、函数、`内容 +=` 追加、样式块继承
 - 接口路径参数、请求体解析、JSON 返回自动识别
-- ArkTS / HAP 生成器（同一份 `.lnye` 出鸿蒙页面）
+- ~~ArkTS / HAP 生成器（同一份 `.lnye` 出鸿蒙页面）~~ → **v1.0.0 已完成**，见 [`HarmonyOS/`](HarmonyOS/README.md)
 - VSCode 语法高亮插件
 - 真桌面 IDE（Electron，文件树、多标签、调试）
 
@@ -353,13 +356,12 @@ node 服务.js
 
 ```
 lnye-language/
-├── LNYE编译器.html    # 单文件网页（核心已内联，双击即用、可单独发人，v0.9.6）
-├── 编辑器.html        # 电脑开发版界面（含手册，需同目录 核心.js，v0.9.6 自动保存 + 完整补全 + 图片资源）
-├── 核心.js            # 编译器核心：词法 / 语法 / 前端生成 / 后端生成 / 全部映射表
+├── LNYE编译器.html    # 单文件网页（核心已内联，双击即用、可单独发人，v1.0.0）
+├── 编辑器.html        # 电脑开发版界面（含手册，需同目录 核心.js，v1.0.0：网页/鸿蒙目标切换 + 鸿蒙预览 + 工程导出）
+├── 核心.js            # 编译器核心：词法 / 语法 / 前端生成(HTML) / 后端生成(Node) / 鸿蒙生成(ArkTS) / 全部映射表
 ├── 编译器.js          # 命令行入口（node 编译器.js 源码.lnye 输出.html）
 ├── 服务.js            # 后端编译产物（零依赖 Node 服务，可直接运行）
 ├── 构建单文件.js      # 把 编辑器.html + 核心.js 内联成单文件网页（node 构建单文件.js）
-├── 构建鸿蒙工程.js    # 把 .lnye 编译成完整 DevEco 鸿蒙工程（node 构建鸿蒙工程.js 输入.lnye 输出目录 应用名）
 ├── 示例.lnye          # 前端示例
 ├── 服务.lnye          # 后端示例
 ├── 生成结果.html      # 前端编译产物示例
@@ -367,19 +369,21 @@ lnye-language/
 ├── 编译.bat           # Windows 只编译前端
 ├── 界面截图.png / 预览截图.png
 ├── 桌面版/            # Electron 桌面版源码（main.js / preload.js / package.json / 图标 / 构建说明）
-├── 安卓/              # APK 工程源码（AndroidManifest、Java 源码、图标资源、build_apk.sh）
-│   └── build/         # 构建工作目录：res 源资源 + src 源码（含 资源路径.java）；out/classes/assets 与 keystore 不入库
-├── DevEco/            # 鸿蒙 HarmonyOS 工程（ArkTS/ArkUI，DevEco Studio 打开可构建 HAP，详见 DevEco/README.md）
+├── 安卓/              # 主「LNYE 编译器」APK 工程源码（com.lain.lnye，AndroidManifest / Java / 图标 / build_apk.sh）
+├── HarmonyOS/         # ★鸿蒙专区（详见 HarmonyOS/README.md）
+│   ├── DevEco-Project/   # 生成好的 18 文件 DevEco Stage 工程（DevEco Studio 打开可构建 HAP）
+│   ├── Compiler-App/     # 「LNYE 鸿蒙编译器」安卓 App 源码（com.lain.lnye.harmony v1.0.0，独立签名）
+│   └── tools/            # 鸿蒙生成器 CLI（构建鸿蒙工程.js）+ 82 项测试 + 示例.lnye
 ├── LICENSE            # Apache License 2.0
 ├── .gitignore
 └── README.md
 ```
 
-> APK 安装包与 Windows 桌面版打包产物在 [GitHub Releases](https://github.com/zh435/lnye-language/releases) 下载，不放入源码仓库；安卓签名 `keystore` 由构建者自行生成并妥善保管，**绝不入库**（构建方法见 `安卓/build_apk.sh` 顶部注释）。
+> APK 安装包与 Windows 桌面版打包产物在 [GitHub Releases](https://github.com/zh435/lnye-language/releases) 下载，不放入源码仓库；安卓签名 `keystore` 由构建者自行生成并妥善保管，**绝不入库**（主 App 构建见 `安卓/build_apk.sh`，鸿蒙编译器 App 构建见 [`HarmonyOS/Compiler-App/README.md`](HarmonyOS/Compiler-App/README.md)）。鸿蒙编译器 v1.0.0 与 DevEco 工程 zip 见 [harmony-v1.0.0 Release](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.0)。
 
 改语法只动 `核心.js` 一个文件，界面、命令行、App 三端同时生效；App 里的手册内容写在 `编辑器.html` 内，随包一起更新。
 
-> **鸿蒙 / HAP 目标**：`核心.js` 内置 `编译鸿蒙()`，同一份 `.lnye` 可生成完整 DevEco Studio 工程（ArkTS / ArkUI），放在 [`DevEco/`](DevEco/README.md)。仓库只含工程源码与图标，**不含 `.hap` 二进制**——HAP 需在本地电脑用 DevEco Studio 5.0（API 12+）打开 `DevEco/`、自动签名后构建，步骤见 [`DevEco/README.md`](DevEco/README.md)；生成器 82 项 Node 无头测试见 `DevEco/tools/`。
+> **鸿蒙 / HAP 目标**：`核心.js` 内置 `编译鸿蒙()`，同一份 `.lnye` 可生成完整 DevEco Studio 工程（ArkTS / ArkUI），鸿蒙相关内容已统一归拢到 [`HarmonyOS/`](HarmonyOS/README.md) 专区（`DevEco-Project/` 工程、`Compiler-App/` 鸿蒙编译器 App 源码、`tools/` 生成器与 82 项测试）。仓库只含工程源码与图标，**不含 `.hap` 二进制**——HAP 需在本地电脑用 DevEco Studio 5.0（API 12+）打开 `HarmonyOS/DevEco-Project/`、自动签名后构建，步骤见 [`HarmonyOS/DevEco-Project/README.md`](HarmonyOS/DevEco-Project/README.md)。
 
 ---
 
@@ -389,6 +393,9 @@ lnye-language/
 
 - 源码仓库：<https://github.com/zh435/lnye-language>
 - 最新版本下载（APK / 单文件网页）：<https://github.com/zh435/lnye-language/releases>
-- 安卓 APK 自行构建：见 `安卓/build_apk.sh`（需自备 Android SDK、JDK 17 与签名 keystore）
-- 鸿蒙 HAP 自行构建：见 `DevEco/README.md`（需自备 DevEco Studio 5.0 / HarmonyOS SDK，HAP 本地编译，仓库不提供二进制）
+- 鸿蒙编译器 v1.0.0（安卓 APK + DevEco 工程 zip）：<https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.0>
+- 鸿蒙专区说明：见 [`HarmonyOS/README.md`](HarmonyOS/README.md)
+- 主 App 安卓 APK 自行构建：见 `安卓/build_apk.sh`（需自备 Android SDK、JDK 17 与签名 keystore）
+- 鸿蒙编译器 App 自行构建：见 [`HarmonyOS/Compiler-App/README.md`](HarmonyOS/Compiler-App/README.md)
+- 鸿蒙 HAP 自行构建：见 [`HarmonyOS/DevEco-Project/README.md`](HarmonyOS/DevEco-Project/README.md)（需自备 DevEco Studio 5.0 / HarmonyOS SDK，HAP 本地编译，仓库不提供二进制）
 - 桌面版构建：见 `桌面版/构建说明.md`
