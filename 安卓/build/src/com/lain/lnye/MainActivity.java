@@ -1,0 +1,1139 @@
+package com.lain.lnye;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.Base64;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * LNYE 编译器 · 安卓外壳（v0.5）
+ * 1. WebView 加载 assets/editor.html
+ * 2. 接入 SAF（系统文件夹授权）：选文件夹当项目，持久授权，多项目切换
+ * 3. 通过 LNYEBridge 暴露：项目列表 / 列目录 / 读 / 写 / 新建 / 删除 / 重命名
+ * 4. 修复 <input type="file"> 在 WebView 里弹不出选择器的问题
+ */
+public class MainActivity extends Activity {
+
+    private WebView 网页;
+    private SharedPreferences 偏好;
+
+    private static final String PREF名 = "lnye_projects";
+    private static final String KEY列表 = "list";
+    private static final int 请求_选文件夹 = 1001;
+    private static final int 请求_选文件 = 1002;
+    private static final int 请求_选图片 = 1003;
+
+    private ValueCallback<Uri[]> 文件回调;
+
+    // 相册选图上下文：选完后复制到该项目的该目录（相对项目根）
+    private String 待选图片treeUri = null;
+    private String 待选图片目录 = "images";
+
+    @Override
+    protected void onCreate(Bundle 状态) {
+        super.onCreate(状态);
+
+        偏好 = getSharedPreferences(PREF名, MODE_PRIVATE);
+
+        网页 = new WebView(this);
+        网页.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        WebSettings 设置 = 网页.getSettings();
+        设置.setJavaScriptEnabled(true);
+        设置.setDomStorageEnabled(true);
+        设置.setAllowFileAccess(true);
+        设置.setAllowContentAccess(true);
+        设置.setUseWideViewPort(true);
+        设置.setLoadWithOverviewMode(true);
+        设置.setBuiltInZoomControls(false);
+        设置.setTextZoom(100);
+        设置.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+        网页.setWebViewClient(new WebViewClient());
+        网页.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view,
+                                             ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (文件回调 != null) {
+                    文件回调.onReceiveValue(null);
+                }
+                文件回调 = callback;
+                Intent intent = params.createIntent();
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivityForResult(intent, 请求_选文件);
+                } catch (Exception e) {
+                    文件回调 = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        // 暴露给网页的原生文件桥（方法名用英文，避免个别 WebView 对中文方法名反射不稳）
+        网页.addJavascriptInterface(new 文件桥(), "LNYEBridge");
+
+        网页.setBackgroundColor(0xFFF4F6FA);
+        setContentView(网页);
+        网页.loadUrl("file:///android_asset/editor.html");
+    }
+
+    /* ===================== 项目持久化 ===================== */
+
+    private JSONArray 读项目数组() {
+        String s = 偏好.getString(KEY列表, "[]");
+        try {
+            return new JSONArray(s);
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    private void 存项目数组(JSONArray arr) {
+        偏好.edit().putString(KEY列表, arr.toString()).apply();
+    }
+
+    private void 加入项目(String uri, String 名称) {
+        JSONArray arr = 读项目数组();
+        boolean 已存在 = false;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o != null && uri.equals(o.optString("uri"))) {
+                try { o.put("name", 名称); } catch (Exception ignored) {}
+                已存在 = true;
+                break;
+            }
+        }
+        if (!已存在) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("uri", uri);
+                o.put("name", 名称);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        存项目数组(arr);
+    }
+
+    private String 取文件夹名(Uri treeUri) {
+        try {
+            String docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+            Cursor c = getContentResolver().query(rootUri,
+                    new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null);
+            if (c != null) {
+                if (c.moveToFirst()) {
+                    String n = c.getString(0);
+                    c.close();
+                    if (n != null && !n.trim().isEmpty()) return n.trim();
+                } else {
+                    c.close();
+                }
+            }
+            int idx = Math.max(docId.lastIndexOf(':'), docId.lastIndexOf('/'));
+            return idx >= 0 ? docId.substring(idx + 1) : docId;
+        } catch (Exception e) {
+            return "未命名项目";
+        }
+    }
+
+    private void 通知前端项目变化() {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    网页.evaluateJavascript(
+                            "window.LNYE项目回调&&window.LNYE项目回调.onProjectsChanged&&window.LNYE项目回调.onProjectsChanged();",
+                            null);
+                }
+            }
+        });
+    }
+
+    private void 通知前端错误(final String 信息) {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    String js = "window.LNYE项目回调&&window.LNYE项目回调.onError&&window.LNYE项目回调.onError("
+                            + JSONObject.quote(信息) + ");";
+                    网页.evaluateJavascript(js, null);
+                }
+            }
+        });
+    }
+
+    /* ===================== SAF 回调 ===================== */
+
+    @Override
+    protected void onActivityResult(int 请求码, int 结果码, Intent data) {
+        super.onActivityResult(请求码, 结果码, data);
+
+        if (请求码 == 请求_选文件) {
+            if (文件回调 != null) {
+                Uri[] 结果 = null;
+                if (结果码 == RESULT_OK && data != null && data.getData() != null) {
+                    结果 = new Uri[]{data.getData()};
+                }
+                文件回调.onReceiveValue(结果);
+                文件回调 = null;
+            }
+            return;
+        }
+
+        if (请求码 == 请求_选文件夹) {
+            if (结果码 == RESULT_OK && data != null && data.getData() != null) {
+                Uri treeUri = data.getData();
+                try {
+                    int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    getContentResolver().takePersistableUriPermission(treeUri, flags);
+                } catch (Exception ignored) {}
+                String 名称 = 取文件夹名(treeUri);
+                加入项目(treeUri.toString(), 名称);
+                通知前端项目变化();
+            }
+            return;
+        }
+
+        if (请求码 == 请求_选图片) {
+            if (结果码 == RESULT_OK && data != null && data.getData() != null
+                    && 待选图片treeUri != null) {
+                Uri src = data.getData();
+                String treeUriStr = 待选图片treeUri;
+                String dirRel = 待选图片目录 == null ? "images" : 待选图片目录;
+                待选图片treeUri = null;
+                try {
+                    Uri treeUri = Uri.parse(treeUriStr);
+                    String 原名 = 取显示名(src);
+                    String ext = 取扩展名(原名);
+                    if (ext == null || ext.isEmpty()) ext = "jpg";
+                    // v0.9.3：优先用源文件名（清洗非法字符），复制时同名同大小自动去重，不再每次生成时间戳副本
+                    String 文件名 = 清洗文件名(原名, ext);
+                    String rel = 复制图片到项目(src, treeUri, dirRel, 文件名);
+                    通知前端选图成功(rel);
+                } catch (Exception e) {
+                    // 失败时附带项目根目录现有内容，方便一眼看出是不是同名文件占用 / 目录不对
+                    String 诊断 = "";
+                    try {
+                        Uri treeUri = Uri.parse(treeUriStr);
+                        String rootId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+                        诊断 = "；项目根现有：[" + 列目录文件名(treeUri, rootId) + "]";
+                    } catch (Exception ignored) {}
+                    通知前端选图失败(String.valueOf(e.getMessage()) + 诊断);
+                }
+            } else {
+                待选图片treeUri = null;
+            }
+            return;
+        }
+    }
+
+    /* ===================== DocumentsContract 辅助 ===================== */
+
+    private String 父路径(String rel) {
+        if (rel == null) return "";
+        int i = rel.lastIndexOf('/');
+        return i < 0 ? "" : rel.substring(0, i);
+    }
+
+    private String 末段(String rel) {
+        if (rel == null) return "";
+        int i = rel.lastIndexOf('/');
+        return i < 0 ? rel : rel.substring(i + 1);
+    }
+
+    /** 按相对路径逐级找目录，找不到返回 null（不创建） */
+    private String 定位目录Id(Uri treeUri, String relPath) throws Exception {
+        String rootId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+        if (relPath == null || relPath.trim().isEmpty()) return rootId;
+        String parentId = rootId;
+        for (String part : relPath.split("/")) {
+            part = part.trim();
+            if (part.isEmpty()) continue;
+            String found = 找子文档Id(treeUri, parentId, part);
+            if (found == null) return null;
+            parentId = found;
+        }
+        return parentId;
+    }
+
+    /** 按相对路径逐级找目录，缺失的目录自动创建，返回最终目录 docId。
+     *  只认目录（MIME_TYPE_DIR）；若某一级同名的是文件，明确报错，避免把文件当目录导致
+     *  「Parent document isn't a directory」。 */
+    private String 确保目录(Uri treeUri, String relPath) throws Exception {
+        String rootId = android.provider.DocumentsContract.getTreeDocumentId(treeUri);
+        if (relPath == null || relPath.trim().isEmpty()) return rootId;
+        String parentId = rootId;
+        for (String part : relPath.split("/")) {
+            part = part.trim();
+            if (part.isEmpty()) continue;
+            String dirId = 找子目录Id(treeUri, parentId, part);
+            if (dirId == null) {
+                // 同名存在但不是目录 → 给出能看懂的错误，而不是继续在文件下建目录
+                String 占用 = 找子文档Id(treeUri, parentId, part);
+                if (占用 != null) {
+                    throw new Exception("「" + part + "」已存在但它是文件、不是文件夹，无法在里面建图片目录；请在文件管理里把它改名或删除后重试");
+                }
+                Uri parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+                Uri newDir = android.provider.DocumentsContract.createDocument(
+                        getContentResolver(), parentUri,
+                        android.provider.DocumentsContract.Document.MIME_TYPE_DIR, part);
+                if (newDir == null) throw new Exception("创建文件夹失败：" + part);
+                dirId = android.provider.DocumentsContract.getDocumentId(newDir);
+            }
+            parentId = dirId;
+        }
+        return parentId;
+    }
+
+    /** 只在目录里找「文件夹」（MIME 为 directory），同名文件不会被当成目录 */
+    private String 找子目录Id(Uri treeUri, String parentDocId, String name) throws Exception {
+        Uri childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        Cursor c = getContentResolver().query(childrenUri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE},
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME + "=?",
+                new String[]{name}, null);
+        String id = null;
+        if (c != null) {
+            while (c.moveToNext()) {
+                String mime = c.getString(2);
+                if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    id = c.getString(0);
+                    break;
+                }
+            }
+            c.close();
+        }
+        return id;
+    }
+
+    private String 找子文档Id(Uri treeUri, String parentDocId, String name) throws Exception {
+        Uri childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        Cursor c = getContentResolver().query(childrenUri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME + "=?",
+                new String[]{name}, null);
+        String id = null;
+        if (c != null) {
+            if (c.moveToFirst()) id = c.getString(0);
+            c.close();
+        }
+        return id;
+    }
+
+    /** 忽略大小写在目录里找文件（解决 .JPG/.jpg、大小写不一致） */
+    private String 找子文档Id忽略大小写(Uri treeUri, String parentDocId, String name) throws Exception {
+        Uri childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        Cursor c = getContentResolver().query(childrenUri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null);
+        String id = null;
+        if (c != null) {
+            while (c.moveToNext()) {
+                String dn = c.getString(1);
+                if (dn != null && dn.equalsIgnoreCase(name)) { id = c.getString(0); break; }
+            }
+            c.close();
+        }
+        return id;
+    }
+
+    /** 列出目录里前 20 个文件名，用于失败时诊断「文件夹里到底有什么」 */
+    private String 列目录文件名(Uri treeUri, String parentDocId) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        Uri childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        Cursor c = getContentResolver().query(childrenUri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null);
+        int n = 0;
+        if (c != null) {
+            while (c.moveToNext() && n < 20) {
+                if (n > 0) sb.append(", ");
+                String dn = c.getString(0);
+                sb.append(dn == null ? "?" : dn);
+                n++;
+            }
+            c.close();
+        }
+        if (n == 0) sb.append("(空文件夹)");
+        else if (n >= 20) sb.append(" 等");
+        return sb.toString();
+    }
+
+    private String 读全部(InputStream is) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+        return new String(bos.toByteArray(), "UTF-8");
+    }
+
+    private JSONObject 成功() {
+        JSONObject o = new JSONObject();
+        try { o.put("ok", true); } catch (Exception ignored) {}
+        return o;
+    }
+
+    private JSONObject 失败(String 信息) {
+        JSONObject o = new JSONObject();
+        try { o.put("ok", false).put("error", 信息 == null ? "未知错误" : 信息); } catch (Exception ignored) {}
+        return o;
+    }
+
+    /* ===================== 暴露给 JS 的桥 ===================== */
+
+    private class 文件桥 {
+
+        @JavascriptInterface
+        public String listProjects() {
+            return 读项目数组().toString();
+        }
+
+        @JavascriptInterface
+        public void pickFolder() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        startActivityForResult(intent, 请求_选文件夹);
+                    } catch (Exception e) {
+                        通知前端错误("打不开系统文件夹选择器：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void removeProject(String treeUri) {
+            try {
+                getContentResolver().releasePersistableUriPermission(Uri.parse(treeUri),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            JSONArray arr = 读项目数组();
+            JSONArray 新 = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && !treeUri.equals(o.optString("uri"))) 新.put(o);
+            }
+            存项目数组(新);
+            通知前端项目变化();
+        }
+
+        @JavascriptInterface
+        public String listTree(String treeUriStr, String relPath) {
+            JSONObject r = new JSONObject();
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentDocId = 定位目录Id(treeUri, relPath);
+                if (parentDocId == null) return 失败("文件夹不存在").toString();
+
+                Uri childrenUri = android.provider.DocumentsContract
+                        .buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+                Cursor c = getContentResolver().query(childrenUri,
+                        new String[]{
+                                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                                android.provider.DocumentsContract.Document.COLUMN_SIZE,
+                                android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                        }, null, null,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME + " ASC");
+
+                JSONArray items = new JSONArray();
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String name = c.getString(1);
+                        String mime = c.getString(2);
+                        long size = c.isNull(3) ? 0 : c.getLong(3);
+                        long mtime = c.isNull(4) ? 0 : c.getLong(4);
+                        boolean dir = android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                        JSONObject it = new JSONObject();
+                        it.put("name", name);
+                        it.put("dir", dir);
+                        it.put("size", size);
+                        it.put("mtime", mtime);
+                        items.put(it);
+                    }
+                    c.close();
+                }
+                r.put("ok", true);
+                r.put("items", items);
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+            return r.toString();
+        }
+
+        @JavascriptInterface
+        public String readFile(String treeUriStr, String relPath) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 定位目录Id(treeUri, 父路径(relPath));
+                if (parentId == null) return 失败("所在文件夹不存在").toString();
+                String docId = 找子文档Id(treeUri, parentId, 末段(relPath));
+                if (docId == null) return 失败("文件不存在").toString();
+                Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                InputStream is = getContentResolver().openInputStream(docUri);
+                String content = is == null ? "" : 读全部(is);
+                if (is != null) is.close();
+                JSONObject r = 成功();
+                r.put("content", content);
+                return r.toString();
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+        }
+
+        @JavascriptInterface
+        public String writeFile(String treeUriStr, String relPath, String content) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 确保目录(treeUri, 父路径(relPath));
+                Uri parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+                String fileName = 末段(relPath);
+                String existingId = 找子文档Id(treeUri, parentId, fileName);
+                Uri docUri;
+                if (existingId != null) {
+                    docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, existingId);
+                } else {
+                    Uri created = android.provider.DocumentsContract.createDocument(
+                            getContentResolver(), parentUri, "text/plain", fileName);
+                    if (created == null) return 失败("创建文件失败").toString();
+                    docUri = created;
+                }
+                OutputStream os = getContentResolver().openOutputStream(docUri, "wt");
+                if (os == null) return 失败("无法写入文件").toString();
+                os.write(content.getBytes("UTF-8"));
+                os.flush();
+                os.close();
+                return 成功().toString();
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+        }
+
+        @JavascriptInterface
+        public String createFolder(String treeUriStr, String relPath) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 确保目录(treeUri, 父路径(relPath));
+                Uri parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+                Uri created = android.provider.DocumentsContract.createDocument(
+                        getContentResolver(), parentUri,
+                        android.provider.DocumentsContract.Document.MIME_TYPE_DIR, 末段(relPath));
+                if (created == null) return 失败("创建失败（可能已存在同名文件夹）").toString();
+                return 成功().toString();
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+        }
+
+        @JavascriptInterface
+        public String delete(String treeUriStr, String relPath) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 定位目录Id(treeUri, 父路径(relPath));
+                if (parentId == null) return 失败("路径不存在").toString();
+                String docId = 找子文档Id(treeUri, parentId, 末段(relPath));
+                if (docId == null) return 失败("目标不存在").toString();
+                Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                boolean ok = android.provider.DocumentsContract.deleteDocument(getContentResolver(), docUri);
+                return ok ? 成功().toString() : 失败("系统拒绝删除").toString();
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+        }
+
+        @JavascriptInterface
+        public String rename(String treeUriStr, String relPath, String newName) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 定位目录Id(treeUri, 父路径(relPath));
+                if (parentId == null) return 失败("路径不存在").toString();
+                String docId = 找子文档Id(treeUri, parentId, 末段(relPath));
+                if (docId == null) return 失败("目标不存在").toString();
+                Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                Uri renamed = android.provider.DocumentsContract.renameDocument(getContentResolver(), docUri, newName);
+                return renamed != null ? 成功().toString() : 失败("重命名失败（可能重名）").toString();
+            } catch (Exception e) {
+                return 失败(String.valueOf(e.getMessage())).toString();
+            }
+        }
+
+        /* ===================== 图片：读本地 / 选相册 / 下网络 ===================== */
+
+        /** 读项目里的图片，缩放压缩后返回 data URI（同步，供预览内联） */
+        @JavascriptInterface
+        public String readImageBase64(String treeUriStr, String relPath, int maxEdge, int quality) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentRel = 父路径(relPath);
+                String fileName = 末段(relPath);
+                String parentId = 定位目录Id(treeUri, parentRel);
+                if (parentId == null) {
+                    return 失败("图片所在文件夹不存在：" + parentRel
+                            + "（项目根=" + treeUriStr + "）").toString();
+                }
+                String docId = 找子文档Id(treeUri, parentId, fileName);
+                if (docId == null) docId = 找子文档Id忽略大小写(treeUri, parentId, fileName);
+                if (docId == null) {
+                    String 现有 = 列目录文件名(treeUri, parentId);
+                    return 失败("图片不存在：" + relPath + "；该文件夹现有：[" + 现有 + "]").toString();
+                }
+                Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                InputStream is = getContentResolver().openInputStream(docUri);
+                byte[] raw = 读字节(is);
+                if (is != null) is.close();
+                if (raw == null || raw.length == 0) {
+                    return 失败("图片为空（0 字节）：" + relPath).toString();
+                }
+                String mimeHint = 取扩展名(relPath);
+                JSONObject 压缩 = 压缩成DataUri(raw, maxEdge, quality, mimeHint);
+                if (!压缩.optBoolean("ok", false)) {
+                    图片校验.结果 j = 图片校验.判定(raw, -1, mimeHint, false);
+                    String 更准 = (j.原因 == null || j.原因.isEmpty()) ? "" : j.原因 + "；" + j.建议 + "；";
+                    压缩.put("error", 压缩.optString("error") + "。" + 更准
+                            + "（原始 " + raw.length + " 字节，扩展名 ." + mimeHint
+                            + "，识别为" + 图片校验.类型中文名(j.类型)
+                            + "，文件头：" + j.头hex + "）");
+                }
+                return 压缩.toString();
+            } catch (Exception e) {
+                return 失败("读取图片异常：" + e.getClass().getSimpleName() + ":" + e.getMessage()).toString();
+            }
+        }
+
+        /** 检查项目里已有的图片是否完整可解码（项目内选图 / 文件树点图前调用），返回 JSON */
+        @JavascriptInterface
+        public String 检查项目图片(String treeUriStr, String relPath) {
+            JSONObject r = new JSONObject();
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String parentId = 定位目录Id(treeUri, 父路径(relPath));
+                if (parentId == null) return 失败("所在文件夹不存在：" + 父路径(relPath)).toString();
+                String docId = 找子文档Id(treeUri, parentId, 末段(relPath));
+                if (docId == null) docId = 找子文档Id忽略大小写(treeUri, parentId, 末段(relPath));
+                if (docId == null) return 失败("图片不存在：" + relPath).toString();
+                Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                long 声明大小 = 取文档大小(treeUri, docId);
+                byte[] raw = 读文档字节(docUri);
+                if (raw == null) {
+                    // openInputStream 失败 / 授权失效 / 文件被占用：和“0 字节空文件”区分开
+                    r.put("ok", false);
+                    r.put("size", -1);
+                    r.put("类型", "unknown");
+                    r.put("原因", "读不到这个文件的内容（可能是项目文件夹授权失效、文件正被占用，或文件已被删除/移动）");
+                    r.put("建议", "请重新打开/授权该项目文件夹，或在手机文件管理里确认这张图还在；也可以直接重新从相册选一张");
+                    r.put("头hex", "");
+                    return r.toString();
+                }
+                long size = raw.length;
+                String ext = 取扩展名(relPath);
+                boolean 可解码 = 图片可解码字节(raw);
+                图片校验.结果 j = 图片校验.判定(raw, 声明大小, ext, 可解码);
+                r.put("ok", j.ok);
+                r.put("size", size);
+                r.put("声明大小", 声明大小);
+                r.put("类型", j.类型);
+                r.put("原因", j.原因);
+                r.put("建议", j.建议);
+                r.put("头hex", j.头hex);
+                if (j.ok) {
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+                    r.put("宽", o.outWidth);
+                    r.put("高", o.outHeight);
+                }
+                return r.toString();
+            } catch (Exception e) {
+                return 失败("检查异常：" + e.getClass().getSimpleName() + ":" + e.getMessage()).toString();
+            }
+        }
+
+        /** 调起系统相册选图，选完复制到项目 dirRel 目录，再异步回调前端 */
+        @JavascriptInterface
+        public void pickImage(String treeUriStr, String dirRel) {
+            待选图片treeUri = treeUriStr;
+            待选图片目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        // v0.9.3：用 SAF 系统文件选择器（ACTION_OPEN_DOCUMENT），可一级级浏览文件夹/相册，
+                        // 返回标准 document Uri，比 ACTION_GET_CONTENT 更稳、更不容易拿到云占位缩略图
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.setType("image/*");
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(intent, 请求_选图片);
+                    } catch (Exception e) {
+                        待选图片treeUri = null;
+                        通知前端选图失败("打不开系统文件选择器：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
+        /** 下载网络图片并压缩成 data URI（导出全内联时用，同步阻塞 JS 桥线程） */
+        @JavascriptInterface
+        public String downloadImageBase64(String urlStr, int maxEdge, int quality) {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(urlStr);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(20000);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) LNYE-Editor");
+                conn.setInstanceFollowRedirects(true);
+                int code = conn.getResponseCode();
+                if (code != 200) return 失败("HTTP " + code).toString();
+                InputStream is = conn.getInputStream();
+                byte[] raw = 读字节(is);
+                if (is != null) is.close();
+                if (raw == null || raw.length == 0) return 失败("下载内容为空").toString();
+                String mimeHint = 取扩展名(urlStr);
+                return 压缩成DataUri(raw, maxEdge, quality, mimeHint).toString();
+            } catch (Exception e) {
+                return 失败("下载失败：" + e.getMessage()).toString();
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+    }
+
+    /* ===================== 图片处理辅助 ===================== */
+
+    private byte[] 读字节(InputStream is) throws Exception {
+        if (is == null) return new byte[0];
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+        return bos.toByteArray();
+    }
+
+    /** 只解析尺寸判断字节是否为可解码图片（inJustDecodeBounds 不分配像素内存） */
+    private boolean 图片可解码字节(byte[] raw) {
+        if (raw == null || raw.length == 0) return false;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+            return o.outWidth > 0 && o.outHeight > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 读项目里某个文档的全部字节（用于回读校验 / 项目内图片检查） */
+    private byte[] 读文档字节(Uri docUri) {
+        InputStream is = null;
+        try {
+            is = getContentResolver().openInputStream(docUri);
+            return is == null ? null : 读字节(is);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (is != null) try { is.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** 通道一：openInputStream 读源 Uri，失败/空返回 null */
+    private byte[] 尝试读流(Uri src) {
+        InputStream is = null;
+        try {
+            is = getContentResolver().openInputStream(src);
+            if (is == null) return null;
+            return 读字节(is);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (is != null) try { is.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** 通道二：AssetFileDescriptor 读源 Uri（部分华为/媒体 Provider 下比 openInputStream 更完整） */
+    private byte[] 尝试读AssetFD(Uri src) {
+        android.content.res.AssetFileDescriptor afd = null;
+        InputStream is = null;
+        try {
+            afd = getContentResolver().openAssetFileDescriptor(src, "r");
+            if (afd == null) return null;
+            is = afd.createInputStream();
+            return 读字节(is);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (is != null) try { is.close(); } catch (Exception ignored) {}
+            if (afd != null) try { afd.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * 健壮读取相册/文件源图片字节（v0.9.4）：
+     * 1) openInputStream 最多试 3 次，每次间隔 500ms——华为云相册的云占位可能在这期间被系统下载成原图；
+     * 2) 若声明大小已知，读到接近声明大小、或已能解码，就提前返回；
+     * 3) 通道一拿不到完整内容时，再用 AssetFileDescriptor 兜底；
+     * 4) 最终仍可能返回小的占位字节，交给 图片校验.判定 拦截，绝不把坏文件写进项目。
+     */
+    private byte[] 读取源图片字节(Uri src, long 声明大小) {
+        byte[] best = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            byte[] data = 尝试读流(src);
+            if (data != null && data.length > 0) {
+                if (best == null || data.length > best.length) best = data;
+                boolean 够大 = data.length >= 1024;
+                boolean 完整 = 声明大小 <= 0 || data.length >= 声明大小 * 0.95;
+                if (够大 && (完整 || 图片可解码字节(data))) return data;
+            }
+            if (attempt < 3) {
+                try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+            }
+        }
+        byte[] afd = 尝试读AssetFD(src);
+        if (afd != null && afd.length > 0 && (best == null || afd.length > best.length)) best = afd;
+        return best;
+    }
+
+    private String 取扩展名(String nameOrUrl) {
+        if (nameOrUrl == null) return "";
+        String s = nameOrUrl;
+        int q = s.indexOf('?');
+        if (q >= 0) s = s.substring(0, q);
+        int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+        if (slash >= 0) s = s.substring(slash + 1);
+        int dot = s.lastIndexOf('.');
+        if (dot < 0 || dot == s.length() - 1) return "";
+        return s.substring(dot + 1).toLowerCase();
+    }
+
+    private String 取显示名(Uri uri) {
+        String name = null;
+        try {
+            Cursor c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                if (c.moveToFirst()) name = c.getString(0);
+                c.close();
+            }
+        } catch (Exception ignored) {}
+        if (name == null) name = uri.getLastPathSegment();
+        return name == null ? "image.jpg" : name;
+    }
+
+    /** 把相册 Uri 的图片复制到项目 dirRel/文件名；指定目录失败时自动降级到根 images/，返回相对项目根路径 */
+    private String 复制图片到项目(Uri src, Uri treeUri, String dirRel, String 文件名) throws Exception {
+        try {
+            return 复制到指定目录(src, treeUri, dirRel, 文件名);
+        } catch (Exception e) {
+            String 目标 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel.trim();
+            if (!"images".equals(目标)) {
+                try {
+                    return 复制到指定目录(src, treeUri, "images", 文件名);
+                } catch (Exception e2) {
+                    throw new Exception("存到「" + 目标 + "」失败：" + e.getMessage()
+                            + "；改存根 images 也失败：" + e2.getMessage());
+                }
+            }
+            throw e;
+        }
+    }
+
+    private String 复制到指定目录(Uri src, Uri treeUri, String dirRel, String 文件名) throws Exception {
+        String dirId = 确保目录(treeUri, dirRel);
+        Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId);
+        String ext = 取扩展名(文件名);
+        String mime = "image/jpeg";
+        if ("png".equals(ext)) mime = "image/png";
+        else if ("webp".equals(ext)) mime = "image/webp";
+        else if ("gif".equals(ext)) mime = "image/gif";
+        else if ("svg".equals(ext)) mime = "image/svg+xml";
+
+        long 源大小 = 取源大小(src);
+
+        // v0.9.4：先把源图完整读出来（多通道 + 云占位自动重试），复制前就校验，坏图绝不写进项目
+        byte[] raw = 读取源图片字节(src, 源大小);
+        if (raw == null || raw.length == 0) {
+            throw new Exception("读不到图片内容（系统返回空），请在相册里点开这张图等它加载完再选，或换一张本地图片");
+        }
+        boolean 源可解码 = 图片可解码字节(raw);
+        图片校验.结果 判定 = 图片校验.判定(raw, 源大小, ext, 源可解码);
+        if (!判定.ok) {
+            throw new Exception(判定.原因 + "；" + 判定.建议
+                    + "（源声明 " + (源大小 > 0 ? 源大小 + " 字节" : "大小未知")
+                    + "，实际读到 " + raw.length + " 字节，文件头：" + 判定.头hex + "）");
+        }
+
+        // 去重：同名且内容大小一致 → 认为是同一张图，直接复用，不重复复制、不占空间
+        String 最终名 = 文件名;
+        String 同名Id = 找子文档Id(treeUri, dirId, 文件名);
+        if (同名Id != null) {
+            long 已有大小 = 取文档大小(treeUri, 同名Id);
+            if (已有大小 == raw.length) {
+                return (dirRel == null || dirRel.isEmpty()) ? 文件名 : dirRel + "/" + 文件名;
+            }
+            // 同名但内容不同：加序号，避免覆盖旧图
+            String 主名 = 主文件名(文件名);
+            String 后缀 = ext.isEmpty() ? "" : "." + ext;
+            for (int i = 1; i < 1000; i++) {
+                String 候选 = 主名 + "_" + i + 后缀;
+                if (找子文档Id(treeUri, dirId, 候选) == null) { 最终名 = 候选; break; }
+            }
+        }
+
+        ContentValues cv = new ContentValues();
+        cv.put(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME, 最终名);
+        cv.put(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE, mime);
+        Uri dst = android.provider.DocumentsContract.createDocument(getContentResolver(), dirUri, mime, 最终名);
+        if (dst == null) throw new Exception("创建图片文件失败");
+        OutputStream out = null;
+        try {
+            out = getContentResolver().openOutputStream(dst);
+            if (out == null) throw new Exception("打开写入流失败");
+            out.write(raw);
+            out.flush();
+        } finally {
+            if (out != null) try { out.close(); } catch (Exception ignored) {}
+        }
+
+        // 写入后回读校验：防止 SAF 写入截断 / 云盘目录占位
+        byte[] 回读 = 读文档字节(dst);
+        if (回读 == null || 回读.length != raw.length || !图片可解码字节(回读)) {
+            try { getContentResolver().delete(dst, null, null); } catch (Exception ignored) {}
+            throw new Exception("写入项目后校验失败（回读 " + (回读 == null ? 0 : 回读.length)
+                    + " 字节，应为 " + raw.length + " 字节），已自动删除坏文件；请换一张本地完整图片重试");
+        }
+
+        // createDocument 遇到重名可能自动改成「xxx (1).jpg」，回读真实文件名，避免前端插入的路径和实际文件不一致
+        String 实际名 = 最终名;
+        try {
+            Cursor c = getContentResolver().query(dst,
+                    new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null);
+            if (c != null) {
+                if (c.moveToFirst()) {
+                    String dn = c.getString(0);
+                    if (dn != null && !dn.trim().isEmpty()) 实际名 = dn.trim();
+                }
+                c.close();
+            }
+        } catch (Exception ignored) {}
+        return (dirRel == null || dirRel.isEmpty()) ? 实际名 : dirRel + "/" + 实际名;
+    }
+
+    /** 取源 Uri 声明的大小（字节），未知返回 -1 */
+    private long 取源大小(Uri uri) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (Exception ignored) {}
+        finally { if (c != null) c.close(); }
+        return -1;
+    }
+
+    /** 取项目内某个文档的大小（字节），失败返回 -1 */
+    private long 取文档大小(Uri treeUri, String docId) {
+        try {
+            Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+            Cursor c = getContentResolver().query(docUri,
+                    new String[]{android.provider.DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
+            if (c != null) {
+                long s = -1;
+                if (c.moveToFirst() && !c.isNull(0)) s = c.getLong(0);
+                c.close();
+                return s;
+            }
+        } catch (Exception ignored) {}
+        return -1;
+    }
+
+    /** 只解析图片尺寸判断是否为可识别图片（inJustDecodeBounds 不分配像素内存） */
+    private boolean 图片可解码(Uri docUri) {
+        InputStream is = null;
+        try {
+            is = getContentResolver().openInputStream(docUri);
+            if (is == null) return false;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(is, null, o);
+            return o.outWidth > 0 && o.outHeight > 0;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (is != null) try { is.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** 去掉扩展名的主文件名（委托纯 Java 校验类，便于后台单测） */
+    private String 主文件名(String 文件名) {
+        return 图片校验.主文件名(文件名);
+    }
+
+    /** 清洗源显示名作为项目内文件名（委托纯 Java 校验类） */
+    private String 清洗文件名(String 原名, String ext) {
+        return 图片校验.清洗文件名(原名, ext);
+    }
+
+    /** 解码→按最长边缩放→EXIF 旋转→压缩，返回 {ok,data,mime,width,height,size} */
+    private JSONObject 压缩成DataUri(byte[] raw, int maxEdge, int quality, String mimeHint) {
+        JSONObject r = new JSONObject();
+        try {
+            if (maxEdge <= 0) maxEdge = 1280;
+            if (quality <= 0 || quality > 100) quality = 80;
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+            int w0 = bounds.outWidth, h0 = bounds.outHeight;
+            if (w0 <= 0 || h0 <= 0) return 失败("无法识别的图片格式");
+
+            int sample = 1;
+            int 最大边 = Math.max(w0, h0);
+            while (最大边 / sample > maxEdge * 2) sample *= 2;
+
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length, opt);
+            if (bmp == null) return 失败("图片解码失败");
+
+            // EXIF 方向矫正（手机竖拍照片）
+            int 旋转 = 0;
+            try {
+                ExifInterface exif = new ExifInterface(new java.io.ByteArrayInputStream(raw));
+                int ori = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                if (ori == ExifInterface.ORIENTATION_ROTATE_90) 旋转 = 90;
+                else if (ori == ExifInterface.ORIENTATION_ROTATE_180) 旋转 = 180;
+                else if (ori == ExifInterface.ORIENTATION_ROTATE_270) 旋转 = 270;
+            } catch (Exception ignored) {}
+            if (旋转 != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(旋转);
+                Bitmap 转 = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (转 != null) { if (转 != bmp) bmp.recycle(); bmp = 转; }
+            }
+
+            // 等比缩放到最长边 ≤ maxEdge
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int 长边 = Math.max(w, h);
+            if (长边 > maxEdge) {
+                float 比例 = (float) maxEdge / 长边;
+                int nw = Math.max(1, Math.round(w * 比例));
+                int nh = Math.max(1, Math.round(h * 比例));
+                Bitmap 缩 = Bitmap.createScaledBitmap(bmp, nw, nh, true);
+                if (缩 != null) { if (缩 != bmp) bmp.recycle(); bmp = 缩; }
+            }
+
+            boolean 有透明 = bmp.hasAlpha();
+            String mime;
+            Bitmap.CompressFormat fmt;
+            if (有透明 || "png".equals(mimeHint) || "webp".equals(mimeHint) || "gif".equals(mimeHint)) {
+                mime = "image/png";
+                fmt = Bitmap.CompressFormat.PNG;
+            } else {
+                mime = "image/jpeg";
+                fmt = Bitmap.CompressFormat.JPEG;
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            bmp.compress(fmt, quality, bos);
+            byte[] out = bos.toByteArray();
+            int 最终宽 = bmp.getWidth(), 最终高 = bmp.getHeight();
+            bmp.recycle();
+
+            String b64 = Base64.encodeToString(out, Base64.NO_WRAP);
+            r.put("ok", true);
+            r.put("mime", mime);
+            r.put("width", 最终宽);
+            r.put("height", 最终高);
+            r.put("size", out.length);
+            r.put("data", "data:" + mime + ";base64," + b64);
+            return r;
+        } catch (Exception e) {
+            return 失败("压缩图片失败：" + e.getMessage());
+        }
+    }
+
+    private void 通知前端选图成功(final String relPath) {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    网页.evaluateJavascript(
+                            "window.LNYE图片回调&&window.LNYE图片回调.onPicked&&window.LNYE图片回调.onPicked("
+                                    + JSONObject.quote(relPath) + ");", null);
+                }
+            }
+        });
+    }
+
+    private void 通知前端选图失败(final String 信息) {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    网页.evaluateJavascript(
+                            "window.LNYE图片回调&&window.LNYE图片回调.onError&&window.LNYE图片回调.onError("
+                                    + JSONObject.quote(信息) + ");", null);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (网页 != null && 网页.canGoBack()) {
+            网页.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (网页 != null) {
+            网页.destroy();
+            网页 = null;
+        }
+        super.onDestroy();
+    }
+}

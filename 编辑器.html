@@ -1,0 +1,3604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>LNYE 编译器</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%233b6ef6%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%237c3aed%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2745%27%20font-size%3D%2736%27%20text-anchor%3D%27middle%27%20fill%3D%27white%27%20font-family%3D%27sans-serif%27%20font-weight%3D%27bold%27%3E%E7%8E%B2%3C%2Ftext%3E%3C%2Fsvg%3E">
+<style>
+  :root {
+    --活动栏宽: 50px;
+    --侧栏宽: 272px;
+    --标签高: 38px;
+    --状态栏高: 26px;
+    --顶栏高: 46px;
+    --边框: #e3e7ee;
+    --边框深: #d3d9e4;
+    --背景: #f4f6fa;
+    --卡片: #ffffff;
+    --侧栏底: #f7f9fc;
+    --活动栏底: #eceff5;
+    --主色: #2f6fed;
+    --主色深: #2459c9;
+    --主色浅: #e8f0fe;
+    --文字: #1f2430;
+    --次要: #7a8496;
+    --成功: #16a34a;
+    --危险: #e11d48;
+    --代码底: #fbfcfe;
+    --行号: #aab3c2;
+    --当前行: #eef4ff;
+    --选中: #cfe0ff;
+    --阴影: 0 8px 28px rgba(20,35,70,.16);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--背景); color: var(--文字);
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 14px; overflow: hidden;
+  }
+  button { font: inherit; cursor: pointer; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #c6cdda; border-radius: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ============ 应用骨架：活动栏 + 主列 ============ */
+  .app { display: flex; height: 100%; width: 100%; }
+
+  .activitybar {
+    flex: none; width: var(--活动栏宽); background: var(--活动栏底);
+    border-right: 1px solid var(--边框);
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: env(safe-area-inset-top); z-index: 40;
+  }
+  .ab-logo {
+    width: 34px; height: 34px; border-radius: 9px; margin: 8px 0 10px; flex: none;
+    background: linear-gradient(135deg,#3b6ef6,#7c3aed); color: #fff;
+    font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 10px rgba(59,110,246,.4);
+  }
+  .ab-btn {
+    width: 42px; height: 42px; border: 0; background: transparent; border-radius: 10px;
+    font-size: 19px; color: #5b6577; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px; position: relative; margin-bottom: 2px;
+  }
+  .ab-btn .ab-ico { line-height: 1; }
+  .ab-btn .ab-txt { font-size: 9px; line-height: 1; color: var(--次要); }
+  .ab-btn:hover { background: #e2e8f2; }
+  .ab-btn.active { color: var(--主色); background: var(--主色浅); }
+  .ab-btn.active::before {
+    content: ""; position: absolute; left: -7px; top: 8px; bottom: 8px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--主色);
+  }
+  .ab-spacer { flex: 1; }
+
+  .maincol { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+
+  /* ============ 顶部条（面包屑 + 操作） ============ */
+  .topbar {
+    flex: none; height: calc(var(--顶栏高) + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    background: var(--卡片); border-bottom: 1px solid var(--边框);
+    display: flex; align-items: center; gap: 8px; padding-left: 10px; padding-right: 10px; z-index: 30;
+  }
+  .crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--次要); overflow: hidden; }
+  .crumb .crumb-root { font-weight: 700; color: var(--文字); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; display: none; }
+  .crumb .crumb-sep { color: #c2c9d6; flex: none; display: none; }
+  .crumb .crumb-file { color: var(--主色); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .top-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .tbtn {
+    border: 1px solid var(--边框); background: #fff; color: var(--文字); border-radius: 8px;
+    padding: 6px 10px; font-size: 12.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .tbtn:active { transform: scale(.96); }
+  .tbtn.primary { background: var(--主色); border-color: var(--主色); color: #fff; font-weight: 600; }
+  .tbtn.primary:hover { background: var(--主色深); }
+  .tbtn.icon { padding: 6px 8px; font-size: 15px; }
+  .tbtn .lbl { display: none; }
+
+  /* ============ v0.9.3 统一单色细线条简笔画图标（currentColor 自动适配主题） ============ */
+  .ic { width: 1.05em; height: 1.05em; stroke: currentColor; fill: none; stroke-width: 1.8;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.16em; }
+  .ic.fill { fill: currentColor; stroke: none; }
+  .ic-slot { display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 0; }
+  .ab-ico .ic { width: 23px; height: 23px; }
+  .tbtn .ic { width: 17px; height: 17px; }
+  .tbtn.icon .ic { width: 18px; height: 18px; }
+  .tbtn.primary .ic { width: 15px; height: 15px; }
+  .p-ico .ic { width: 18px; height: 18px; }
+  .p-iconbtn .ic { width: 15px; height: 15px; }
+  .fe-ico .ic { width: 48px; height: 48px; stroke-width: 1.3; color: #9aa7bd; }
+  .sb-item .ic { width: 14px; height: 14px; }
+  .img-modal-h .ic { width: 19px; height: 19px; vertical-align: -3px; margin-right: 2px; }
+  .menu-ico .ic { width: 20px; height: 20px; }
+  .p-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+  .p-btn .ic { width: 15px; height: 15px; }
+  .p-close .ic, .m-close .ic { width: 16px; height: 16px; }
+  .p-proj-name .ic { width: 16px; height: 16px; vertical-align: -3px; }
+  .p-proj-uri .ic { width: 12px; height: 12px; vertical-align: -2px; }
+  .files-title .ic { width: 18px; height: 18px; }
+
+  /* ============ v0.9.3 选图双入口菜单 + 项目图片浏览器 ============ */
+  .pic-menu { max-width: 400px; }
+  .pic-source { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    border: 1px solid var(--边框); background: #f8fafc; border-radius: 12px; padding: 12px 13px;
+    margin-bottom: 10px; cursor: pointer; color: var(--文字); }
+  .pic-source:active { transform: scale(.98); }
+  .pic-source:hover { border-color: var(--主色); background: var(--主色浅); }
+  .pic-source-ico { width: 42px; height: 42px; border-radius: 11px; background: #fff; border: 1px solid var(--边框);
+    display: flex; align-items: center; justify-content: center; color: var(--主色); flex: none; }
+  .pic-source-ico .ic { width: 22px; height: 22px; }
+  .pic-source-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .pic-source-txt b { font-size: 14px; color: #1e293b; }
+  .pic-source-txt small { font-size: 11.5px; color: var(--次要); line-height: 1.5; }
+  .pic-source-arrow { color: #94a3b8; flex: none; display: inline-flex; }
+  .pic-source-arrow .ic { width: 18px; height: 18px; }
+
+  /* v0.9.4 坏图 / 选图失败诊断弹层 */
+  .bad-img-reason { font-size: 13.5px; line-height: 1.65; color: #b91c1c; background: #fef2f2;
+    border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px;
+    word-break: break-all; }
+  .bad-img-meta { font-size: 12px; color: #64748b; line-height: 1.6; margin-bottom: 8px; word-break: break-all; }
+  .bad-img-tip { font-size: 12.5px; color: #475569; line-height: 1.7; background: #f8fafc;
+    border: 1px solid var(--边框); border-radius: 10px; padding: 9px 12px; }
+  .bad-img-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .tbtn.danger { background: #dc2626; border-color: #dc2626; color: #fff; font-weight: 600; }
+  .tbtn.danger:hover { background: #b91c1c; }
+
+  .img-modal.pic-modal { max-width: 440px; width: 100%; height: min(78vh, 620px); padding: 0;
+    display: flex; flex-direction: column; overflow: hidden; }
+  .pic-head { flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; border-bottom: 1px solid var(--边框); }
+  .pic-title { font-size: 15px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 7px; }
+  .pic-title .ic { width: 19px; height: 19px; color: var(--主色); }
+  .pic-x { border: 0; background: transparent; color: #94a3b8; width: 32px; height: 32px; border-radius: 8px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
+  .pic-x:hover { background: #f1f5f9; color: #334155; }
+  .pic-x .ic { width: 17px; height: 17px; }
+  .pic-pathbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--边框); }
+  .pic-up { border: 1px solid var(--边框); background: #fff; border-radius: 8px; width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center; color: #475569; cursor: pointer; flex: none; }
+  .pic-up:disabled { opacity: .35; cursor: default; }
+  .pic-up .ic { width: 17px; height: 17px; }
+  .pic-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12.5px;
+    overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+  .pic-crumb a { color: var(--主色); cursor: pointer; flex: none; }
+  .pic-crumb .sep { color: #c2c9d6; flex: none; }
+  .pic-list { flex: 1; overflow-y: auto; padding: 8px 10px; -webkit-overflow-scrolling: touch; }
+  .pic-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
+  .pic-item:hover { background: #f1f5f9; }
+  .pic-item .p-ico { width: 26px; flex: none; display: flex; justify-content: center; }
+  .pic-item .p-ico .ic { width: 19px; height: 19px; }
+  .pic-item .pic-name { flex: 1; min-width: 0; font-size: 13.5px; color: #1e293b;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pic-item .pic-meta { font-size: 11px; color: #94a3b8; flex: none; }
+  .pic-item.dir .pic-name { font-weight: 600; }
+  .pic-empty { text-align: center; color: #94a3b8; font-size: 13px; padding: 36px 16px; line-height: 1.8; }
+  .pic-foot { flex: none; padding: 9px 14px; border-top: 1px solid var(--边框); font-size: 11.5px;
+    color: var(--次要); background: #f8fafc; }
+  .switch { display: flex; align-items: center; gap: 4px; color: var(--次要); font-size: 12px; user-select: none; white-space: nowrap; }
+  .switch input { accent-color: var(--主色); width: 15px; height: 15px; }
+
+  /* ============ 多文件标签栏 ============ */
+  .tabbar {
+    flex: none; height: var(--标签高); background: var(--侧栏底);
+    border-bottom: 1px solid var(--边框); display: flex; align-items: stretch;
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  }
+  .tabbar::-webkit-scrollbar { display: none; }
+  .editor-tab {
+    flex: none; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 13px;
+    border-right: 1px solid var(--边框); background: #eef1f7; color: var(--次要);
+    font-size: 12.5px; max-width: 190px; cursor: pointer; position: relative;
+  }
+  .editor-tab .et-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .editor-tab .et-dot { width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; flex: none; display: none; }
+  .editor-tab.dirty .et-dot { display: block; }
+  .editor-tab.active { background: var(--代码底); color: var(--文字); font-weight: 600; }
+  .editor-tab.active::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--主色); }
+  .editor-tab .et-close {
+    flex: none; width: 20px; height: 20px; border: 0; background: transparent; border-radius: 5px;
+    color: var(--次要); font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .editor-tab .et-close:hover { background: #dde3ee; color: var(--危险); }
+  .tab-new {
+    flex: none; width: 34px; border: 0; background: transparent; color: var(--次要); font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tab-new:hover { color: var(--主色); }
+
+  /* ============ 工作区（代码 / 预览 / 文件 三页） ============ */
+  .workspace { flex: 1; min-height: 0; position: relative; background: var(--代码底); }
+  .page { position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0; }
+  .page.active { display: flex; }
+
+  /* ---- 代码编辑区：行号 + 高亮层 + textarea ---- */
+  .editor { flex: 1; min-height: 0; display: flex; position: relative; background: var(--代码底); }
+  .gutter {
+    flex: none; width: 46px; overflow: hidden; background: var(--代码底);
+    border-right: 1px solid var(--边框); user-select: none; position: relative; z-index: 2;
+  }
+  .gutter-inner { padding: 12px 0; text-align: right; }
+  .gutter-inner .g-line {
+    height: 23px; line-height: 23px; padding-right: 10px; font-size: 12.5px;
+    color: var(--行号); font-family: "JetBrains Mono","Cascadia Code",Consolas,"Courier New",monospace;
+  }
+  .gutter-inner .g-line.cur { color: var(--主色); font-weight: 700; }
+  .code-scroll { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  .code-highlight, #代码 {
+    position: absolute; inset: 0; margin: 0; border: 0; outline: none;
+    padding: 12px 14px; font-family: "JetBrains Mono","Cascadia Code",Consolas,"Courier New","Microsoft YaHei",monospace;
+    font-size: 13.5px; line-height: 23px; tab-size: 2; white-space: pre; word-wrap: normal;
+    overflow: auto; letter-spacing: 0;
+  }
+  .code-highlight {
+    z-index: 0; pointer-events: none; color: #242b38; background: transparent;
+    overflow: auto; scrollbar-width: none;
+  }
+  .code-highlight::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  #代码 {
+    z-index: 1; resize: none; background: transparent; color: transparent;
+    caret-color: #1f2430; -webkit-text-fill-color: transparent;
+  }
+  #代码::selection { background: var(--选中); -webkit-text-fill-color: transparent; }
+  .tok-com { color: #9aa6b8; font-style: italic; }
+  .tok-str { color: #0a8a4f; }
+  .tok-tag { color: #d6336c; font-weight: 600; }
+  .tok-kw { color: #7c3aed; font-weight: 600; }
+  .tok-attr { color: #1d4ed8; }
+  .tok-num { color: #d97706; }
+  .tok-fn { color: #0e7490; }
+  .tok-val { color: #b45309; }
+  /* ============ v0.8 联想浮层 / 镜像 / 保存状态 ============ */
+  .联想层 {
+    position: absolute; z-index: 60; min-width: 190px; max-width: 288px; max-height: 252px; overflow-y: auto;
+    background: #fff; border: 1px solid #d7deea; border-radius: 10px; box-shadow: 0 10px 30px rgba(20,35,70,.22);
+    padding: 4px; font-size: 13px; line-height: 1.4;
+  }
+  .联想层[hidden] { display: none !important; }
+  .ac-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 6px 10px; border-radius: 7px; cursor: pointer; color: #1f2430; white-space: nowrap;
+  }
+  .ac-item.active, .ac-item:hover { background: var(--主色浅); color: var(--主色深); }
+  .ac-label { overflow: hidden; text-overflow: ellipsis; }
+  .ac-kind { flex: none; font-size: 10.5px; color: #94a3b8; background: #f1f5f9; border-radius: 5px; padding: 1px 6px; }
+  .ac-item.active .ac-kind { background: #dbe7ff; color: var(--主色); }
+  .联想镜像 {
+    position: absolute; top: 0; left: 0; z-index: -1; visibility: hidden; pointer-events: none;
+    margin: 0; border: 0; padding: 12px 14px; box-sizing: border-box;
+    font-family: "JetBrains Mono","Cascadia Code",Consolas,"Courier New","Microsoft YaHei",monospace;
+    font-size: 13.5px; line-height: 23px; tab-size: 2; white-space: pre; word-wrap: normal; letter-spacing: 0;
+  }
+  #sb-保存 { cursor: pointer; }
+  #sb-保存点 { width: 7px; height: 7px; border-radius: 50%; background: #7dffb0; flex: none; }
+  @media (max-width: 600px) {
+    #sb-保存文字 { display: none; }
+    #sb-保存 { padding: 0 6px; }
+    #sb-语言 { display: none; }
+    .sb-item { padding: 0 7px; }
+    #sb-项目名 { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #sb-状态 { min-width: 0; flex: 0 1 auto; }
+    #sb-状态文字 { min-width: 0; max-width: 110px; }
+    #sb-位置 { padding: 0 6px; }
+  }
+
+  .current-line {
+    position: absolute; left: 0; right: 0; height: 23px; background: var(--当前行);
+    z-index: 0; pointer-events: none; display: none;
+  }
+  .error-bar {
+    flex: none; border-top: 1px solid #fecdd3; background: #fff1f2; color: #9f1239;
+    padding: 9px 14px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap;
+    font-family: "JetBrains Mono",Consolas,"Microsoft YaHei",monospace; max-height: 34%; overflow: auto;
+  }
+  .editor-actions {
+    flex: none; display: flex; gap: 7px; padding: 8px 10px; background: var(--卡片);
+    border-top: 1px solid var(--边框); padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .editor-actions .tbtn { flex: 1; justify-content: center; padding: 9px 6px; font-size: 13px; }
+  .editor-actions .tbtn.primary { flex: 1.4; }
+
+  /* ---- 预览页 ---- */
+  .preview-bar {
+    flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    background: var(--卡片); border-bottom: 1px solid var(--边框);
+  }
+  .p-tabs { display: flex; gap: 5px; flex: none; }
+  .p-tab {
+    padding: 5px 13px; font-size: 12.5px; border-radius: 7px; border: 1px solid transparent;
+    background: transparent; color: var(--次要);
+  }
+  .p-tab.active { background: var(--主色浅); color: var(--主色); border-color: #d3e0ff; font-weight: 600; }
+  .preview-status { flex: 1; min-width: 0; font-size: 11.5px; color: var(--次要); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+  .preview-status.ok { color: var(--成功); }
+  .preview-status.err { color: var(--危险); font-weight: 600; }
+  .preview-status.back { color: #7c3aed; font-weight: 600; }
+  .preview-body { flex: 1; min-height: 0; position: relative; background: #fff; }
+  #预览 { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #代码输出 {
+    position: absolute; inset: 0; margin: 0; padding: 14px 16px; overflow: auto;
+    background: #0f172a; color: #dbe4f0; font-family: Consolas,"Courier New",monospace;
+    font-size: 12px; line-height: 1.65; white-space: pre;
+  }
+  #提示 {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; color: var(--次要); line-height: 1.9; font-size: 13px; overflow: auto; background: #fff;
+  }
+  #提示 .提示卡 { width: 100%; max-width: 380px; background: #f6f8ff; border: 1px solid #e0e7ff; border-radius: 12px; padding: 18px 16px; }
+  #提示 .提示卡 h3 { margin: 0 0 10px; font-size: 14px; color: #4338ca; }
+  #提示 .提示卡 p { margin: 8px 0; }
+  #提示 code { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 6px; padding: 2px 8px; font-size: 12.5px; font-family: Consolas,monospace; }
+
+  /* ---- 文件页（资源管理器） ---- */
+  .files-page { background: var(--侧栏底); }
+  #文件区 { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+  .files-empty { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--次要); font-size: 13.5px; line-height: 2; padding: 30px 24px; }
+  .files-empty .fe-ico { font-size: 46px; margin-bottom: 10px; }
+  #文件区[hidden] ~ .files-empty { display: flex; }
+  .files-title { font-size: 15px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 7px; }
+  .p-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
+  .p-crumb a { color: #2563eb; cursor: pointer; text-decoration: none; padding: 2px 5px; border-radius: 6px; }
+  .p-crumb a:hover { background: #eff6ff; }
+  .p-crumb .sep { color: #cbd5e1; }
+  .p-toolbar { display: flex; gap: 7px; flex-wrap: wrap; }
+  .p-btn { border: 1px solid #d4dbe8; background: #f8fafc; color: #1e293b; border-radius: 9px; padding: 8px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .p-btn:active { transform: scale(.97); }
+  .p-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .p-btn.danger { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+  .p-btn.small { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; }
+  .p-btn:disabled { opacity: .45; cursor: default; }
+  .p-inputrow { display: none; gap: 8px; }
+  .p-inputrow.show { display: flex; }
+  .p-inputrow input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 9px; padding: 9px 11px; font-size: 14px; outline: none; }
+  .p-inputrow input:focus { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+  .p-confirm { display: none; align-items: center; gap: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 9px 12px; font-size: 13px; }
+  .p-confirm.show { display: flex; }
+  .p-confirm .p-msg { flex: 1; line-height: 1.5; }
+  .p-list { border: 1px solid #eef1f6; border-radius: 12px; overflow: hidden; background: #fff; }
+  .p-item { display: flex; align-items: center; gap: 9px; padding: 11px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; background: #fff; }
+  .p-item:last-child { border-bottom: 0; }
+  .p-item:active { background: #f8fafc; }
+  .p-item .p-ico { font-size: 18px; flex: none; width: 24px; text-align: center; }
+  .p-item .p-name { flex: 1; min-width: 0; font-size: 14px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-item .p-meta { font-size: 11px; color: #94a3b8; flex: none; }
+  .p-item .p-ops { display: flex; gap: 2px; flex: none; }
+  .p-iconbtn { border: 0; background: transparent; color: #94a3b8; font-size: 15px; cursor: pointer; padding: 5px 7px; border-radius: 7px; }
+  .p-iconbtn:hover { background: #f1f5f9; color: #dc2626; }
+  .p-empty { text-align: center; color: #94a3b8; font-size: 13px; padding: 26px 10px; line-height: 1.9; }
+  .p-hint { font-size: 12px; color: #94a3b8; line-height: 1.8; }
+  #保存区 { flex: none; background: var(--卡片); border-top: 1px solid var(--边框); padding: 9px 12px; padding-bottom: calc(9px + env(safe-area-inset-bottom)); }
+  .p-savebar { display: flex; align-items: center; gap: 10px; }
+  .p-savebar .p-curfile { flex: 1; min-width: 0; font-size: 12.5px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 5px; }
+  .p-dot.dirty { background: #f59e0b; }
+
+  /* ============ 底部状态栏（VSCode 风） ============ */
+  .statusbar {
+    flex: none; height: calc(var(--状态栏高) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--主色); color: #fff; display: flex; align-items: center;
+    font-size: 11.5px; z-index: 35; user-select: none;
+  }
+  .sb-left, .sb-right { display: flex; align-items: center; height: 100%; }
+  .sb-left { flex: 1; min-width: 0; }
+  .sb-right { flex: none; }
+  .sb-item { padding: 0 10px; height: 100%; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .sb-item.clickable { cursor: pointer; }
+  .sb-item.clickable:hover { background: rgba(255,255,255,.18); }
+  .sb-item .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: #7dffb0; flex: none; }
+  .sb-item .sb-dot.err { background: #ffb4b4; }
+  .sb-item .sb-dot.dirty { background: #ffd66b; }
+  #sb-位置 { font-variant-numeric: tabular-nums; }
+  #sb-状态 { overflow: hidden; text-overflow: ellipsis; }
+  #sb-状态文字 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-详情 { opacity: .82; }
+  @media (max-width: 600px) { .sb-详情 { display: none; } }
+
+  /* ============ 左侧资源管理器抽屉（手机） ============ */
+  #项目层 { position: fixed; inset: 0; z-index: 100; }
+  .p-mask { position: absolute; inset: 0; background: rgba(15,23,42,.5); animation: v7fade .2s ease; }
+  .drawer {
+    position: absolute; top: 0; bottom: 0; left: 0; width: min(86vw, 320px);
+    background: var(--侧栏底); display: flex; flex-direction: column;
+    box-shadow: var(--阴影); animation: v7slide .24s cubic-bezier(.22,.9,.3,1);
+    padding-top: env(safe-area-inset-top);
+  }
+  @keyframes v7fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes v7slide { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+  .p-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 15px; background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; }
+  .p-title { font-size: 16px; font-weight: 700; }
+  .p-sub { font-size: 11px; opacity: .9; margin-top: 2px; }
+  .p-close { background: rgba(255,255,255,.2); color: #fff; border: 0; width: 32px; height: 32px; border-radius: 50%; font-size: 15px; cursor: pointer; flex: none; }
+  .p-body { flex: 1; overflow-y: auto; padding: 13px 13px 26px; -webkit-overflow-scrolling: touch; }
+  .p-section { background: #fff; border: 1px solid var(--边框); border-radius: 13px; padding: 12px 13px; }
+  .p-sec-title { font-size: 13px; font-weight: 700; color: #334155; margin: 0 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .p-proj { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border: 1px solid var(--边框); border-radius: 11px; margin-bottom: 8px; cursor: pointer; background: #fbfdff; }
+  .p-proj.active { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 1px #2563eb inset; }
+  .p-proj .p-proj-main { flex: 1; min-width: 0; }
+  .p-proj .p-proj-name { font-size: 14px; font-weight: 600; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-proj .p-proj-uri { font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+
+  /* ============ Toast ============ */
+  .p-toast {
+    position: fixed; left: 50%; bottom: calc(var(--状态栏高) + 62px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(16px); background: rgba(15,23,42,.92); color: #fff;
+    padding: 10px 18px; border-radius: 24px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: all .25s; z-index: 10000; max-width: 88%; text-align: center; line-height: 1.5;
+  }
+  .p-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ============ 宽屏 / 横屏：按钮文字与完整面包屑展开，抽屉保持浮层 ============ */
+  @media (min-width: 900px) {
+    .tbtn .lbl { display: inline; }
+    .crumb .crumb-root, .crumb .crumb-sep { display: inline; }
+    .gutter { width: 54px; }
+    .gutter-inner .g-line { font-size: 13px; }
+    .drawer { width: 340px; }
+  }
+  @media (max-width: 360px) {
+    .ab-btn { width: 38px; height: 38px; }
+    .ab-logo { width: 30px; height: 30px; font-size: 14px; }
+    .tbtn { padding: 6px 8px; font-size: 12px; }
+    .sb-item { padding: 0 7px; font-size: 11px; }
+    #sb-语言 { display: none; }
+  }
+
+  /* ============ 内置手册（v0.7 沿用并补全） ============ */
+  #手册层 { position: fixed; inset: 0; z-index: 9999; }
+  #手册层[hidden] { display: none; }
+  .m-mask { position: absolute; inset: 0; background: rgba(15,23,42,.55); }
+  .m-panel {
+    position: absolute; inset: 0; margin: auto;
+    width: 100%; max-width: 880px; height: 100%;
+    background: #f7f9fc; display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3);
+  }
+  @media (min-width: 900px) { .m-panel { height: 92%; border-radius: 16px; overflow: hidden; } }
+  .m-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px; background: linear-gradient(135deg,#3b6ef6,#7c3aed); color: #fff; flex: none;
+  }
+  .m-title { font-size: 17px; font-weight: 700; }
+  .m-title span { font-size: 12px; background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 20px; margin-left: 6px; }
+  .m-sub { font-size: 11.5px; opacity: .85; margin-top: 2px; }
+  .m-close {
+    background: rgba(255,255,255,.18); color: #fff; border: 0; width: 34px; height: 34px;
+    border-radius: 50%; font-size: 16px; cursor: pointer; flex: none;
+  }
+  .m-nav {
+    display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; background: #fff;
+    border-bottom: 1px solid #e4e8ef; flex: none; -webkit-overflow-scrolling: touch;
+  }
+  .m-nav a {
+    flex: none; font-size: 12.5px; color: #3b6ef6; text-decoration: none;
+    background: #eef2ff; padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+  }
+  .m-body { flex: 1; overflow-y: auto; padding: 16px 18px 60px; -webkit-overflow-scrolling: touch; }
+  .m-body h2 {
+    font-size: 16px; margin: 26px 0 10px; padding-left: 10px;
+    border-left: 4px solid #3b6ef6; color: #1f2430;
+  }
+  .m-body h3 { font-size: 14px; margin: 16px 0 6px; color: #334155; }
+  .m-body p, .m-body li { font-size: 13px; line-height: 1.85; color: #334155; }
+  .m-body code {
+    background: #eef2ff; color: #3730a3; padding: 1px 6px; border-radius: 5px;
+    font-family: Consolas, "Courier New", monospace; font-size: 12px;
+  }
+  .m-body pre {
+    background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 10px;
+    overflow-x: auto; font-size: 12px; line-height: 1.7; font-family: Consolas, monospace;
+    white-space: pre; max-width: 100%; -webkit-overflow-scrolling: touch;
+  }
+  .m-body pre .c { color: #7dd3fc; }
+  .m-table-wrap { overflow-x: auto; border: 1px solid #e4e8ef; border-radius: 10px; background: #fff; margin: 8px 0 14px; -webkit-overflow-scrolling: touch; }
+  .m-table { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 420px; }
+  .m-table th { background: #f1f5f9; color: #1f2430; text-align: left; padding: 8px 10px; white-space: nowrap; }
+  .m-table td { padding: 7px 10px; border-top: 1px solid #eef1f6; color: #334155; vertical-align: top; }
+  .m-table td:first-child { color: #1d4ed8; font-weight: 600; white-space: nowrap; }
+  .m-tag { display: inline-block; background: #ecfdf5; color: #047857; border-radius: 6px; padding: 1px 7px; margin: 2px 3px 2px 0; font-size: 12px; white-space: nowrap; }
+  .m-note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.8; margin: 10px 0; }
+  .m-grid2 { display: grid; grid-template-columns: 1fr; gap: 0; }
+  @media (min-width: 700px) { .m-grid2 { grid-template-columns: 1fr 1fr; gap: 0 16px; } }
+  .m-body .m-ok { color: #047857; font-weight: 700; }
+  .m-body .m-bad { color: #b91c1c; font-weight: 700; }
+
+  /* ============ v0.9 图片设置弹层 ============ */
+  .img-modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 22px; }
+  .img-modal-mask[hidden] { display: none; }
+  .img-modal { background: #fff; border-radius: 16px; width: 100%; max-width: 380px; padding: 18px 18px 14px; box-shadow: 0 18px 50px rgba(15,23,42,.28); }
+  .img-modal-h { font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 14px; }
+  .img-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 14px; color: #334155; }
+  .img-row select { flex: 1; max-width: 210px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 13.5px; background: #fff; color: #1e293b; }
+  .img-tip { font-size: 12px; line-height: 1.7; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; margin: 4px 0 14px; }
+  .img-modal-b { display: flex; justify-content: flex-end; gap: 10px; }
+  .img-modal-b .tbtn { padding: 8px 16px; }
+
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- 活动栏：VSCode 风左侧图标列 -->
+  <nav class="activitybar">
+    <div class="ab-logo" title="LNYE">玲</div>
+    <button class="ab-btn" data-ab="文件" title="资源管理器"><span class="ab-ico" data-ico="folder"></span><span class="ab-txt">文件</span></button>
+    <button class="ab-btn active" data-ab="代码" title="编辑器"><span class="ab-ico" data-ico="code"></span><span class="ab-txt">代码</span></button>
+    <button class="ab-btn" data-ab="预览" title="预览"><span class="ab-ico" data-ico="eye"></span><span class="ab-txt">预览</span></button>
+    <div class="ab-spacer"></div>
+    <button class="ab-btn" id="手册按钮" title="使用手册"><span class="ab-ico" data-ico="book"></span><span class="ab-txt">手册</span></button>
+  </nav>
+
+  <div class="maincol">
+    <!-- 顶部条：面包屑 + 全局操作 -->
+    <header class="topbar">
+      <button class="tbtn icon" id="项目按钮" title="切换项目"><span data-ico="menu" class="ic-slot"></span></button>
+      <div class="crumb">
+        <span class="crumb-root" id="面包屑根">LNYE 编译器</span>
+        <span class="crumb-sep" id="面包屑分隔" hidden>/</span>
+        <span class="crumb-file" id="面包屑文件" hidden>未命名.lnye</span>
+      </div>
+      <div class="top-actions">
+        <label class="switch" title="输入后自动编译">
+          <input type="checkbox" id="自动编译" checked>自动
+        </label>
+        <button class="tbtn" id="打开" title="从手机打开 .lnye 文件"><span data-ico="folderOpen" class="ic-slot"></span><span class="lbl">打开</span></button>
+        <button class="tbtn" id="选图" title="从项目文件夹或手机里选图片并插入"><span data-ico="image" class="ic-slot"></span><span class="lbl">选图</span></button>
+        <button class="tbtn icon" id="图片设置" title="图片压缩与内联设置"><span data-ico="gear" class="ic-slot"></span></button>
+        <button class="tbtn" id="导出" title="导出 .lnye 源码"><span data-ico="download" class="ic-slot"></span><span class="lbl">导出</span></button>
+        <button class="tbtn primary" id="编译" title="编译并预览（Ctrl+Enter）"><span data-ico="play" class="ic-slot"></span>编译</button>
+      </div>
+    </header>
+
+    <!-- 多文件标签栏 -->
+    <div class="tabbar" id="标签栏">
+      <div class="editor-tab active" data-tab="__main__">
+        <span class="et-dot"></span><span class="et-name" id="主标签名">未命名.lnye</span>
+        <button class="et-close" data-close="__main__" title="关闭">×</button>
+      </div>
+      <button class="tab-new" id="新建标签" title="新建文件">＋</button>
+    </div>
+
+    <!-- 工作区：代码 / 预览 / 文件 三页 -->
+    <main class="workspace">
+
+      <!-- ========== 代码页 ========== -->
+      <section class="page active" id="页-代码">
+        <div class="editor" id="编辑器区">
+          <div class="gutter" id="行号栏"><div class="gutter-inner" id="行号内层"></div></div>
+          <div class="code-scroll" id="代码滚动">
+            <div class="current-line" id="当前行高亮"></div>
+            <pre class="code-highlight" id="高亮层" aria-hidden="true"></pre>
+            <textarea id="代码" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="在这里写 LNYE 代码，例如：&#10;<div>{ 宽=300px; 背景=palegreen; 文字=&quot;你好&quot; }</div>"></textarea>
+            <div id="联想层" class="联想层" hidden></div>
+            <div id="联想镜像" class="联想镜像" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="error-bar" id="错误条" hidden></div>
+        <div class="editor-actions">
+          <button class="tbtn" id="格式化" title="一键整理缩进"><span data-ico="wand" class="ic-slot"></span>整理缩进</button>
+          <button class="tbtn" id="保存" title="保存到当前项目文件"><span data-ico="save" class="ic-slot"></span>保存</button>
+          <button class="tbtn primary" id="编译2" title="编译并预览"><span data-ico="play" class="ic-slot"></span>编译预览</button>
+        </div>
+      </section>
+
+      <!-- ========== 预览页 ========== -->
+      <section class="page" id="页-预览">
+        <div class="preview-bar">
+          <div class="p-tabs">
+            <button class="p-tab active" data-面板="预览">预览</button>
+            <button class="p-tab" data-面板="代码">生成代码</button>
+          </div>
+          <button class="tbtn" id="导出HTML" title="导出图片全部内联的单文件 HTML（离线可看）"><span data-ico="download" class="ic-slot"></span>HTML</button>
+          <div class="preview-status" id="状态">就绪</div>
+        </div>
+        <div class="preview-body">
+          <iframe id="预览" title="预览"></iframe>
+          <pre id="代码输出" hidden></pre>
+          <div id="提示">
+            <div class="提示卡">
+              <h3>还没有可预览的内容</h3>
+              <p>在「代码」页写好 LNYE 代码后，点底部 <code>▶ 编译预览</code>，或按 <code>Ctrl + Enter</code>。</p>
+              <p>支持两种写法，可混用：</p>
+              <p><code>&lt;div&gt;{ 宽=300px; 文字="你好" }&lt;/div&gt;</code><br>（中文块写法）</p>
+              <p><code>&lt;div class="box" style="color:red"&gt;你好&lt;/div&gt;</code><br>（标准 HTML 写法）</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 文件页（资源管理器，结构与项目桥契约一致：三个兄弟节点） ========== -->
+      <section class="page files-page" id="页-文件">
+        <div id="文件区" hidden>
+          <div class="files-title"><span data-ico="folder" class="ic-slot"></span><span id="当前项目名">当前项目</span></div>
+          <div class="p-crumb" id="面包屑"></div>
+          <div class="p-toolbar">
+            <button class="p-btn small" id="新建文件" type="button"><span data-ico="plus" class="ic-slot"></span>新建文件</button>
+            <button class="p-btn small" id="新建文件夹" type="button"><span data-ico="folderPlus" class="ic-slot"></span>新建文件夹</button>
+            <button class="p-btn small" id="刷新目录" type="button"><span data-ico="refresh" class="ic-slot"></span>刷新</button>
+          </div>
+          <div class="p-inputrow" id="输入行">
+            <input id="输入框" type="text" placeholder="输入名称，如 首页.lnye" autocomplete="off">
+            <button class="p-btn primary small" id="输入确定" type="button">确定</button>
+            <button class="p-btn small" id="输入取消" type="button">取消</button>
+          </div>
+          <div class="p-confirm" id="确认条">
+            <span class="p-msg" id="确认文字"></span>
+            <button class="p-btn danger small" id="确认ok" type="button">确定</button>
+            <button class="p-btn small" id="确认no" type="button">取消</button>
+          </div>
+          <div class="p-list" id="文件列表"></div>
+        </div>
+
+        <div class="files-empty" id="无项目空态">
+          <div class="fe-ico" data-ico="folderOpen"></div>
+          <div style="font-weight:600;color:#475569">还没有打开项目</div>
+          <div>点左上角 <b>菜单</b> 按钮，再点「＋ 添加文件夹」<br>授权一个手机文件夹当项目</div>
+          <button class="p-btn primary" id="空态添加项目" type="button" style="margin-top:12px"><span data-ico="folderOpen" class="ic-slot"></span>打开项目文件夹</button>
+        </div>
+
+        <div id="保存区" hidden>
+          <div class="p-savebar">
+            <span class="p-curfile"><span class="p-dot" id="保存圆点"></span><span id="当前文件名">未打开文件</span></span>
+            <button class="p-btn primary small" id="面板保存" type="button"><span data-ico="save" class="ic-slot"></span>保存到手机</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部状态栏：行列 / 编译状态 / 项目 / 语言 -->
+    <footer class="statusbar">
+      <div class="sb-left">
+        <span class="sb-item clickable" id="sb-项目" title="切换项目"><span data-ico="folder" class="ic-slot"></span><span id="sb-项目名">未打开项目</span></span>
+        <span class="sb-item clickable" id="sb-保存" title="点击开关自动保存"><span class="sb-dot" id="sb-保存点"></span><span id="sb-保存文字">自动·已保存</span></span>
+        <span class="sb-item" id="sb-状态"><span class="sb-dot" id="sb-圆点"></span><span id="sb-状态文字">就绪</span></span>
+      </div>
+      <div class="sb-right">
+        <span class="sb-item" id="sb-位置">行 1, 列 1</span>
+        <span class="sb-item" id="sb-语言">LNYE</span>
+        <span class="sb-item" id="sb-版本">v0.9.4</span>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- 隐藏的文件选择器 -->
+<input type="file" id="文件选择" accept=".lnye,.txt,text/plain" hidden>
+
+<!-- 项目抽屉（宽屏时变为固定侧栏） -->
+<div id="项目层" hidden>
+  <div class="p-mask" data-pclose></div>
+  <aside class="drawer">
+    <div class="p-head">
+      <div>
+        <div class="p-title">项目资源管理器</div>
+        <div class="p-sub">LAIN 玲音 · 领樾科技 · LNYE 编译器</div>
+      </div>
+      <button class="p-close" id="项目关闭" data-pclose title="关闭"><span data-ico="close" class="ic-slot"></span></button>
+    </div>
+    <div class="p-body">
+      <div class="p-section">
+        <div class="p-sec-title">
+          <span>我的项目</span>
+          <button class="p-btn primary small" id="添加项目"><span data-ico="folderPlus" class="ic-slot"></span>添加文件夹</button>
+        </div>
+        <div id="项目列表"></div>
+        <div class="p-hint">
+          授权一个手机文件夹后，它就是一个项目。可添加多个项目并随时切换，文件直接保存在该文件夹中。
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="p-toast" id="项目提示"></div>
+
+
+<script type="text/plain" id="默认源码">
+// ============================================
+// LNYE 示例源码 v0.6
+// 在「代码」页写代码，切到「预览」页看效果
+// 中文语法 + 原生 HTML/CSS/JS 可以混用
+// 点右上角「📖 手册」看全部属性清单
+// ============================================
+
+让 主色 = "#3B6EF6"
+
+// 原生 CSS 块：标准 CSS 原样塞进 <style>
+css {
+  .发光 { box-shadow: 0 0 22px rgba(59,110,246,.45); }
+  .渐变底 { background: linear-gradient(135deg,#3b6ef6,#7c3aed); }
+}
+
+// 原生 JS 块：标准 JS 原样塞进页面脚本标签
+js {
+  function 打招呼() { alert("来自 js 块的问候！"); }
+}
+
+样式 卡片 {
+  背景 = "#FFFFFF";
+  圆角 = 16;
+  内边距 = 20;
+  阴影 = "0 8px 24px rgba(27,45,94,.08)";
+}
+
+<页面> {
+  最大宽 = 560;
+
+  // ① 标题：中文居中 + 中文变量
+  <卡片> {
+    用 = 卡片;
+    文字对齐 = 居中;
+    <标题1> { 文字 = "LNYE 玲语言 v0.6"; 字号 = 26; 颜色 = "$主色"; }
+    <段落> { 文字 = "中文语法和原生 HTML/CSS/JS 现在能完整混用"; 颜色 = "#6B7280"; }
+  }
+
+  // ② 弹性居中 + 长=高度 + 英文原生 CSS
+  <卡片> {
+    用 = 卡片;
+    弹性 = 居中;
+    长 = 120;
+    背景 = "lightgreen";
+    圆角 = 16;
+    <文字> { 文字 = "弹性 = 居中，长 = 高度"; 字号 = 19; }
+  }
+
+  // ③ 网格布局：英文 CSS 直通
+  <卡片> {
+    用 = 卡片;
+    文字 = "网格布局（英文 CSS 直接写）";
+    显示 = 网格;
+    grid-template-columns = "1fr 1fr 1fr";
+    间隔 = 10;
+    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "1" }
+    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "2" }
+    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "3" }
+  }
+
+  // ④ 原生 HTML 属性 + 新事件动作
+  <卡片> {
+    用 = 卡片;
+    类名 = "发光";
+    id = "主卡片";
+    name = "main-card";
+    data-id = "card-1";
+    aria-label = "演示卡片";
+    文字对齐 = 居中;
+
+    <段落> { id = "状态文字"; 文字 = "点下面按钮试试"; 颜色 = "#334155"; }
+
+    <按钮> {
+      文字 = "改文字";
+      背景 = "$主色"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
+      点击 = { 改文字 = { 目标 = "状态文字"; 内容 = "文字被改了！" } };
+    }
+    <按钮> {
+      文字 = "变红";
+      背景 = "#EF4444"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
+      点击 = { 改样式 = { 目标 = "状态文字"; 属性 = "color"; 值 = "red" } };
+    }
+    <按钮> {
+      文字 = "调用 js 块";
+      背景 = "#7C3AED"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
+      点击 = { 执行 = "打招呼()" };
+    }
+  }
+
+  // ⑤ 表单：原生 HTML 属性（布尔属性裸写）
+  <卡片> {
+    用 = 卡片;
+    文字 = "表单元素";
+    <输入框> {
+      类型 = "text";
+      name = "昵称";
+      placeholder = "输入你的名字";
+      maxlength = 12;
+      内边距 = 12;
+      圆角 = 10;
+      边框 = "1px solid #D8DEE9";
+      宽 = "100%";
+    }
+    <按钮> {
+      文字 = "保存到本地";
+      背景 = "#16A34A"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
+      点击 = { 存储 = { 键 = "昵称"; 值 = "LNYE用户" }; 提示 = "已保存" };
+    }
+  }
+}
+</script>
+
+<script src="核心.js"></script>
+<script>
+/* v0.7 路由：活动栏导航（无桥时隐藏文件入口） */
+(function () {
+  function 切页(名) { if (window.LNYE切页) window.LNYE切页(名); }
+  var 底栏 = document.querySelectorAll('.bottomnav .nav-item');
+  for (var i = 0; i < 底栏.length; i++) {
+    底栏[i].addEventListener('click', function () { 切页(this.getAttribute('data-nav')); });
+  }
+  if (!window.LNYEBridge) {
+    var nf = document.querySelector('.ab-btn[data-ab="文件"]');
+    if (nf) { nf.style.display = 'none'; nf.classList.remove('active'); }
+    var cf = document.querySelector('.ab-btn[data-ab="代码"]');
+    if (cf) cf.classList.add('active');
+  }
+})();
+</script>
+
+<script>
+/* ============================================================
+   v0.7 编辑器主程序：VSCode 风 + 行号/高亮/智能缩进/多标签
+   ============================================================ */
+(function () {
+  'use strict';
+
+  // ---------- 元素 ----------
+  const $ = function (id) { return document.getElementById(id); };
+
+  // ---------- v0.9.3 统一单色细线条简笔画图标库（24x24，currentColor 描边） ----------
+  const ICONS = {
+    menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+    folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+    folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v2"/>',
+    code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    play: '<polygon points="7 4 20 12 7 20 7 4"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    folderPlus: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="M9 13h6"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    wand: '<path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8 19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2 19 5"/><path d="m3 21 9-9"/><path d="M12.2 6.2 11 5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    smartphone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+    images: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'
+  };
+  function 图标SVG(name, cls) {
+    const body = ICONS[name];
+    if (!body) return '';
+    const fill = name === 'play';
+    return '<svg class="ic' + (fill ? ' fill' : '') + (cls ? ' ' + cls : '') +
+      '" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+  }
+  window.LNYE图标 = 图标SVG;
+  window.LNYE填充图标 = function (root) {
+    (root || document).querySelectorAll('[data-ico]').forEach(function (el) {
+      if (el.getAttribute('data-ico-done') === '1') return;
+      const svg = 图标SVG(el.getAttribute('data-ico'));
+      if (svg) { el.innerHTML = svg; el.setAttribute('data-ico-done', '1'); }
+    });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { window.LNYE填充图标(); });
+  } else {
+    window.LNYE填充图标();
+  }
+  const 代码 = $('代码');
+  const 高亮层 = $('高亮层');
+  const 行号内层 = $('行号内层');
+  const 行号栏 = $('行号栏');
+  const 代码滚动 = $('代码滚动');
+  const 当前行高亮 = $('当前行高亮');
+  const 错误条 = $('错误条');
+  const 预览 = $('预览');
+  const 代码输出 = $('代码输出');
+  let 上次编译HTML = ''; // v0.9：最近一次编译的原始 HTML（导出全内联时用）
+  const 状态 = $('状态');
+  const 提示 = $('提示');
+  const 自动编译 = $('自动编译');
+  const 文件名输入 = $('文件名'); // 旧版可能不存在，保留兼容
+  const 行数显示 = $('行数');   // 旧版可能不存在，保留兼容
+  const sb位置 = $('sb-位置');
+  const sb状态文字 = $('sb-状态文字');
+  const sb圆点 = $('sb-圆点');
+  const sb项目名 = $('sb-项目名');
+  const sb项目 = $('sb-项目');
+  const 面包屑根 = $('面包屑根');
+  const 面包屑分隔 = $('面包屑分隔');
+  const 面包屑文件 = $('面包屑文件');
+  const 主标签名 = $('主标签名');
+  const 标签栏 = $('标签栏');
+
+  const 存储键 = 'lnye.源码.v4';
+  let 编译计时器 = null;
+  let 上次成功 = false;
+  let 当前面板 = '预览';
+
+  // ---------- 多标签状态（内存，主标签即当前编辑缓冲） ----------
+  const 标签 = [{ id: '__main__', 名: '未命名.lnye', 内容: '', 脏: false, 项目文件: null, 项目uri: null }];
+  let 当前标签id = '__main__';
+  let 标签序号 = 0;
+
+  // ---------- 工具 ----------
+  function 转义Html(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function 当前标签() {
+    for (let i = 0; i < 标签.length; i++) if (标签[i].id === 当前标签id) return 标签[i];
+    return 标签[0];
+  }
+  function 设状态(文字, 类型, 详情) {
+    if (状态) { 状态.textContent = 文字 + (详情 ? ' · ' + 详情 : ''); 状态.className = 'preview-status' + (类型 ? ' ' + 类型 : ''); }
+    if (sb状态文字) sb状态文字.innerHTML = 转义Html(文字) + (详情 ? '<span class="sb-详情"> · ' + 转义Html(详情) + '</span>' : '');
+    if (sb圆点) sb圆点.className = 'sb-dot' + (类型 === 'err' ? ' err' : (类型 === 'dirty' ? ' dirty' : ''));
+  }
+  function 设面包屑(项目名, 文件名) {
+    if (面包屑根) 面包屑根.textContent = 项目名 || 'LNYE 编译器';
+    if (面包屑分隔) 面包屑分隔.hidden = !文件名;
+    if (面包屑文件) { 面包屑文件.hidden = !文件名; 面包屑文件.textContent = 文件名 || ''; }
+  }
+  function 设主标签名(名, 脏) {
+    // 标签栏会全量重建，不能缓存被移除的节点；直接更新当前激活标签的名字与脏点
+    const active = 标签栏 ? 标签栏.querySelector('.editor-tab.active') : null;
+    if (active) {
+      const nm = active.querySelector('.et-name');
+      if (nm) nm.textContent = 名;
+      active.classList.toggle('dirty', !!脏);
+    }
+    // 兼容首次渲染前的静态占位节点
+    if (主标签名 && 主标签名.isConnected) 主标签名.textContent = 名;
+  }
+
+  // ---------- 行号 / 高亮 / 行列 ----------
+  function 渲染行号() {
+    if (!行号内层) return;
+    const 行数 = 代码.value.split('\n').length;
+    let html = '';
+    for (let i = 1; i <= 行数; i++) html += '<div class="g-line" data-n="' + i + '">' + i + '</div>';
+    行号内层.innerHTML = html;
+    同步当前行号();
+  }
+  function 同步当前行号() {
+    if (!行号内层) return;
+    const 位置 = 代码.selectionStart || 0;
+    const 前文 = 代码.value.slice(0, 位置);
+    const 行 = 前文.split('\n').length;
+    const 行节点 = 行号内层.children;
+    for (let i = 0; i < 行节点.length; i++) 行节点[i].classList.toggle('cur', i + 1 === 行);
+    if (当前行高亮) {
+      const 行高 = 23;
+      当前行高亮.style.display = 'block';
+      当前行高亮.style.top = (12 + (行 - 1) * 行高 - 代码.scrollTop) + 'px';
+    }
+  }
+  function 同步滚动() {
+    if (高亮层) { 高亮层.scrollTop = 代码.scrollTop; 高亮层.scrollLeft = 代码.scrollLeft; }
+    if (行号内层) 行号内层.style.transform = 'translateY(' + (-代码.scrollTop) + 'px)';
+  }
+  function 更新行列() {
+    const 位置 = 代码.selectionStart || 0;
+    const 前文 = 代码.value.slice(0, 位置);
+    const 行 = 前文.split('\n').length;
+    const 列 = 位置 - 前文.lastIndexOf('\n');
+    if (sb位置) sb位置.textContent = '行 ' + 行 + ', 列 ' + 列;
+    同步当前行号();
+  }
+
+  // ---------- 语法高亮（单次扫描，占位保护） ----------
+  const 高亮词 = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[a-zA-Z][\w-]*|\/?>)|(\b(?:让|如果|否则|重复|次|用|服务|css|js|脚本|样式|返回|方法|接口|点击|单击|点击动作|提示|弹窗|消息|打开|跳转|请求|切换显示|切换|显示|隐藏|执行|调用|脚本|改文字|设置文字|改样式|设置样式|存储|存|读取存储|读存储|复制|刷新|后退|前进|真|假|是|否|和|或|不|等于|不等于|大于|小于|大于等于|小于等于|加|减|乘|除)\b)|([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?=\s*[:=]))|(-?\d+(?:\.\d+)?(?:px|%|em|rem|vh|vw|deg|s|ms)?)|([a-zA-Z-]+(?=\())/g;
+  function 高亮代码() {
+    if (!高亮层) return;
+    const 原文 = 代码.value;
+    let 出 = '';
+    let 最后 = 0;
+    let m;
+    高亮词.lastIndex = 0;
+    while ((m = 高亮词.exec(原文)) !== null) {
+      出 += 转义Html(原文.slice(最后, m.index));
+      const 全 = m[0];
+      let cls = 'tok-val';
+      if (m[1]) cls = 'tok-com';
+      else if (m[2]) cls = 'tok-str';
+      else if (m[3]) cls = 'tok-tag';
+      else if (m[4]) cls = 'tok-kw';
+      else if (m[5]) cls = 'tok-attr';
+      else if (m[6]) cls = 'tok-num';
+      else if (m[7]) cls = 'tok-fn';
+      出 += '<span class="' + cls + '">' + 转义Html(全) + '</span>';
+      最后 = m.index + 全.length;
+      if (m.index === 高亮词.lastIndex) 高亮词.lastIndex++;
+    }
+    出 += 转义Html(原文.slice(最后));
+    // 末尾补一个零宽空格，保证最后一行高度与 textarea 一致
+    高亮层.innerHTML = 出 + '\n';
+    同步滚动();
+  }
+
+  // ---------- 智能缩进 ----------
+  function 前导空白(行文本) { return (行文本.match(/^[ \t]*/) || [''])[0]; }
+  function 智能回车() {
+    const s = 代码.selectionStart, e = 代码.selectionEnd;
+    const 值 = 代码.value;
+    const 行首 = 值.lastIndexOf('\n', s - 1) + 1;
+    const 当前行 = 值.slice(行首, s);
+    const 缩进 = 前导空白(当前行);
+    const 下一字符 = 值.slice(e).match(/^\s*(\S)/);
+    let 加 = '';
+    // 行尾是 { 或 <标签> 开标签，多缩进一级
+    if (/[{>]\s*$/.test(当前行) && !/\/>\s*$/.test(当前行)) 加 = '  ';
+    // 下一个非空字符是 } 或 </，少缩进一级
+    let 减 = '';
+    if (下一字符 && (下一字符[1] === '}' || 下一字符[1] === '<')) 减 = '  ';
+    const 插入 = '\n' + 缩进 + 加;
+    代码.value = 值.slice(0, s) + 插入 + 值.slice(e);
+    代码.selectionStart = 代码.selectionEnd = s + 插入.length;
+    // 若下一行是闭合，把刚插入的缩进收回一级（简单处理：当前行尾为 { 且下一非空为 } 时）
+    if (减 && 加) {
+      const 新行首 = 值.lastIndexOf('\n', s) + 1;
+      const 新行尾 = 代码.value.indexOf('\n', s + 插入.length);
+      const 行末 = 新行尾 === -1 ? 代码.value.length : 新行尾;
+      const 新行文本 = 代码.value.slice(新行首, 行末);
+      const 去 = 前导空白(新行文本).slice(0, Math.max(0, 前导空白(新行文本).length - 2));
+      代码.value = 代码.value.slice(0, 新行首) + 去 + 代码.value.slice(行末);
+      代码.selectionStart = 代码.selectionEnd = 新行首 + 去.length;
+    }
+    刷新编辑();
+  }
+  function 多行缩进(增加) {
+    const s = 代码.selectionStart, e = 代码.selectionEnd;
+    const 值 = 代码.value;
+    const 行首 = 值.lastIndexOf('\n', s - 1) + 1;
+    let 行尾 = 值.indexOf('\n', e);
+    if (行尾 === -1) 行尾 = 值.length;
+    const 块 = 值.slice(行首, 行尾);
+    const 行 = 块.split('\n');
+    const 新行 = 行.map(function (ln) {
+      if (增加) return '  ' + ln;
+      if (ln.startsWith('  ')) return ln.slice(2);
+      if (ln.startsWith('\t')) return ln.slice(1);
+      return ln;
+    });
+    代码.value = 值.slice(0, 行首) + 新行.join('\n') + 值.slice(行尾);
+    代码.selectionStart = 行首;
+    代码.selectionEnd = 行首 + 新行.join('\n').length;
+    刷新编辑();
+  }
+  function 一键格式化() {
+    const 原始 = 代码.value;
+    const 行 = 原始.split('\n');
+    let 深度 = 0;
+    const 出 = [];
+    for (let i = 0; i < 行.length; i++) {
+      let ln = 行[i].trim();
+      if (!ln) { 出.push(''); continue; }
+      // 跳过字符串内括号的简化处理：统计未被引号包裹的 { }
+      const 开 = (ln.match(/{/g) || []).length;
+      const 闭 = (ln.match(/}/g) || []).length;
+      // 闭合行先减缩进
+      let 本深度 = 深度;
+      if (/^[}\])]/.test(ln)) 本深度 = Math.max(0, 深度 - 1);
+      出.push('  '.repeat(本深度) + ln);
+      深度 = Math.max(0, 深度 + 开 - 闭);
+    }
+    代码.value = 出.join('\n');
+    刷新编辑();
+    标记脏();
+    LNYE提示('已整理缩进');
+  }
+
+  // ---------- 括号/引号自动补全 ----------
+  const 配对 = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+  function 自动补全(字符) {
+    const s = 代码.selectionStart, e = 代码.selectionEnd;
+    const 值 = 代码.value;
+    // 有选区：包裹
+    if (s !== e) {
+      const 选 = 值.slice(s, e);
+      代码.value = 值.slice(0, s) + 字符 + 选 + 配对[字符] + 值.slice(e);
+      代码.selectionStart = s + 1;
+      代码.selectionEnd = e + 1;
+      刷新编辑();
+      return;
+    }
+    // 引号：若下一个字符已是同类引号则跳过
+    if ((字符 === '"' || 字符 === "'") && 值[e] === 字符) {
+      代码.selectionStart = 代码.selectionEnd = e + 1;
+      return;
+    }
+    代码.value = 值.slice(0, s) + 字符 + 配对[字符] + 值.slice(e);
+    代码.selectionStart = 代码.selectionEnd = s + 1;
+    刷新编辑();
+  }
+
+  // ---------- 编辑刷新总入口 ----------
+  function 刷新编辑() {
+    渲染行号();
+    高亮代码();
+    更新行列();
+    同步滚动();
+  }
+  function 标记脏() {
+    const t = 当前标签();
+    if (t) { t.脏 = true; 设主标签名(t.名, true); }
+    // 注意：项目文件的未保存状态由项目桥自己的 input 监听维护，这里绝不能覆盖 P.当前文件 对象
+    if (sb圆点) sb圆点.className = 'sb-dot dirty';
+  }
+
+  // ---------- 编译 ----------
+  function 显示错误(信息) {
+    if (!信息) { 错误条.hidden = true; 错误条.textContent = ''; return; }
+    错误条.hidden = false;
+    错误条.textContent = '⚠ ' + 信息;
+  }
+  /* ============================================================
+     v0.9 图片资源：本地图 base64 内联 / 相册选图 / 网络图导出内联 / 压缩设置
+     ============================================================ */
+  const v9图设置键 = 'lnye.图片设置.v1';
+  let v9图设置 = { maxEdge: 1280, quality: 80 };
+  try { const s = JSON.parse(localStorage.getItem(v9图设置键) || 'null'); if (s) v9图设置 = Object.assign(v9图设置, s); } catch (e) {}
+  const v9图缓存 = {}; // relPath -> dataURI（同一会话内复用，避免重复读盘压缩）
+
+  function v9桥() { return window.LNYEBridge || null; }
+  function v9项目() { return window.LNYE项目 || null; }
+
+  // 判断是否为需要处理的本地相对路径（排除网络/data/blob/锚点/协议相对）
+  function v9是本地引用(u) {
+    if (!u) return false;
+    u = String(u).trim();
+    if (!u) return false;
+    if (/^(https?:)?\/\//i.test(u)) return false;
+    if (/^(data|blob|file|javascript|mailto|tel):/i.test(u)) return false;
+    if (u.charAt(0) === '#') return false;
+    return true;
+  }
+  function v9是网络引用(u) { return /^https?:\/\//i.test(String(u || '').trim()); }
+
+  // 把 HTML 里的相对引用，基于「当前正在编译的这个 .lnye 所在目录」规范化成相对项目根的 relPath。
+  // 只信任当前标签自己绑定的项目文件；未绑定的草稿一律按项目根算，避免 P.当前文件 停留在别的标签导致基准错。
+  function v9解析项目路径(引用) {
+    let 基准目录 = '';
+    const t = 当前标签();
+    const rel = (t && t.项目文件) || '';
+    if (rel) { const i = rel.lastIndexOf('/'); if (i >= 0) 基准目录 = rel.slice(0, i + 1); }
+    let 组合 = 基准目录 + String(引用).replace(/^\.\//, '');
+    const 栈 = [];
+    组合.split('/').forEach(function (seg) {
+      if (!seg || seg === '.') return;
+      if (seg === '..') { if (栈.length) 栈.pop(); return; }
+      栈.push(seg);
+    });
+    return 栈.join('/');
+  }
+
+  // 反向转换：把「相对项目根」的 rel（选图回调 / 文件树点击得到）转成「相对当前 .lnye 所在目录」的代码路径。
+  // 这样无论当前文件在根目录还是子目录，插入代码的路径都和编译时的解析基准一致。
+  function v9根rel转代码相对(rootRel) {
+    const t = 当前标签();
+    const rel = (t && t.项目文件) || '';
+    let base = '';
+    if (rel) { const i = rel.lastIndexOf('/'); if (i >= 0) base = rel.slice(0, i); }
+    const baseSegs = base ? base.split('/').filter(Boolean) : [];
+    const rootSegs = String(rootRel || '').split('/').filter(Boolean);
+    let k = 0;
+    while (k < baseSegs.length && k < rootSegs.length && baseSegs[k] === rootSegs[k]) k++;
+    const 回退 = baseSegs.length - k;
+    const 出 = [];
+    for (let i = 0; i < 回退; i++) 出.push('..');
+    for (let i = k; i < rootSegs.length; i++) 出.push(rootSegs[i]);
+    return 出.join('/');
+  }
+
+  // 当前编辑文件所在目录（相对项目根，如 '' 或 'iOS' 或 'iOS/sub'）
+  function v9当前文件目录() {
+    const t = 当前标签();
+    const rel = (t && t.项目文件) || '';
+    if (!rel) return '';
+    const i = rel.lastIndexOf('/');
+    return i >= 0 ? rel.slice(0, i) : '';
+  }
+
+  // 从编译后 HTML 提取所有图片引用（CSS url() / src / srcset / 非<a>的href），返回 [{raw,kind}]
+  function v9提取引用(html) {
+    const 出 = [];
+    const 见过 = {};
+    function 加(raw, kind) {
+      if (!raw) return;
+      raw = String(raw).trim().replace(/^['"]+|['"]+$/g, '');
+      if (!raw || 见过[kind + '|' + raw]) return;
+      见过[kind + '|' + raw] = 1;
+      出.push({ raw: raw, kind: kind });
+    }
+    let m;
+    // 1) CSS url(...)
+    const reUrl = /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi;
+    while ((m = reUrl.exec(html))) 加(m[1], 'url');
+    // 2) src=（img/source/iframe 等）
+    const reSrc = /\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+    while ((m = reSrc.exec(html))) 加(m[2] || m[3] || m[4], 'src');
+    // 3) srcset（多倍图）
+    const reSrcset = /\bsrcset\s*=\s*("([^"]*)"|'([^']*)')/gi;
+    while ((m = reSrcset.exec(html))) {
+      const val = m[2] || m[3] || '';
+      val.split(',').forEach(function (part) {
+        const u = part.trim().split(/\s+/)[0];
+        if (u) 加(u, 'srcset');
+      });
+    }
+    // 4) href=：只处理非 <a> 标签（<a href> 是超链接，不是图片资源，绝不能内联）
+    const reTagHref = /<([a-zA-Z][\w-]*)([^>]*?)\shref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+    while ((m = reTagHref.exec(html))) {
+      if (m[1].toLowerCase() === 'a') continue;
+      加(m[4] || m[5] || m[6], 'href');
+    }
+    return 出;
+  }
+
+  // 读一张本地图（带缓存），返回 {ok,data,error}
+  function v9读本地图(项目uri, rel) {
+    if (v9图缓存[rel]) return { ok: true, data: v9图缓存[rel] };
+    const 桥 = v9桥();
+    if (!桥 || !项目uri) return { ok: false, error: '没有可用的文件桥或未打开项目' };
+    let r;
+    try { r = JSON.parse(桥.readImageBase64(项目uri, rel, v9图设置.maxEdge || 0, v9图设置.quality || 80)); }
+    catch (e) { return { ok: false, error: '桥调用异常：' + e.message }; }
+    if (r && r.ok && r.data) { v9图缓存[rel] = r.data; return { ok: true, data: r.data }; }
+    return { ok: false, error: (r && r.error) ? r.error : '读取失败（桥未返回原因）' };
+  }
+
+  // 同步把 HTML 里的本地引用替换成 dataURI（预览/生成代码用）；返回 {html, 失败:[{raw,rel,error}]}
+  function v9内联本地(html) {
+    const P = v9项目();
+    const 项目uri = P && P.当前项目 ? P.当前项目.uri : null;
+    const 失败 = [];
+    if (!v9桥() || !项目uri) return { html: html, 失败: 失败, 跳过: true };
+    const 引用 = v9提取引用(html);
+    let 新 = html;
+    引用.forEach(function (it) {
+      if (!v9是本地引用(it.raw)) return;
+      const rel = v9解析项目路径(it.raw);
+      const 结果 = v9读本地图(项目uri, rel);
+      if (结果.ok) {
+        const 转义 = it.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        新 = 新.replace(new RegExp(转义, 'g'), function () { return 结果.data; });
+      } else {
+        失败.push({ raw: it.raw, rel: rel, error: 结果.error });
+      }
+    });
+    return { html: 新, 失败: 失败 };
+  }
+
+  // 异步把网络图片下载内联（导出全内联单文件用）；失败保留原链接并收集
+  async function v9内联网络(html) {
+    const 桥 = v9桥();
+    const 引用 = v9提取引用(html).filter(function (it) { return v9是网络引用(it.raw); });
+    const 失败 = [];
+    let 新 = html;
+    for (const it of 引用) {
+      let data = null;
+      if (桥 && 桥.downloadImageBase64) {
+        try {
+          const r = JSON.parse(桥.downloadImageBase64(it.raw, v9图设置.maxEdge || 0, v9图设置.quality || 80));
+          if (r && r.ok && r.data) data = r.data;
+        } catch (e) { data = null; }
+      } else {
+        // 电脑网页：fetch 拿 blob 再转 dataURI（受 CORS 限制，失败则保留原链接）
+        try {
+          const resp = await fetch(it.raw, { mode: 'cors' });
+          if (resp.ok) {
+            const blob = await resp.blob();
+            data = await new Promise(function (res) {
+              const fr = new FileReader();
+              fr.onload = function () { res(fr.result); };
+              fr.onerror = function () { res(null); };
+              fr.readAsDataURL(blob);
+            });
+          }
+        } catch (e) { data = null; }
+      }
+      if (data) {
+        const 转义 = it.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        新 = 新.replace(new RegExp(转义, 'g'), function () { return data; });
+      } else {
+        失败.push(it.raw);
+      }
+    }
+    return { html: 新, 失败: 失败 };
+  }
+
+  // 判断光标是否在样式块 { } 内（决定插入背景图还是 img 标签）
+  function v9在样式区() {
+    const pos = 代码.selectionStart || 0;
+    const 前 = 代码.value.slice(0, pos);
+    const 末左花 = 前.lastIndexOf('{'), 末右花 = 前.lastIndexOf('}');
+    return 末左花 > 末右花;
+  }
+
+  // 把图片路径按当前上下文插入编辑器
+  function v9插入图片(relOrData) {
+    const 路径 = String(relOrData || '').trim();
+    if (!路径) return;
+    const 片段 = v9在样式区()
+      ? '背景图=url("' + 路径 + '")'
+      : '<img src="' + 路径 + '" alt="图片">';
+    const start = 代码.selectionStart || 0, end = 代码.selectionEnd || 0;
+    代码.value = 代码.value.slice(0, start) + 片段 + 代码.value.slice(end);
+    const 光标 = start + 片段.length;
+    代码.selectionStart = 代码.selectionEnd = 光标;
+    代码.focus();
+    if (window.LNYE文档 && window.LNYE文档.标记脏) window.LNYE文档.标记脏();
+    刷新编辑(); 调度编译();
+    if (window.LNYE文档 && window.LNYE文档.保存当前) { try { window.LNYE文档.保存当前(false); } catch (e) {} }
+  }
+
+  // v0.9.4 选图入口：有桥有项目 → 直接调起系统相册/文件选择器（不再先弹来源菜单）；
+  // 项目内选图保留在「文件」面板点图片、项目图片浏览器、以及选图失败弹层的兜底入口。
+  // 无桥（电脑网页/旧版）→ 直接走文件选择器。
+  let v9浏览器目录 = '';
+  function v9相册选图() {
+    const P = v9项目();
+    const 桥 = v9桥();
+    if (!桥 || !P || !P.当前项目 || !桥.pickImage) {
+      const inp = $('电脑选图');
+      if (inp) { inp.value = ''; inp.click(); }
+      return;
+    }
+    v9从系统选图();
+  }
+  function v9关闭选图菜单() { const l = $('选图菜单层'); if (l) l.hidden = true; }
+
+  // 入口一：App 内项目图片浏览器（一级级浏览，直接引用原文件，不复制）
+  function v9打开项目浏览器() {
+    v9关闭选图菜单();
+    const P = v9项目();
+    if (!P || !P.当前项目) { window.LNYE提示('请先打开一个项目文件夹'); return; }
+    let start = '';
+    try { start = v9当前文件目录() || ''; } catch (e) { start = ''; }
+    $('图片浏览器层').hidden = false;
+    v9浏览图片目录(start);
+  }
+  function v9关闭项目浏览器() { const l = $('图片浏览器层'); if (l) l.hidden = true; }
+
+  function v9浏览图片目录(rel) {
+    const P = v9项目();
+    const 桥 = v9桥();
+    if (!P || !P.当前项目 || !桥) return;
+    rel = rel || '';
+    v9浏览器目录 = rel;
+    const 列表 = $('浏览器列表');
+    列表.innerHTML = '<div class="pic-empty">读取中…</div>';
+    let r;
+    try { r = JSON.parse(桥.listTree(P.当前项目.uri, rel)); }
+    catch (e) { r = { ok: false, error: String(e) }; }
+    if (!r.ok) { 列表.innerHTML = '<div class="pic-empty">读取目录失败：' + (r.error || '') + '</div>'; return; }
+    v9渲染图片面包屑(rel);
+    v9渲染图片列表(rel, r.items || []);
+  }
+
+  function v9浏览器上级() {
+    const parts = (v9浏览器目录 || '').split('/').filter(Boolean);
+    if (!parts.length) return;
+    parts.pop();
+    v9浏览图片目录(parts.join('/'));
+  }
+
+  function v9渲染图片面包屑(rel) {
+    const box = $('浏览器面包屑');
+    box.innerHTML = '';
+    const root = document.createElement('a');
+    root.textContent = '项目根';
+    root.addEventListener('click', function () { v9浏览图片目录(''); });
+    box.appendChild(root);
+    const parts = rel ? rel.split('/').filter(Boolean) : [];
+    let acc = '';
+    parts.forEach(function (part) {
+      const sep = document.createElement('span');
+      sep.className = 'sep'; sep.textContent = '/';
+      box.appendChild(sep);
+      acc = acc ? acc + '/' + part : part;
+      const a = document.createElement('a');
+      a.textContent = part;
+      (function (path) { a.addEventListener('click', function () { v9浏览图片目录(path); }); })(acc);
+      box.appendChild(a);
+    });
+    $('浏览器上级').disabled = !rel;
+  }
+
+  function v9格式大小(n) {
+    if (n === undefined || n === null || n === 0) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  function v9渲染图片列表(rel, items) {
+    const 列表 = $('浏览器列表');
+    列表.innerHTML = '';
+    const 图片正则 = /\.(jpe?g|png|gif|webp|bmp|svg|avif)$/i;
+    const dirs = [], imgs = [];
+    items.forEach(function (it) { (it.dir ? dirs : imgs).push(it); });
+    const cmp = function (a, b) { return String(a.name).localeCompare(String(b.name), 'zh'); };
+    dirs.sort(cmp); imgs.sort(cmp);
+    if (!dirs.length && !imgs.length) {
+      列表.innerHTML = '<div class="pic-empty">这个文件夹里还没有图片。<br>可点左上角返回，或用「从手机 / 文件选」把图复制进来。</div>';
+      return;
+    }
+    const 拼路径 = function (dir, name) { return dir ? dir + '/' + name : name; };
+    dirs.forEach(function (it) {
+      const row = document.createElement('div');
+      row.className = 'pic-item dir';
+      const ico = document.createElement('span');
+      ico.className = 'p-ico';
+      ico.innerHTML = window.LNYE图标 ? window.LNYE图标('folder') : '📁';
+      const name = document.createElement('span');
+      name.className = 'pic-name'; name.textContent = it.name;
+      const meta = document.createElement('span');
+      meta.className = 'pic-meta'; meta.textContent = '文件夹';
+      row.appendChild(ico); row.appendChild(name); row.appendChild(meta);
+      row.addEventListener('click', function () { v9浏览图片目录(拼路径(rel, it.name)); });
+      列表.appendChild(row);
+    });
+    imgs.forEach(function (it) {
+      const row = document.createElement('div');
+      row.className = 'pic-item img';
+      const ico = document.createElement('span');
+      ico.className = 'p-ico';
+      ico.innerHTML = window.LNYE图标 ? window.LNYE图标('image') : '🖼️';
+      const name = document.createElement('span');
+      name.className = 'pic-name'; name.textContent = it.name;
+      const meta = document.createElement('span');
+      meta.className = 'pic-meta'; meta.textContent = v9格式大小(it.size);
+      row.appendChild(ico); row.appendChild(name); row.appendChild(meta);
+      const rootRel = 拼路径(rel, it.name);
+      // v0.9.4：项目浏览器点图也先校验完整性，坏图弹确认层而不是直接插入
+      row.addEventListener('click', function () { v9校验并插入项目图片(rootRel); });
+      列表.appendChild(row);
+    });
+  }
+
+  // 入口一选中：直接引用项目原文件（不复制），换算成相对当前 .lnye 的路径插入
+  function v9选择项目图片(rootRel) {
+    const 代码路径 = v9根rel转代码相对(rootRel);
+    v9关闭项目浏览器();
+    v9插入图片(代码路径);
+    window.LNYE提示('已插入项目图片：' + 代码路径, 3500);
+    if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+  }
+
+  // 入口二：系统相册/文件选择器选外部图，复制进项目 images/（Java 端复制前校验/去重/坏图拦截）
+  function v9从系统选图() {
+    v9关闭选图菜单();
+    v9关闭选图失败();
+    const P = v9项目();
+    const 桥 = v9桥();
+    if (!桥 || !P || !P.当前项目) {
+      const inp = $('电脑选图');
+      if (inp) { inp.value = ''; inp.click(); }
+      return;
+    }
+    if (!桥.pickImage) { window.LNYE提示('当前 App 版本不支持选图，请更新到 v0.9.4'); return; }
+    window.LNYE图片回调 = {
+      onPicked: function (rootRel) {
+        const 代码路径 = v9根rel转代码相对(rootRel);
+        window.LNYE提示('已存入：' + rootRel + '，插入：' + 代码路径, 4000);
+        v9插入图片(代码路径);
+        if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+      },
+      onError: function (msg) { v9显示选图失败(msg); }
+    };
+    桥.pickImage(P.当前项目.uri, 'images');
+  }
+
+  // v0.9.4 选图失败弹层：展示 Java 详细诊断（大小/类型/文件头/建议），给重试与项目内选图兜底
+  function v9显示选图失败(msg) {
+    const 层 = $('选图失败层');
+    if (!层) { window.LNYE提示('选图失败：' + msg, 9000); return; }
+    $('选图失败正文').textContent = String(msg || '未知错误');
+    层.hidden = false;
+  }
+  function v9关闭选图失败() { const l = $('选图失败层'); if (l) l.hidden = true; }
+  function v9重试相册选图() { v9关闭选图失败(); v9从系统选图(); }
+  function v9改用项目内选图() { v9关闭选图失败(); v9打开项目浏览器(); }
+
+  // v0.9.4 项目内图片校验：点项目里的图先让 Java 检查是否完整可解码，坏图阻止插入并可一键删除
+  let v9待删坏图 = null;
+  function v9校验并插入项目图片(rootRel) {
+    const P = v9项目();
+    const 桥 = v9桥();
+    if (!P || !P.当前项目) { window.LNYE提示('请先打开一个项目文件夹'); return; }
+    if (!桥 || typeof 桥.检查项目图片 !== 'function') {
+      // 旧版桥没有检查方法，直接插入（兼容旧 APK）
+      v9选择项目图片(rootRel);
+      return;
+    }
+    let r = null;
+    try { r = JSON.parse(桥.检查项目图片(P.当前项目.uri, rootRel)); }
+    catch (e) { r = { ok: false, 原因: String(e) }; }
+    if (r && r.ok) { v9选择项目图片(rootRel); return; }
+    v9待删坏图 = rootRel;
+    const 层 = $('坏图确认层');
+    if (!层) { window.LNYE提示('这张图已损坏，无法插入：' + ((r && r.原因) || ''), 9000); return; }
+    const 正文 = $('坏图正文');
+    正文.innerHTML = '';
+    const 行 = document.createElement('div');
+    行.className = 'bad-img-reason';
+    行.textContent = (r && r.原因) ? r.原因 : '无法识别的图片';
+    const meta = document.createElement('div');
+    meta.className = 'bad-img-meta';
+    meta.textContent = '文件：' + rootRel
+      + (r && r.size != null ? '（' + v9格式大小(r.size) + '）' : '')
+      + (r && r.类型 ? '，识别为 ' + r.类型 : '');
+    const 建议 = document.createElement('div');
+    建议.className = 'bad-img-tip';
+    建议.textContent = (r && r.建议) ? r.建议 : '请重新选择一张完整的图片。';
+    正文.appendChild(行); 正文.appendChild(meta); 正文.appendChild(建议);
+    层.hidden = false;
+  }
+  function v9关闭坏图层() { const l = $('坏图确认层'); if (l) l.hidden = true; v9待删坏图 = null; }
+  function v9删除坏图() {
+    const rootRel = v9待删坏图;
+    const P = v9项目();
+    const 桥 = v9桥();
+    if (!rootRel || !P || !桥) { v9关闭坏图层(); return; }
+    let r = null;
+    try { r = JSON.parse(桥.delete(P.当前项目.uri, rootRel)); }
+    catch (e) { r = { ok: false, error: String(e) }; }
+    v9关闭坏图层();
+    if (r && r.ok) {
+      window.LNYE提示('已删除坏图：' + rootRel, 3500);
+      if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+      if ($('图片浏览器层') && !$('图片浏览器层').hidden && typeof v9浏览图片目录 === 'function') {
+        v9浏览图片目录(v9浏览器目录);
+      }
+    } else {
+      window.LNYE提示('删除失败：' + ((r && r.error) || '未知错误'), 5000);
+    }
+  }
+
+  // 电脑网页选图：FileReader 转 dataURI 直接插入
+  function v9电脑选图处理(file) {
+    if (!file) return;
+    const fr = new FileReader();
+    fr.onload = function () { v9插入图片(fr.result); window.LNYE提示('已插入图片（内嵌 base64）'); };
+    fr.onerror = function () { window.LNYE提示('读取图片失败'); };
+    fr.readAsDataURL(file);
+  }
+
+  // 图片设置弹层
+  function v9打开设置() {
+    $('img-maxedge').value = String(v9图设置.maxEdge || 0);
+    $('img-quality').value = String(v9图设置.quality || 80);
+    $('图片设置层').hidden = false;
+  }
+  function v9关闭设置() { $('图片设置层').hidden = true; }
+  function v9保存设置() {
+    v9图设置.maxEdge = parseInt($('img-maxedge').value, 10) || 0;
+    v9图设置.quality = parseInt($('img-quality').value, 10) || 80;
+    try { localStorage.setItem(v9图设置键, JSON.stringify(v9图设置)); } catch (e) {}
+    // 压缩参数变了，清缓存让下次重新读盘压缩
+    Object.keys(v9图缓存).forEach(function (k) { delete v9图缓存[k]; });
+    v9关闭设置();
+    window.LNYE提示('图片设置已保存');
+    调度编译();
+  }
+
+  function 编译() {
+    const 源码 = 代码.value;
+    if (!源码.trim()) {
+      显示错误('代码是空的，先写点东西再编译。');
+      设状态('代码为空', 'err');
+      提示.style.display = 'flex';
+      提示.querySelector('.提示卡 h3').textContent = '代码是空的';
+      提示.querySelector('.提示卡 p').textContent = '在代码页写一段 LNYE，例如 <div>{ 文字="你好" }</div>，然后点编译。';
+      return;
+    }
+    let 结果;
+    try {
+      结果 = window.LNYE.编译(源码, { 标题: 'LNYE 编辑器' });
+    } catch (err) {
+      上次成功 = false;
+      显示错误(err.信息 ? ('第 ' + err.行 + ' 行第 ' + err.列 + ' 列：' + err.信息) : (err.message || String(err)));
+      设状态('编译失败', 'err');
+      if (window.LNYE项目回调 && window.LNYE项目回调.onError) window.LNYE项目回调.onError(err.message || String(err));
+      return;
+    }
+    显示错误('');
+    上次成功 = true;
+    if (结果.类型 === '后端') {
+      设状态('后端服务已生成', 'back', '手机端不能运行 Node，请到电脑端 node 服务.js');
+      代码输出.textContent = 结果.代码;
+      预览.srcdoc = '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px;line-height:1.9;color:#334155"><h2>这是后端服务</h2><p>已生成零依赖 Node.js 服务代码，请到电脑端用 <code>node 服务.js</code> 运行。</p><p>接口数：' + (结果.接口数 || '?') + '</p></body>';
+      切面板('代码');
+    } else {
+      // v0.9：预览/生成代码前，把项目本地图片同步内联成 base64（网络图保留在线加载）
+      let 预览html = 结果.html;
+      try {
+        const 内联 = v9内联本地(结果.html);
+        预览html = 内联.html;
+        if (内联.失败 && 内联.失败.length) {
+          // 显示「代码里写的路径 → 实际查找的项目根路径（原因）」，方便定位是目录不对还是文件缺失
+          const 明细 = 内联.失败.slice(0, 3).map(function (f) {
+            return f.raw + ' → ' + f.rel + '（' + f.error + '）';
+          }).join('；');
+          console.warn('[LNYE图片] 未内联的本地图：', 内联.失败);
+          window.LNYE提示('有 ' + 内联.失败.length + ' 张本地图没读到：' + 明细, 7000);
+        }
+      } catch (e) { 预览html = 结果.html; }
+      预览.srcdoc = 预览html;
+      代码输出.textContent = 预览html;
+      上次编译HTML = 结果.html; // 保留原始（含相对路径），导出时再做全内联
+      设状态('编译成功', 'ok', 结果.node数 + ' 个节点 · ' + 结果.耗时 + 'ms');
+      提示.style.display = 'none';
+    }
+    if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
+  }
+  function 调度编译() {
+    clearTimeout(编译计时器);
+    编译计时器 = setTimeout(function () { if (自动编译.checked) 编译(); }, 450);
+  }
+  function 切面板(名) {
+    当前面板 = 名;
+    const 面板 = document.querySelectorAll('.p-tab');
+    for (let i = 0; i < 面板.length; i++) 面板[i].classList.toggle('active', 面板[i].getAttribute('data-面板') === 名);
+    if (名 === '预览') { 预览.hidden = false; 代码输出.hidden = true; }
+    else { 预览.hidden = true; 代码输出.hidden = false; }
+  }
+
+  // ---------- 页面 / 活动栏导航 ----------
+  function 切页(名) {
+    const 页 = document.querySelectorAll('.page');
+    for (let i = 0; i < 页.length; i++) 页[i].classList.toggle('active', 页[i].id === '页-' + 名);
+    const navs = document.querySelectorAll('.ab-btn[data-ab]');
+    for (let i = 0; i < navs.length; i++) navs[i].classList.toggle('active', navs[i].getAttribute('data-ab') === 名);
+    if (名 === '代码') setTimeout(刷新编辑, 30);
+    if (名 === '预览') setTimeout(function () { try { 预览.contentWindow && 预览.contentWindow.focus(); } catch (e) {} }, 50);
+  }
+  window.LNYE切页 = 切页;
+
+  // ---------- 标签页 ----------
+  function 渲染标签栏() {
+    if (!标签栏) return;
+    const 旧 = 标签栏.querySelectorAll('.editor-tab[data-tab]');
+    for (let i = 0; i < 旧.length; i++) 旧[i].remove();
+    const 新按钮 = 标签栏.querySelector('.tab-new');
+    标签.forEach(function (t) {
+      const el = document.createElement('div');
+      el.className = 'editor-tab' + (t.id === 当前标签id ? ' active' : '') + (t.脏 ? ' dirty' : '');
+      el.setAttribute('data-tab', t.id);
+      el.innerHTML = '<span class="et-dot"></span><span class="et-name"></span><button class="et-close" title="关闭">×</button>';
+      el.querySelector('.et-name').textContent = t.名;
+      if (t.id === '__main__') el.querySelector('.et-name').id = '主标签名'; // 保持主标签名可被外部按 id 找到
+      el.addEventListener('click', function (e) {
+        if (e.target.classList.contains('et-close')) { 关标签(t.id); return; }
+        切标签(t.id);
+      });
+      标签栏.insertBefore(el, 新按钮);
+    });
+  }
+  function 切标签(id) {
+    if (id === 当前标签id) return;
+    const 旧t = 当前标签();
+    if (旧t) { 旧t.内容 = 代码.value; if (旧t.脏) v8保存标签(旧t, { 静默: true }); }
+    当前标签id = id;
+    const t = 当前标签();
+    代码.value = t.内容;
+    设主标签名(t.名, t.脏);
+    设面包屑(window.LNYE项目 && window.LNYE项目.当前项目 ? window.LNYE项目.当前项目.name : '', t.项目文件 || t.名);
+    渲染标签栏();
+    刷新编辑();
+    切页('代码');
+    v8更新保存UI(t.脏 ? '未保存' : '已保存');
+  }
+  function 关标签(id, 静默) {
+    const idx = 标签.findIndex(function (t) { return t.id === id; });
+    if (idx === -1) return;
+    if (标签.length === 1) { if (!静默) LNYE提示('至少保留一个标签'); return; }
+    const 关t = 标签[idx];
+    if (关t && 关t.脏) v8保存标签(关t, { 静默: true });
+    标签.splice(idx, 1);
+    if (当前标签id === id) {
+      当前标签id = 标签[Math.max(0, idx - 1)].id;
+      const t = 当前标签();
+      代码.value = t.内容;
+      设主标签名(t.名, t.脏);
+      刷新编辑();
+      v8更新保存UI(t.脏 ? '未保存' : '已保存');
+    }
+    渲染标签栏();
+  }
+  function 新建标签页(名, 内容, 项目文件, 项目uri) {
+    标签序号++;
+    const id = 't' + 标签序号;
+    const t = { id: id, 名: 名 || ('未命名' + 标签序号 + '.lnye'), 内容: 内容 || '', 脏: false, 项目文件: 项目文件 || null, 项目uri: 项目uri || null };
+    标签.push(t);
+    当前标签id = id;
+    代码.value = t.内容;
+    设主标签名(t.名, false);
+    设面包屑(window.LNYE项目 && window.LNYE项目.当前项目 ? window.LNYE项目.当前项目.name : '', t.项目文件 || t.名);
+    渲染标签栏();
+    刷新编辑();
+    切页('代码');
+    v8更新保存UI('已保存');
+    return t;
+  }
+  window.LNYE打开标签 = function (名, 内容, 项目文件) {
+    // 若同名文件已开，直接切过去
+    const 已有 = 标签.find(function (t) { return t.项目文件 && 项目文件 && t.项目文件 === 项目文件; });
+    if (已有) { 切标签(已有.id); return 已有; }
+    return 新建标签页(名, 内容, 项目文件);
+  };
+
+  // ---------- 打开 / 导出 / 保存 ----------
+  const 文件选择 = $('文件选择');
+  function 打开本地文件() { 文件选择.value = ''; 文件选择.click(); }
+  文件选择.addEventListener('change', function () {
+    const f = 文件选择.files && 文件选择.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      代码.value = String(reader.result || '');
+      const t = 当前标签();
+      t.内容 = 代码.value; t.名 = f.name; t.脏 = false; t.项目文件 = null;
+      设主标签名(f.name, false);
+      设面包屑('', f.name);
+      渲染标签栏(); 刷新编辑(); 编译();
+      LNYE提示('已打开 ' + f.name);
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+  function 下载() {
+    const 名 = (当前标签().项目文件 || 当前标签().名 || '未命名.lnye');
+    const blob = new Blob([代码.value], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 名.endsWith('.lnye') ? 名 : 名 + '.lnye';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+  }
+
+  // v0.9：导出图片全部内联的单文件 HTML（本地 base64 + 网络下载内联）
+  async function 导出内联HTML() {
+    if (!上次编译HTML) { window.LNYE提示('请先点「编译」生成页面'); return; }
+    window.LNYE提示('正在打包图片，请稍候…');
+    let html = 上次编译HTML;
+    const 本 = v9内联本地(html);
+    html = 本.html;
+    let 网 = { html: html, 失败: [] };
+    try { 网 = await v9内联网络(html); html = 网.html; } catch (e) {}
+    const 名 = ((当前标签().项目文件 || 当前标签().名 || '页面').replace(/\.lnye$/i, '') || '页面') + '.html';
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 名;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    const 失败 = (本.失败 || []).concat(网.失败 || []);
+    if (失败.length) window.LNYE提示('已导出，但 ' + 失败.length + ' 张图未内联（保留原链接）：' + 失败.slice(0, 2).join('、'));
+    else window.LNYE提示('已导出单文件 HTML，图片全部内嵌，离线可看');
+  }
+  function 保存() {
+    const t = 当前标签();
+    if (!t) return;
+    t.内容 = 代码.value;
+    const P = window.LNYE项目;
+    if ((!t.项目uri || !t.项目文件) && P && P.当前文件 && P.当前项目) {
+      t.项目uri = P.当前项目.uri;
+      t.项目文件 = P.当前文件.relPath;
+      t.名 = P.当前文件.name || t.名;
+    }
+    v8保存标签(t, { 手动: true });
+  }
+  window.LNYE设置文件名 = function (名) {
+    if (!名) return;
+    const t = 当前标签();
+    t.名 = 名;
+    const P = window.LNYE项目;
+    if (P && P.当前文件 && P.当前文件.relPath) t.项目文件 = P.当前文件.relPath;
+    t.脏 = false;
+    设主标签名(名, false);
+    渲染标签栏();
+  };
+
+  // ---------- 事件绑定 ----------
+  代码.addEventListener('input', function () {
+    const t = 当前标签(); if (t) t.内容 = 代码.value;
+    if (!window.LNYE正在载入) 标记脏(); // 程序化载入（打开项目文件）不亮脏点
+    刷新编辑(); 调度编译();
+    v8调度自动保存();
+    v8调度草稿();
+    if (!window.LNYE正在载入) v8显示联想();
+    if (t && t.脏) v8更新保存UI('未保存');
+  });
+  代码.addEventListener('scroll', 同步滚动);
+  代码.addEventListener('keyup', 更新行列);
+  代码.addEventListener('click', 更新行列);
+  代码.addEventListener('keydown', function (e) {
+    // 中文输入法组词期间不拦截
+    if (e.isComposing || e.keyCode === 229) return;
+    // v0.8 联想优先：方向键选择 / Tab·回车确认 / Esc 关闭
+    if (v8联想层 && !v8联想层.hidden && v8联想项.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); v8移动联想(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); v8移动联想(-1); return; }
+      if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); v8确认联想(v8联想选中); return; }
+      if (e.key === 'Escape') { e.preventDefault(); v8隐藏联想(); return; }
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (e.shiftKey) 多行缩进(false); else 多行缩进(true);
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); 智能回车(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); 编译(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); 保存(); return; }
+    // 智能标签闭合：输入 > 自动补 </tag>
+    if (e.key === '>' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (v8智能闭合()) { e.preventDefault(); return; }
+    }
+    // 括号/引号自动补全
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '(' || e.key === '[' || e.key === '{' || e.key === '"' || e.key === "'") {
+        if (e.key !== "'" || true) { e.preventDefault(); 自动补全(e.key); return; }
+      }
+    }
+  });
+
+  document.getElementById('编译').addEventListener('click', 编译);
+  const 编译2 = document.getElementById('编译2'); if (编译2) 编译2.addEventListener('click', 编译);
+  document.getElementById('打开').addEventListener('click', 打开本地文件);
+  document.getElementById('导出').addEventListener('click', 下载);
+  // 顶栏按钮在脚本之前，可直接绑定
+  const 导出HTML按钮 = document.getElementById('导出HTML');
+  if (导出HTML按钮) 导出HTML按钮.addEventListener('click', 导出内联HTML);
+  const 选图按钮 = document.getElementById('选图');
+  if (选图按钮) 选图按钮.addEventListener('click', v9相册选图);
+  const 图片设置按钮 = document.getElementById('图片设置');
+  if (图片设置按钮) 图片设置按钮.addEventListener('click', v9打开设置);
+  // 弹层/文件选择 input 位于所有 <script> 之后，直接 getElementById 会是 null，
+  // 改用 document 级事件委托，对后解析的 DOM 同样生效
+  document.addEventListener('click', function (e) {
+    const 目标 = e.target;
+    if (!目标 || !目标.closest) return;
+    const 取消 = 目标.closest('#img-set-cancel');
+    if (取消) { e.preventDefault(); v9关闭设置(); return; }
+    const 确定 = 目标.closest('#img-set-ok');
+    if (确定) { e.preventDefault(); v9保存设置(); return; }
+    // v0.9.3 选图双入口 + 项目图片浏览器
+    const 入口项目 = 目标.closest('#入口-项目');
+    if (入口项目) { e.preventDefault(); v9打开项目浏览器(); return; }
+    const 入口系统 = 目标.closest('#入口-系统');
+    if (入口系统) { e.preventDefault(); v9从系统选图(); return; }
+    const 菜单取消 = 目标.closest('#选图菜单取消');
+    if (菜单取消) { e.preventDefault(); v9关闭选图菜单(); return; }
+    const 浏览器关闭 = 目标.closest('#浏览器关闭');
+    if (浏览器关闭) { e.preventDefault(); v9关闭项目浏览器(); return; }
+    const 浏览器上级 = 目标.closest('#浏览器上级');
+    if (浏览器上级) { e.preventDefault(); v9浏览器上级(); return; }
+    // v0.9.4 选图失败弹层
+    const 失败重试 = 目标.closest('#失败重试');
+    if (失败重试) { e.preventDefault(); v9重试相册选图(); return; }
+    const 失败项目 = 目标.closest('#失败改用项目');
+    if (失败项目) { e.preventDefault(); v9改用项目内选图(); return; }
+    const 失败关闭 = 目标.closest('#失败关闭');
+    if (失败关闭) { e.preventDefault(); v9关闭选图失败(); return; }
+    // v0.9.4 坏图确认弹层
+    const 坏图删除 = 目标.closest('#坏图删除');
+    if (坏图删除) { e.preventDefault(); v9删除坏图(); return; }
+    const 坏图取消 = 目标.closest('#坏图取消');
+    if (坏图取消) { e.preventDefault(); v9关闭坏图层(); return; }
+    // 点遮罩空白处关闭
+    if (目标.id === '图片设置层') { v9关闭设置(); }
+    if (目标.id === '选图菜单层') { v9关闭选图菜单(); }
+    if (目标.id === '图片浏览器层') { v9关闭项目浏览器(); }
+    if (目标.id === '选图失败层') { v9关闭选图失败(); }
+    if (目标.id === '坏图确认层') { v9关闭坏图层(); }
+  });
+  document.addEventListener('change', function (e) {
+    const 目标 = e.target;
+    if (目标 && 目标.id === '电脑选图') {
+      if (目标.files && 目标.files[0]) v9电脑选图处理(目标.files[0]);
+    }
+  });
+  // 供项目桥（文件树点图片）调用 + 暴露给测试/调试
+  window.LNYE插入图片 = function (rel) { v9插入图片(rel); };
+  window.LNYE图片 = {
+    提取引用: v9提取引用,
+    解析项目路径: v9解析项目路径,
+    根rel转代码相对: v9根rel转代码相对,
+    当前文件目录: v9当前文件目录,
+    是本地引用: v9是本地引用,
+    是网络引用: v9是网络引用,
+    内联本地: v9内联本地,
+    内联网络: v9内联网络,
+    插入图片: v9插入图片,
+    点项目图片: function (rootRel) { return v9校验并插入项目图片(rootRel); },
+    设置: function () { return v9图设置; },
+    打开设置: v9打开设置,
+    保存设置: v9保存设置
+  };
+  document.getElementById('保存').addEventListener('click', 保存);
+  // 注意：#面板保存 由项目桥 IIFE 独占绑定（读 #代码.value 写入 P.当前文件.relPath），这里不能再绑，否则递归
+  const 格式化 = document.getElementById('格式化'); if (格式化) 格式化.addEventListener('click', 一键格式化);
+  const 新建标签 = document.getElementById('新建标签'); if (新建标签) 新建标签.addEventListener('click', function () { 新建标签页(); });
+
+  const pTabs = document.querySelectorAll('.p-tab');
+  for (let i = 0; i < pTabs.length; i++) pTabs[i].addEventListener('click', function () { 切面板(this.getAttribute('data-面板')); });
+
+  const abBtns = document.querySelectorAll('.ab-btn[data-ab]');
+  for (let i = 0; i < abBtns.length; i++) abBtns[i].addEventListener('click', function () { 切页(this.getAttribute('data-ab')); });
+  // 打开项目抽屉：优先用项目桥挂到 window 的方法；兜底用防重入的按钮点击（#项目按钮 由项目桥绑定，这里不重复绑）
+  function 打开项目面板() {
+    if (typeof window.LNYE打开项目面板 === 'function') { window.LNYE打开项目面板(); return; }
+    const b = document.getElementById('项目按钮');
+    if (b && !b.dataset.v7click) {
+      b.dataset.v7click = '1';
+      b.click();
+      setTimeout(function () { delete b.dataset.v7click; }, 0);
+    }
+  }
+  if (sb项目) sb项目.addEventListener('click', 打开项目面板);
+  const 空态添加 = document.getElementById('空态添加项目');
+  if (空态添加) 空态添加.addEventListener('click', 打开项目面板);
+
+  // ---------- 启动：读存档 / 旧键迁移 ----------
+  function 读存档() {
+    let 源码 = '';
+    try {
+      源码 = localStorage.getItem(存储键) || '';
+      if (!源码) {
+        const 旧键 = ['lnye.源码.v3', 'lnye.源码.v2', 'lnye.源码.v1'];
+        for (let i = 0; i < 旧键.length; i++) {
+          const v = localStorage.getItem(旧键[i]);
+          if (v) { 源码 = v; localStorage.setItem(存储键, v); break; }
+        }
+      }
+    } catch (e) {}
+    if (!源码) {
+      const 默认 = document.getElementById('默认源码');
+      if (默认) 源码 = 默认.textContent;
+    }
+    return 源码;
+  }
+  function 启动() {
+    // v0.8：优先恢复多标签草稿；没有再走旧的单份存档
+    const 恢复 = v8恢复草稿();
+    if (!恢复) {
+      const 源码 = 读存档();
+      代码.value = 源码;
+      try { 代码.selectionStart = 代码.selectionEnd = 0; } catch (e) {}
+      当前标签().内容 = 源码;
+    }
+    渲染标签栏();
+    设面包屑('', 当前标签().名);
+    刷新编辑();
+    编译();
+    v8更新保存UI(当前标签().脏 ? '未保存' : '已保存');
+    // 定时：旧键兼容 + 多标签草稿
+    setInterval(function () {
+      try { localStorage.setItem(存储键, 代码.value); } catch (e) {}
+      v8存草稿();
+    }, 2000);
+    window.addEventListener('beforeunload', function () {
+      try { localStorage.setItem(存储键, 代码.value); } catch (e) {}
+      v8保存全部(); v8存草稿();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { v8保存全部(); v8存草稿(); }
+    });
+    window.addEventListener('pagehide', function () { v8保存全部(); v8存草稿(); });
+  }
+  // 暴露给项目桥：外部打开文件后把内容灌进主标签
+  window.LNYE载入源码 = function (内容, 名, 项目文件) {
+    window.LNYE正在载入 = true;
+    代码.value = 内容;
+    const t = 当前标签();
+    t.内容 = 内容; t.名 = 名 || t.名; t.脏 = false; t.项目文件 = 项目文件 || null;
+    设主标签名(t.名, false);
+    设面包屑(window.LNYE项目 && window.LNYE项目.当前项目 ? window.LNYE项目.当前项目.name : '', 项目文件 || t.名);
+    渲染标签栏(); 刷新编辑(); 编译();
+    window.LNYE正在载入 = false;
+  };
+  window.LNYE取源码 = function () { return 代码.value; };
+  window.LNYE刷新状态栏 = function () {
+    if (window.LNYE项目 && window.LNYE项目.当前项目) {
+      sb项目名.textContent = window.LNYE项目.当前项目.name;
+      const cf = window.LNYE项目.当前文件;
+      const 文件名 = cf ? (cf.name || cf.relPath || '') : (当前标签().项目文件 || '');
+      设面包屑(window.LNYE项目.当前项目.name, 文件名);
+    } else {
+      sb项目名.textContent = '未打开项目';
+    }
+  };
+
+  /* ============================================================
+     v0.8 自动保存 + 多标签草稿 + VSCode 式联想补全
+     插入在主编辑器 IIFE 内、启动调用之前；复用闭包内已有状态。
+     所有新增标识符统一 v8 前缀，避免与外层冲突。
+     ============================================================ */
+  const v8草稿键 = 'lnye.草稿.v1';
+  const v8自动保存键 = 'lnye.自动保存.v1';
+  let v8自动保存开 = true;
+  try { v8自动保存开 = localStorage.getItem(v8自动保存键) !== '0'; } catch (e) {}
+  let v8保存计时器 = null;
+  let v8草稿计时器 = null;
+  let v8词库 = null;
+  let v8片段缓存 = null;
+  let v8联想项 = [];
+  let v8联想选中 = 0;
+  let v8联想ctx = null;
+
+  const v8联想层 = document.getElementById('联想层');
+  const v8镜像 = document.getElementById('联想镜像');
+  const v8保存项 = document.getElementById('sb-保存');
+  const v8保存点 = document.getElementById('sb-保存点');
+  const v8保存文字 = document.getElementById('sb-保存文字');
+
+  // ---------- 词库：优先用核心.js 暴露的映射，内置兜底 ----------
+  function v8建词库() {
+    if (v8词库) return v8词库;
+    const L = (window.LNYE || {});
+    const 属性 = [], 标签 = [], 值 = [];
+    const 收键值 = function (arr, obj) {
+      if (!obj) return;
+      Object.keys(obj).forEach(function (k) {
+        if (arr.indexOf(k) < 0) arr.push(k);
+        const v = obj[k];
+        if (typeof v === 'string') { if (arr.indexOf(v) < 0) arr.push(v); }
+        else if (Array.isArray(v)) v.forEach(function (x) { if (typeof x === 'string' && arr.indexOf(x) < 0) arr.push(x); });
+      });
+    };
+    const 收集合 = function (arr, set) { if (set && set.forEach) set.forEach(function (x) { if (arr.indexOf(x) < 0) arr.push(x); }); };
+    收键值(属性, L.样式映射);
+    收集合(属性, L.原生HTML属性);
+    收集合(属性, L.布尔HTML属性);
+    ['内容','文字','源','地址','链接','标题','提示','占位','点击','点击动作','单击','事件','脚本','样式','css','js','图片','视频','音频','按钮','输入框','跳转','打开','请求','接口','方法','返回','服务','背景图','背景大小','背景位置','背景重复','圆角','边框','颜色','字号','字重','对齐','弹性','位置','上','下','左','右','层级','阴影','变换','过渡','动画','透明度','溢出','光标','显示','排列','内边距','外边距','间隔','主轴对齐','交叉轴对齐','弹性方向','背景','背景色','字体','行高','字间距','边框颜色','边框样式','边框宽','轮廓','浮动','可见性','对象适配','滤镜','混合模式','用户选择','指针事件','滚动行为','列数','网格列','网格行','网格间隔','折行','弹性增长','弹性收缩','弹性基准','自身对齐','对齐内容','对齐项目','顶部距离','底部距离','左侧距离','右侧距离','偏移','内阴影','溢出x','溢出y','背景附着','背景原点','背景裁剪','文字装饰','文字缩进','文字溢出','换行方式','垂直对齐','斜体','字体变体','字体拉伸','文字转换','文字阴影','断字','溢出换行','制表位','最小宽','最大宽','最小高','最大高','宽高比','行间隔','列间隔','网格列间隔','网格行间隔','网格区域','放置项','放置内容','网格列起点','网格列终点','网格行起点','网格行终点','动画名','动画时长','动画延迟','动画次数','动画方向','动画填充','动画速度','滚动边距','列宽','列规则','书写模式','排版方向','字体平滑','背景混合','隔离','缩放'].forEach(function (k) { if (属性.indexOf(k) < 0) 属性.push(k); });
+    收键值(标签, L.标签映射);
+    ['div','span','p','a','img','input','button','h1','h2','h3','h4','h5','h6','ul','ol','li','table','tr','td','th','thead','tbody','tfoot','form','label','select','option','textarea','br','hr','section','header','footer','nav','main','article','aside','iframe','video','audio','canvas','svg','picture','source','track','details','summary','dialog','blockquote','code','pre','strong','em','b','i','u','small','mark','del','ins','sub','sup','time','abbr','kbd','samp','var','dfn','progress','meter','output','datalist','fieldset','legend','optgroup','map','area','embed','object','figcaption','colgroup','col'].forEach(function (k) { if (标签.indexOf(k) < 0) 标签.push(k); });
+    收键值(值, L.值翻译表);
+    ['center','left','right','top','bottom','justify','flex-start','flex-end','stretch','space-around','space-between','space-evenly','block','inline','inline-block','flex','inline-flex','grid','inline-grid','none','static','relative','absolute','fixed','sticky','row','column','row-reverse','column-reverse','normal','bold','bolder','lighter','italic','underline','line-through','overline','visible','hidden','scroll','auto','nowrap','wrap','wrap-reverse','pointer','default','text','wait','crosshair','move','not-allowed','help','progress','solid','dashed','dotted','double','repeat','no-repeat','repeat-x','repeat-y','reverse','alternate','forwards','backwards','both','uppercase','lowercase','capitalize','pre','pre-wrap','pre-line','middle','baseline','super','sub','contain','cover','fill','scale-down','multiply','screen','overlay','darken','lighten','smooth','all','1','0','px','%','em','rem','vh','vw','#fff','#000','red','blue','green','black','white','palegreen','lightgreen','transparent'].forEach(function (k) { if (值.indexOf(k) < 0) 值.push(k); });
+    v8词库 = { 属性: 属性, 标签: 标签, 值: 值 };
+    return v8词库;
+  }
+  // 高频代码片段：输入触发词（如 居中容器/卡片/按钮）→ 联想里选「片段」一键展开整段
+  function v8片段库() {
+    if (v8片段缓存) return v8片段缓存;
+    const 片段 = [
+      { 触发: ['居中容器', '居中', 'flex居中', '居中盒子'], 名: '居中容器', 代码: '<div>{ 显示=flex; 主轴对齐=居中; 交叉轴对齐=居中; 宽=100%; 高=100vh; 文字="居中内容" }</div>', 光标: '居中内容' },
+      { 触发: ['卡片', 'card'], 名: '卡片', 代码: '<div>{ 背景=white; 圆角=16px; 内边距=20px; 阴影=0 4px 16px rgba(0,0,0,0.1); 宽=300px; 文字="卡片标题" }</div>', 光标: '卡片标题' },
+      { 触发: ['按钮', 'button'], 名: '按钮', 代码: '<button>{ 背景=#4a90e2; 颜色=white; 圆角=10px; 内边距=12px 24px; 字号=16px; 文字="按钮" }</button>', 光标: '按钮' },
+      { 触发: ['输入框', '输入', 'input'], 名: '输入框', 代码: '<input>{ 宽=100%; 内边距=12px; 圆角=10px; 边框=1px solid #ddd; 占位="请输入" }', 光标: '请输入' },
+      { 触发: ['导航栏', '导航', 'navbar'], 名: '导航栏', 代码: '<div>{ 显示=flex; 主轴对齐=space-between; 交叉轴对齐=居中; 背景=#ffffff; 内边距=14px 20px; 文字="Logo" }</div>', 光标: 'Logo' },
+      { 触发: ['图片', 'img'], 名: '图片', 代码: '<img>{ 宽=100%; 圆角=12px; 源="https://" }', 光标: 'https://' },
+      { 触发: ['背景图', '背景', 'bg'], 名: '背景图', 代码: '<div>{ 宽=100%; 高=100vh; 背景图="https://"; 背景大小=cover; 背景位置=center; 文字="" }</div>', 光标: 'https://' },
+      { 触发: ['链接', 'a', '超链接'], 名: '链接', 代码: '<a>{ 链接="https://"; 文字="点我跳转" }</a>', 光标: '点我跳转' },
+      { 触发: ['列表', 'ul', '无序列表'], 名: '列表', 代码: '<ul>{ 内边距=20px; <li>列表项一</li><li>列表项二</li><li>列表项三</li> }</ul>', 光标: '列表项一' }
+    ];
+    v8片段缓存 = 片段;
+    return 片段;
+  }
+  function v8自闭合集合() {
+    try { if (window.LNYE && window.LNYE.自闭合标签) return window.LNYE.自闭合标签; } catch (e) {}
+    return new Set(['img','input','hr','br','meta','link','source','track','area','base','col','embed','param','wbr']);
+  }
+
+  // ---------- 多标签草稿持久化 ----------
+  function v8存草稿() {
+    try {
+      const data = {
+        v: 1, 当前id: 当前标签id, 时间: Date.now(),
+        标签: 标签.map(function (t) {
+          return { id: t.id, 名: t.名, 内容: t.内容, 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null };
+        })
+      };
+      localStorage.setItem(v8草稿键, JSON.stringify(data));
+    } catch (e) {}
+  }
+  function v8调度草稿() { clearTimeout(v8草稿计时器); v8草稿计时器 = setTimeout(v8存草稿, 600); }
+  function v8恢复草稿() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(v8草稿键) || 'null'); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.标签) || !d.标签.length) return false;
+    标签.length = 0;
+    let maxN = 0;
+    d.标签.forEach(function (t) {
+      const id = String(t.id || ('t' + (++maxN)));
+      const m = /^t(\d+)$/.exec(id); if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+      标签.push({ id: id, 名: t.名 || '未命名.lnye', 内容: t.内容 || '', 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null });
+    });
+    标签序号 = maxN;
+    当前标签id = (d.当前id && 标签.some(function (t) { return t.id === d.当前id; })) ? d.当前id : 标签[0].id;
+    const cur = 当前标签();
+    代码.value = cur.内容;
+    try { 代码.selectionStart = 代码.selectionEnd = 0; } catch (e) {}
+    return true;
+  }
+
+  // ---------- 保存 ----------
+  function v8桥写(uri, rel, 内容) {
+    try {
+      if (!window.LNYEBridge || !window.LNYEBridge.writeFile) return false;
+      const r = JSON.parse(window.LNYEBridge.writeFile(uri, rel, 内容));
+      return !!(r && r.ok);
+    } catch (e) { return false; }
+  }
+  function v8同步项目桥(t) {
+    const P = window.LNYE项目;
+    if (P && P.当前文件 && t.项目uri && P.当前项目 && P.当前项目.uri === t.项目uri && P.当前文件.relPath === t.项目文件) {
+      P.未保存 = false;
+      if (typeof window.LNYE项目刷新状态 === 'function') window.LNYE项目刷新状态();
+    }
+  }
+  // 保存单个标签；opts.手动=true 时未绑定文件会额外导出下载
+  function v8保存标签(t, opts) {
+    opts = opts || {};
+    if (!t) return false;
+    if (t.id === 当前标签id) t.内容 = 代码.value;
+    if (t.项目uri && t.项目文件) {
+      v8更新保存UI('保存中');
+      const ok = v8桥写(t.项目uri, t.项目文件, t.内容);
+      if (ok) {
+        t.脏 = false;
+        v8同步项目桥(t);
+        if (typeof 渲染标签栏 === 'function') 渲染标签栏();
+        v8更新保存UI('已保存');
+        if (opts.手动 && typeof LNYE提示 === 'function') LNYE提示('已保存到项目：' + t.名);
+        return true;
+      }
+      v8更新保存UI('保存失败');
+      v8存草稿();
+      if (opts.手动 && typeof LNYE提示 === 'function') LNYE提示('保存失败，已先存本地草稿');
+      return false;
+    }
+    // 未绑定项目文件：存本地草稿（防丢）
+    t.脏 = false;
+    v8存草稿();
+    if (typeof 渲染标签栏 === 'function') 渲染标签栏();
+    v8更新保存UI('草稿已存');
+    if (opts.手动) {
+      if (typeof LNYE提示 === 'function') LNYE提示('已存到本地草稿；点「导出」可下载 .lnye 文件');
+      if (typeof 下载 === 'function') 下载();
+    }
+    return true;
+  }
+  function v8保存全部() {
+    let 失败 = false;
+    标签.forEach(function (t) {
+      if (t.id === 当前标签id) t.内容 = 代码.value;
+      if (t.脏) { if (!v8保存标签(t, { 静默: true })) 失败 = true; }
+    });
+    v8存草稿();
+    return !失败;
+  }
+  function v8调度自动保存() {
+    if (!v8自动保存开) return;
+    clearTimeout(v8保存计时器);
+    v8保存计时器 = setTimeout(function () {
+      const t = 当前标签();
+      if (t && t.脏) v8保存标签(t, { 静默: true });
+    }, 1200);
+  }
+  function v8更新保存UI(态) {
+    if (!v8保存文字) return;
+    const map = {
+      '已保存': ['已保存', '#7dffb0'],
+      '未保存': ['未保存', '#ffd66b'],
+      '保存中': ['保存中…', '#9ec5ff'],
+      '草稿已存': ['草稿已存', '#ffd66b'],
+      '保存失败': ['保存失败', '#ffb4b4']
+    };
+    const pair = map[态] || map['未保存'];
+    v8保存文字.textContent = (v8自动保存开 ? '自动·' : '手动·') + pair[0];
+    if (v8保存点) v8保存点.style.background = pair[1];
+  }
+  if (v8保存项) {
+    v8保存项.addEventListener('click', function () {
+      v8自动保存开 = !v8自动保存开;
+      try { localStorage.setItem(v8自动保存键, v8自动保存开 ? '1' : '0'); } catch (e) {}
+      v8更新保存UI(v8自动保存开 ? '已保存' : '未保存');
+      if (typeof LNYE提示 === 'function') LNYE提示(v8自动保存开 ? '已开启自动保存（停顿 1.2 秒、切换项目/文件前自动存）' : '已关闭自动保存，需手动点保存');
+    });
+  }
+
+  // ---------- 文档 API（供项目桥 IIFE 调用） ----------
+  window.LNYE文档 = {
+    打开项目文件: function (uri, rel, name, content) {
+      v8保存全部();
+      let t = null;
+      for (let i = 0; i < 标签.length; i++) { if (标签[i].项目uri === uri && 标签[i].项目文件 === rel) { t = 标签[i]; break; } }
+      if (t) {
+        if (!t.脏) t.内容 = content || '';
+        当前标签id = t.id;
+        代码.value = t.内容;
+        设主标签名(t.名, t.脏);
+        设面包屑(window.LNYE项目 && window.LNYE项目.当前项目 ? window.LNYE项目.当前项目.name : '', t.项目文件 || t.名);
+        渲染标签栏(); 刷新编辑(); 编译();
+      } else {
+        t = 新建标签页(name, content || '', rel, uri);
+      }
+      const P = window.LNYE项目;
+      if (P) { P.当前文件 = { uri: uri, relPath: rel, name: name }; P.未保存 = false; if (typeof window.LNYE项目刷新状态 === 'function') window.LNYE项目刷新状态(); }
+      if (typeof 切页 === 'function') 切页('代码');
+      return t;
+    },
+    切换项目前: function () { v8保存全部(); v8存草稿(); },
+    保存当前: function (手动) {
+      const t = 当前标签();
+      if (!t) return false;
+      t.内容 = 代码.value;
+      const P = window.LNYE项目;
+      if ((!t.项目uri || !t.项目文件) && P && P.当前文件 && P.当前项目) {
+        t.项目uri = P.当前项目.uri; t.项目文件 = P.当前文件.relPath; t.名 = P.当前文件.name || t.名;
+      }
+      return v8保存标签(t, { 手动: !!手动 });
+    },
+    关闭文件标签: function (uri, rel) {
+      for (let i = 0; i < 标签.length; i++) { if (标签[i].项目uri === uri && 标签[i].项目文件 === rel) { 关标签(标签[i].id, true); return; } }
+    },
+    重命名文件标签: function (uri, 旧rel, 新rel, 新名) {
+      const t = 标签.find(function (x) { return x.项目uri === uri && x.项目文件 === 旧rel; });
+      if (t) {
+        t.项目文件 = 新rel; t.名 = 新名;
+        if (t.id === 当前标签id) 设主标签名(新名, t.脏);
+        渲染标签栏();
+      }
+    },
+    取当前: function () { const t = 当前标签(); return t ? { 名: t.名, 项目uri: t.项目uri, rel: t.项目文件, 脏: t.脏 } : null; },
+    标记脏: function () { 标记脏(); v8调度自动保存(); v8调度草稿(); }
+  };
+
+  // ---------- 联想：上下文识别 ----------
+  // 光标是否处在「开标签 <...> 内部」或「CSS 块 { ... } 内部」，避免把正文里的中文误当属性
+  function v8在属性区(前) {
+    const 末尖括号 = 前.lastIndexOf('<');
+    const 末右尖 = 前.lastIndexOf('>');
+    const 末左花 = 前.lastIndexOf('{');
+    const 末右花 = 前.lastIndexOf('}');
+    return (末尖括号 > 末右尖) || (末左花 > 末右花);
+  }
+  function v8取上下文() {
+    const pos = 代码.selectionStart || 0;
+    const 值 = 代码.value;
+    const 前 = 值.slice(0, pos);
+    let m;
+    // 0) 代码片段触发：行首/空白/>/{ 之后的中文或英文关键词（不在 < 标签名位置、不在属性值里）
+    m = 前.match(/(?:^|[\s>{};])([\u4e00-\u9fa5a-zA-Z][\u4e00-\u9fa5a-zA-Z0-9]*)$/);
+    if (m) {
+      const 词 = m[1], start = pos - 词.length;
+      const 前一字符 = start > 0 ? 值[start - 1] : '';
+      const 不在标签名 = 前一字符 !== '<';
+      const 不在值位置 = !/[=:]\s*["']?$/.test(前.slice(0, start));
+      const 不在属性区 = !v8在属性区(前.slice(0, start)); // { } 或 <tag> 内部是属性区，不弹片段
+      if (不在标签名 && 不在值位置 && 不在属性区) {
+        const 命中 = v8片段库().filter(function (f) {
+          return f.触发.some(function (t) { return t.indexOf(词) === 0 || 词.indexOf(t) === 0; });
+        });
+        if (命中.length) return { 类型: '片段', start: start, end: pos, 词: 词, 片段: 命中 };
+      }
+    }
+    // 1) 值位置：= 或 : 之后（同一属性内，无换行/分号/} />）
+    m = 前.match(/([=:])\s*["']?([\u4e00-\u9fa5a-zA-Z0-9-]*)$/);
+    if (m && v8在属性区(前)) {
+      const 分隔 = 前.lastIndexOf(m[1]);
+      const 段 = 前.slice(分隔 + 1);
+      const 前一字符 = 分隔 > 0 ? 前[分隔 - 1] : '';
+      const 等号前是属性名 = m[1] === '=' && /[\u4e00-\u9fa5a-zA-Z0-9-]/.test(前一字符);
+      if (!/[;\n}>]/.test(段)) {
+        const 值片段 = m[2];
+        // 刚打完 = 且值为空（属性名补全后的瞬间）：不弹，也别落到属性名分支
+        if (值片段 === '' && 等号前是属性名) return null;
+        // 数字 + 可选单位前缀 → 单位补全（200 / 200p → px/%/em…）
+        const 单位m = 值片段.match(/^(\d+(?:\.\d+)?)([a-zA-Z%]*)$/);
+        if (单位m) {
+          const 完整单位 = ['px', '%', 'em', 'rem', 'vh', 'vw', 'vmin', 'vmax', 'pt', 'pc', 'deg', 's', 'ms', 'fr'];
+          const 前缀 = (单位m[2] || '').toLowerCase();
+          if (!(前缀 && 完整单位.indexOf(前缀) >= 0)) {
+            return { 类型: '单位', start: pos - 值片段.length, end: pos, 词: 值片段, 数字: 单位m[1], 单位前缀: 单位m[2] || '' };
+          }
+        }
+        // 其余值（居中/center/flex/URL/空）按需求不弹枚举，且阻止落到属性名误判
+        return null;
+      }
+    }
+    // 2) 标签名位置：<tag（支持中文标签）；start 取标签名起点（< 之后），确认时保留 <
+    m = 前.match(/<([\u4e00-\u9fa5a-zA-Z][\u4e00-\u9fa5a-zA-Z0-9-]*)$/);
+    if (m) return { 类型: '标签', start: pos - m[1].length, end: pos, 词: m[1] };
+    // 3) 属性名位置（必须在标签内或 CSS 块内）
+    if (v8在属性区(前)) {
+      m = 前.match(/([\u4e00-\u9fa5][\u4e00-\u9fa5a-zA-Z0-9-]*|[a-zA-Z][\w-]*)$/);
+      if (m) {
+        const 词 = m[1], start = pos - 词.length;
+        const 前一字符 = start > 0 ? 值[start - 1] : '';
+        if (start === 0 || /[\s{;>"'=:]/.test(前一字符)) {
+          if (前一字符 !== '<') return { 类型: '属性', start: start, end: pos, 词: 词 };
+        }
+      }
+    }
+    return null;
+  }
+  function v8过滤(类型, 词, ctx) {
+    const 库 = v8建词库();
+    if (类型 === '片段') return (ctx && ctx.片段) || [];
+    if (类型 === '单位') {
+      const 单位库 = ['px', '%', 'em', 'rem', 'vh', 'vw', 'vmin', 'vmax', 'pt', 'pc', 'deg', 's', 'ms', 'fr'];
+      const 前缀 = ((ctx && ctx.单位前缀) || '').toLowerCase();
+      const 出 = 单位库.filter(function (u) { return u.toLowerCase().indexOf(前缀) === 0; });
+      return 出.slice(0, 10);
+    }
+    const arr = 类型 === '属性' ? 库.属性 : 类型 === '标签' ? 库.标签 : 库.值;
+    if (!词) return arr.slice(0, 12);
+    const 低 = 词.toLowerCase();
+    const 前 = arr.filter(function (x) { return x.toLowerCase().indexOf(低) === 0; });
+    const 含 = arr.filter(function (x) { return x.toLowerCase().indexOf(低) > 0; });
+    const 出 = 前.concat(含);
+    const 去重 = [];
+    出.forEach(function (x) { if (去重.indexOf(x) < 0) 去重.push(x); });
+    return 去重.slice(0, 10);
+  }
+  function v8光标坐标() {
+    const pos = 代码.selectionStart || 0;
+    const before = 代码.value.slice(0, pos), after = 代码.value.slice(pos);
+    if (!v8镜像) return { top: 24, left: 14 };
+    v8镜像.style.width = 代码.clientWidth + 'px';
+    v8镜像.textContent = '';
+    v8镜像.appendChild(document.createTextNode(before));
+    const mark = document.createElement('span');
+    mark.textContent = '​';
+    v8镜像.appendChild(mark);
+    v8镜像.appendChild(document.createTextNode(after));
+    const mr = mark.getBoundingClientRect();
+    const tr = 代码.getBoundingClientRect();
+    // mirror 不随 textarea 滚动，需减去滚动偏移，得到光标在可视区内的坐标
+    return { top: mr.top - tr.top - 代码.scrollTop, left: mr.left - tr.left - 代码.scrollLeft };
+  }
+  function v8定位() {
+    if (!v8联想层) return;
+    const c = v8光标坐标();
+    const vw = 代码.clientWidth, vh = 代码.clientHeight;
+    const w = v8联想层.offsetWidth || 200, h = v8联想层.offsetHeight || 120;
+    let left = c.left + 2, top = c.top + 23 + 2;
+    if (left + w > vw - 4) left = Math.max(4, vw - w - 4);
+    if (top + h > vh - 4) top = Math.max(4, c.top - h - 2);
+    v8联想层.style.left = left + 'px';
+    v8联想层.style.top = top + 'px';
+  }
+  function v8显示联想() {
+    if (!v8联想层) return;
+    const ctx = v8取上下文();
+    if (!ctx) { v8隐藏联想(); return; }
+    const 项 = v8过滤(ctx.类型, ctx.词, ctx);
+    if (!项.length) { v8隐藏联想(); return; }
+    v8联想ctx = ctx; v8联想项 = 项; v8联想选中 = 0;
+    const 类型名 = ctx.类型 === '属性' ? '属性' : ctx.类型 === '标签' ? '标签' : ctx.类型 === '单位' ? '单位' : ctx.类型 === '片段' ? '片段' : '值';
+    v8联想层.innerHTML = 项.map(function (x, i) {
+      const 显示 = ctx.类型 === '片段' ? x.名 : x;
+      return '<div class="ac-item' + (i === 0 ? ' active' : '') + '" data-i="' + i + '"><span class="ac-label">' + 转义Html(显示) + '</span><span class="ac-kind">' + 类型名 + '</span></div>';
+    }).join('');
+    v8联想层.hidden = false;
+    v8定位();
+    Array.prototype.forEach.call(v8联想层.querySelectorAll('.ac-item'), function (el) {
+      el.addEventListener('mousedown', function (e) { e.preventDefault(); v8确认联想(parseInt(el.getAttribute('data-i'), 10)); });
+    });
+  }
+  function v8隐藏联想() { if (v8联想层) v8联想层.hidden = true; v8联想项 = []; v8联想ctx = null; }
+  function v8移动联想(d) {
+    if (!v8联想项.length) return;
+    v8联想选中 = (v8联想选中 + d + v8联想项.length) % v8联想项.length;
+    const els = v8联想层.querySelectorAll('.ac-item');
+    Array.prototype.forEach.call(els, function (el, i) { el.classList.toggle('active', i === v8联想选中); });
+    const act = v8联想层.querySelector('.ac-item.active');
+    if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+  }
+  function v8确认联想(i) {
+    if (!v8联想ctx || !v8联想项[i]) return;
+    const 词 = v8联想项[i], ctx = v8联想ctx;
+    let 新值, 光标;
+    if (ctx.类型 === '标签') {
+      // 标签确认：一步补全为 <tag></tag>（自闭合标签只补 <tag>），光标停在中间
+      const 开起点 = ctx.start - 1; // '<' 的位置
+      const 前一字符 = 开起点 > 0 ? 代码.value[开起点 - 1] : '';
+      const 像比较 = 开起点 > 0 && !/[\s>{};]/.test(前一字符); // a<div 这类比较表达式不补闭合
+      const void标签 = v8自闭合集合().has(String(词).toLowerCase());
+      if (像比较) {
+        新值 = 代码.value.slice(0, ctx.start) + 词 + 代码.value.slice(ctx.end);
+        光标 = ctx.start + 词.length;
+      } else if (void标签) {
+        const 补 = '<' + 词 + '>';
+        新值 = 代码.value.slice(0, 开起点) + 补 + 代码.value.slice(ctx.end);
+        光标 = 开起点 + 补.length;
+      } else {
+        const 开 = '<' + 词 + '>', 闭 = '</' + 词 + '>';
+        新值 = 代码.value.slice(0, 开起点) + 开 + 闭 + 代码.value.slice(ctx.end);
+        光标 = 开起点 + 开.length; // 停在开标签 > 之后、闭合标签之前，直接写内容
+      }
+    } else if (ctx.类型 === '单位') {
+      // 数字后补单位：200 + px → 200px
+      const 补 = ctx.数字 + 词;
+      新值 = 代码.value.slice(0, ctx.start) + 补 + 代码.value.slice(ctx.end);
+      光标 = ctx.start + 补.length;
+    } else if (ctx.类型 === '片段') {
+      // 展开整段代码片段，光标停到占位文字上
+      const 片段 = 词; // 片段对象（v8联想项 里存的是对象）
+      const 代码段 = 片段.代码;
+      新值 = 代码.value.slice(0, ctx.start) + 代码段 + 代码.value.slice(ctx.end);
+      const 占位 = 片段.光标;
+      const 占位位置 = 代码段.indexOf(占位);
+      光标 = ctx.start + (占位位置 >= 0 ? 占位位置 + 占位.length : 代码段.length);
+    } else {
+      新值 = 代码.value.slice(0, ctx.start) + 词 + 代码.value.slice(ctx.end);
+      光标 = ctx.start + 词.length;
+      if (ctx.类型 === '属性') {
+        const 后 = 新值.slice(光标);
+        if (!/^\s*[=:]/.test(后)) {
+          // 原生 HTML 标签内（<tag ...>）补 ="..."，中文块 { } 内补 =
+          const 是原生标签内 = (function () {
+            const 前 = 新值.slice(0, 光标);
+            const 末尖 = 前.lastIndexOf('<'), 末右尖 = 前.lastIndexOf('>');
+            return 末尖 > 末右尖;
+          })();
+          if (是原生标签内) { 新值 = 新值.slice(0, 光标) + '=""' + 新值.slice(光标); 光标 += 2; }
+          else { 新值 = 新值.slice(0, 光标) + '=' + 新值.slice(光标); 光标 += 1; }
+        }
+      }
+    }
+    代码.value = 新值;
+    代码.selectionStart = 代码.selectionEnd = 光标;
+    v8隐藏联想();
+    刷新编辑(); 标记脏(); v8调度自动保存(); v8调度草稿(); 调度编译();
+    try { 代码.focus(); } catch (e) {}
+  }
+
+  // ---------- 智能标签闭合：输入 > 补 </tag>，void 标签不补 ----------
+  function v8智能闭合() {
+    const pos = 代码.selectionStart || 0;
+    const 值 = 代码.value;
+    const 前 = 值.slice(0, pos);
+    const m = 前.match(/<([\u4e00-\u9fa5a-zA-Z][\u4e00-\u9fa5a-zA-Z0-9-]*)([^<>]*)$/);
+    if (!m) return false;
+    const tag = m[1], 头 = m[2] || '';
+    const 开起点 = 前.lastIndexOf('<' + tag);
+    const 前一字符 = 开起点 > 0 ? 值[开起点 - 1] : '';
+    if (开起点 > 0 && !/[\s>{};]/.test(前一字符)) return false; // 排除 a<b 这类比较
+    // 自闭合：英文 void 集合，或中文标签映射到英文 void（图片→img、输入框→input 等）
+    let 英文标签 = String(tag).toLowerCase();
+    try {
+      const 映射 = (window.LNYE && window.LNYE.标签映射) || {};
+      if (映射[tag]) 英文标签 = String(映射[tag]).toLowerCase();
+    } catch (e) {}
+    if (v8自闭合集合().has(英文标签)) return false;
+    if (/\/\s*$/.test(头)) return false;
+    const 段 = 前.slice(开起点);
+    if (段.indexOf('</' + tag) >= 0) return false;
+    const 插入 = '></' + tag + '>';
+    代码.value = 值.slice(0, pos) + 插入 + 值.slice(pos);
+    代码.selectionStart = 代码.selectionEnd = pos + 1;
+    刷新编辑(); 标记脏(); v8调度自动保存(); v8调度草稿(); 调度编译();
+    return true;
+  }
+
+  // ---------- 联想相关额外事件（不拦截现有逻辑） ----------
+  代码.addEventListener('scroll', function () { if (v8联想层 && !v8联想层.hidden) v8定位(); });
+  代码.addEventListener('click', function () { setTimeout(v8显示联想, 0); });
+  代码.addEventListener('blur', function () { setTimeout(v8隐藏联想, 160); });
+  v8更新保存UI('已保存');
+
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 启动);
+  else 启动();
+})();
+
+</script>
+<style>
+#手册层 { position: fixed; inset: 0; z-index: 9999; }
+#手册层[hidden] { display: none; }
+.m-mask { position: absolute; inset: 0; background: rgba(15,23,42,.55); }
+.m-panel {
+  position: absolute; inset: 0; margin: auto;
+  width: 100%; max-width: 880px; height: 100%;
+  background: #f7f9fc; display: flex; flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0,0,0,.3);
+}
+@media (min-width: 900px) { .m-panel { height: 92%; border-radius: 16px; overflow: hidden; } }
+.m-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; background: linear-gradient(135deg,#3b6ef6,#7c3aed); color: #fff; flex: none;
+}
+.m-title { font-size: 17px; font-weight: 700; }
+.m-title span { font-size: 12px; background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 20px; margin-left: 6px; }
+.m-sub { font-size: 11.5px; opacity: .85; margin-top: 2px; }
+.m-close {
+  background: rgba(255,255,255,.18); color: #fff; border: 0; width: 34px; height: 34px;
+  border-radius: 50%; font-size: 16px; cursor: pointer; flex: none;
+}
+.m-nav {
+  display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; background: #fff;
+  border-bottom: 1px solid #e4e8ef; flex: none; -webkit-overflow-scrolling: touch;
+}
+.m-nav a {
+  flex: none; font-size: 12.5px; color: #3b6ef6; text-decoration: none;
+  background: #eef2ff; padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+}
+.m-body { flex: 1; overflow-y: auto; padding: 16px 18px 60px; -webkit-overflow-scrolling: touch; }
+.m-body h2 {
+  font-size: 16px; margin: 26px 0 10px; padding-left: 10px;
+  border-left: 4px solid #3b6ef6; color: #1f2430;
+}
+.m-body h3 { font-size: 14px; margin: 16px 0 6px; color: #334155; }
+.m-body p, .m-body li { font-size: 13px; line-height: 1.85; color: #334155; }
+.m-body code {
+  background: #eef2ff; color: #3730a3; padding: 1px 6px; border-radius: 5px;
+  font-family: Consolas, "Courier New", monospace; font-size: 12px;
+}
+.m-body pre {
+  background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 10px;
+  overflow-x: auto; font-size: 12px; line-height: 1.7; font-family: Consolas, monospace;
+  white-space: pre;
+}
+.m-body pre .c { color: #7dd3fc; }
+.m-table-wrap { overflow-x: auto; border: 1px solid #e4e8ef; border-radius: 10px; background: #fff; margin: 8px 0 14px; }
+.m-table { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 420px; }
+.m-table th { background: #f1f5f9; color: #1f2430; text-align: left; padding: 8px 10px; white-space: nowrap; }
+.m-table td { padding: 7px 10px; border-top: 1px solid #eef1f6; color: #334155; vertical-align: top; }
+.m-table td:first-child { color: #1d4ed8; font-weight: 600; white-space: nowrap; }
+.m-tag { display: inline-block; background: #ecfdf5; color: #047857; border-radius: 6px; padding: 1px 7px; margin: 2px 3px 2px 0; font-size: 12px; white-space: nowrap; }
+.m-note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; line-height: 1.8; margin: 10px 0; }
+.m-grid2 { display: grid; grid-template-columns: 1fr; gap: 0; }
+@media (min-width: 700px) { .m-grid2 { grid-template-columns: 1fr 1fr; gap: 0 16px; } }
+
+/* 项目/文件组件样式已并入主样式表（v0.6） */
+</style>
+
+
+<div id="手册层" hidden>
+  <div class="m-mask" data-close></div>
+  <div class="m-panel" role="dialog" aria-label="LNYE 手册">
+    <div class="m-head">
+      <div>
+        <div class="m-title">LNYE 玲语言 · 完整手册<span>v0.7</span></div>
+        <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文块 + 标准 HTML 双语法，可混用</div>
+      </div>
+      <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
+    </div>
+    <nav class="m-nav">
+      <a href="#m-start">上手</a>
+      <a href="#m-dual">双语法</a>
+      <a href="#m-syntax">核心语法</a>
+      <a href="#m-layout">居中布局</a>
+      <a href="#m-cncss">中文属性</a>
+      <a href="#m-value">中文值</a>
+      <a href="#m-tags">标签属性</a>
+      <a href="#m-css">CSS/JS</a>
+      <a href="#m-event">事件</a>
+      <a href="#m-editor">编辑器</a>
+      <a href="#m-backend">后端</a>
+      <a href="#m-err">报错</a>
+    </nav>
+
+    <div class="m-body">
+
+      <h2 id="m-start">一、五分钟上手</h2>
+      <p>LNYE 是你自己的中文前端语言，最终编译成普通 HTML/CSS/JS，手机 App、电脑网页、命令行都能跑。一个元素有两种写法，<b>可以混用</b>：</p>
+      <div class="m-grid2">
+        <div>
+          <h3>写法 A：中文块（老写法，推荐新手）</h3>
+<pre>&lt;卡片&gt; {
+  宽 = 300px
+  高 = 200px
+  背景 = palegreen
+  圆角 = 20px
+  文字对齐 = 居中
+  文字 = "你好，玲音"
+}</pre>
+        </div>
+        <div>
+          <h3>写法 B：标准 HTML 尖括号（v0.7 新增）</h3>
+<pre>&lt;div class="卡片" style="width:300px;height:200px;background:palegreen;border-radius:20px;text-align:center"&gt;
+  你好，玲音
+&lt;/div&gt;</pre>
+        </div>
+      </div>
+      <div class="m-note">
+        三条铁律：① 中文块写法标签后必须跟 <code>{ }</code>；② 标准 HTML 写法用 <code>&lt;标签 属性="值"&gt;...&lt;/标签&gt;</code>，属性写在尖括号里；③ 两种写法能嵌套混用，编译器都认识。
+      </div>
+
+      <h2 id="m-dual">二、双语法对照（重点）</h2>
+      <p>v0.7 起，<b>同一套语言支持两种书写风格</b>，你可以整段用一种，也可以一个页面里混着写。</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>对比项</th><th>中文块写法 A</th><th>标准 HTML 写法 B</th></tr>
+        <tr><td>标签</td><td><code>&lt;div&gt; { ... }</code> 或中文 <code>&lt;卡片&gt; { ... }</code></td><td><code>&lt;div&gt; ... &lt;/div&gt;</code></td></tr>
+        <tr><td>属性位置</td><td>写在 <code>{ }</code> 里，<code>属性 = 值</code></td><td>写在尖括号里，<code>属性="值"</code></td></tr>
+        <tr><td>子元素</td><td>写在 <code>{ }</code> 里</td><td>写在开始标签和结束标签之间</td></tr>
+        <tr><td>裸文本</td><td>用 <code>文字 = "..."</code> 属性</td><td>直接写在标签中间：<code>&lt;p&gt;你好&lt;/p&gt;</code></td></tr>
+        <tr><td>中文属性</td><td><code>宽=300px 背景=绿色</code></td><td>也能写：<code>&lt;div 宽="300px" 背景="绿色"&gt;</code></td></tr>
+        <tr><td>原生 CSS</td><td><code>style="..."</code> 或英文属性</td><td><code>style="..."</code> 直接写</td></tr>
+        <tr><td>自闭合标签</td><td><code>&lt;图片&gt; { 地址="a.png" }</code></td><td><code>&lt;img src="a.png" /&gt;</code> 或 <code>&lt;img src="a.png"&gt;</code></td></tr>
+      </table></div>
+
+      <h3>混用示例（已验证可直接复制）</h3>
+<pre>&lt;div&gt; {
+  宽 = 320px
+  背景 = #f4f6fa
+  圆角 = 24px
+  内边距 = 18px
+
+  &lt;div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);width:96px;height:28px;background:#000;border-radius:15px"&gt;&lt;/div&gt;
+
+  &lt;h2 style="text-align:center;margin:52px 0 6px"&gt;玲音 LNYE&lt;/h2&gt;
+
+  &lt;p style="text-align:center;color:#7a8496"&gt;双语法 · 中文块 + 标准 HTML&lt;/p&gt;
+
+  &lt;div&gt; {
+    宽 = 100%
+    高 = 56px
+    背景 = palegreen
+    圆角 = 12px
+    文字对齐 = 居中
+    行高 = 56px
+    文字 = "你好，玲音"
+  }
+
+  &lt;ul&gt;
+    重复 3 次 用 i { &lt;li&gt;循环第 $i 条&lt;/li&gt; }
+  &lt;/ul&gt;
+}</pre>
+      <div class="m-note">标准 HTML 标签里的裸文本支持中文标点：<code>· 、 。 ！ ？ ① ② （）【】《》 — … ～</code> 等都能原样显示；文本里还能用 <code>$变量</code> 插值。</div>
+
+      <h3>style 字符串：写原生 CSS 最省事</h3>
+      <p>不管哪种写法，都可以用 <code>style="..."</code> 直接写一整段原生 CSS，<b>CSS 函数和负数都支持</b>（v0.7 新增）：</p>
+<pre>&lt;div style="width:300px;background:linear-gradient(135deg,#3b6ef6,#7c3aed);transform:translateX(-50%);box-shadow:0 4px 14px rgba(30,50,90,.08)"&gt;
+  函数、负数、rgba、calc、var 都能写
+&lt;/div&gt;</pre>
+      <p>也可以用中文属性写 <code>变换 = translateX(-50%)</code>、<code>外边距左 = -48px</code>，编译器同样支持一元负号。</p>
+
+      <h2 id="m-syntax">三、核心语法</h2>
+      <h3>变量、插值、算术</h3>
+<pre>让 主色 = "#3B6EF6"
+让 总数 = 20 + 8            <span class="c">// 支持 + - * /，括号也支持</span>
+&lt;段落&gt; { 文字 = "颜色是 $主色" }
+&lt;段落&gt; { 文字 = "共 ${总数} 个" }</pre>
+      <h3>条件</h3>
+<pre>如果 年龄 大于 17 {
+  &lt;段落&gt; { 文字 = "成年" }
+} 否则 {
+  &lt;段落&gt; { 文字 = "未成年" }
+}
+<span class="c">// 判断词：等于 / 是 / 不等于 / 不是 / 大于 / 小于</span></pre>
+      <h3>循环（i 从 1 开始）</h3>
+<pre>重复 3 次 { &lt;段落&gt; { 文字 = "重复一行" } }
+重复 卡片数 次 用 i {
+  &lt;段落&gt; { 文字 = "第 $i 行" }
+}</pre>
+      <h3>样式复用</h3>
+<pre>样式 主按钮 {
+  背景 = "#3B6EF6"; 颜色 = "#fff"; 圆角 = 10; 内边距 = 12;
+}
+&lt;按钮&gt; { 用 = 主按钮; 文字 = "点我" }   <span class="c">// 自己写的属性会覆盖样式</span></pre>
+      <h3>注释</h3>
+<pre>// 单行注释
+# 井号也是单行注释
+/* 多行注释 */
+&lt;!-- HTML 注释，标准写法里也能用 --&gt;</pre>
+      <h3>原生块（完整 CSS / JS 通道）</h3>
+<pre>css {
+  .发光 { box-shadow: 0 0 18px rgba(59,110,246,.45); }
+}
+js {
+  function 打招呼() { alert("来自 js 块"); }
+}</pre>
+      <p><code>css { }</code> 里写标准 CSS，原样进 <code>&lt;style&gt;</code>；<code>js { }</code> 里写标准 JS，原样进 <code>&lt;script&gt;</code>。两个块都写在顶层（不要嵌进元素大括号里）。</p>
+
+      <h2 id="m-layout">四、居中与定位（最常用，含灵动岛）</h2>
+      <h3>1. 文字水平居中</h3>
+<pre>&lt;div&gt; { 文字对齐 = 居中; 文字 = "我在中间" }
+<span class="c">// 或标准写法：&lt;p style="text-align:center"&gt;我在中间&lt;/p&gt;</span></pre>
+      <h3>2. 盒子水平 + 垂直居中（flex）</h3>
+<pre>&lt;div&gt; {
+  宽 = 300px
+  高 = 200px
+  排列 = 弹性
+  主轴对齐 = 居中      <span class="c">// 水平方向居中（justify-content）</span>
+  交叉轴对齐 = 居中    <span class="c">// 垂直方向居中（align-items）</span>
+  文字 = "正中间"
+}</pre>
+      <div class="m-note">别名都能用：<code>主轴对齐 / 对齐内容 / 内容对齐 / 主轴对齐方式</code> 都是 justify-content；<code>交叉轴对齐 / 对齐项目 / 项目对齐 / 交叉对齐 / 项目对齐方式</code> 都是 align-items。</div>
+      <h3>3. 两个盒子上下/左右排列与间距</h3>
+<pre>&lt;div&gt; {
+  排列 = 弹性
+  弹性方向 = 竖排        <span class="c">// 上下排；横排 = 左右排</span>
+  间隔 = 16px            <span class="c">// 盒子之间的间距（gap）</span>
+  &lt;div&gt; { 宽 = 100%; 高 = 60px; 背景 = palegreen }
+  &lt;div&gt; { 宽 = 100%; 高 = 60px; 背景 = lightblue }
+}</pre>
+      <p>两个单独的盒子要在同一行，父盒子设 <code>排列 = 弹性</code>（默认横排）；上下间隔用父盒子的 <code>间隔</code>，或给子盒子写 <code>外边距下 = 16px</code>。</p>
+      <h3>4. 绝对定位：灵动岛放到卡片顶部居中（已验证）</h3>
+<pre>&lt;div&gt; {
+  宽 = 300px
+  高 = 600px
+  背景 = Palegreen
+  圆角 = 50px
+  位置 = 相对            <span class="c">// 外层必须是相对定位，作为参照</span>
+  内边距上 = 72px
+  文字对齐 = 居中
+
+  &lt;div&gt; {
+    style = "position:absolute;top:12px;left:50%;transform:translateX(-50%);width:96px;height:28px;background:#000;border-radius:15px"
+  }
+
+  &lt;div&gt; {
+    内容 = "This is a file created on 2026/12/15."
+  }
+}</pre>
+      <div class="m-note">
+        定位三件套：外层 <code>位置 = 相对</code>；内层 <code>位置 = 绝对</code> + <code>顶部距离 = 12px</code> + <code>左侧距离 = 50%</code>；再用 <code>变换 = translateX(-50%)</code> 把自己往左挪一半，就精确居中了。<br>
+        也可以全用中文：<code>位置=绝对 顶部距离=12px 左侧距离=50% 变换=translateX(-50%)</code>。注意单独的 <code>上=10</code> 不会自动补 px，要写 <code>上=10px</code> 或用 <code>顶部距离=10px</code>。
+      </div>
+
+      <h2 id="m-cncss">五、LNYE 中文属性完整对照表</h2>
+      <p>写中文属性会自动翻译成 CSS；没列到的中文属性会报错，这时直接写英文原生 CSS 即可（所有标准 CSS 都支持）。</p>
+
+      <h3>尺寸与盒模型</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE 写法（含别名）</th><th>输出 CSS</th></tr>
+        <tr><td>宽 / 宽度</td><td>width</td></tr>
+        <tr><td>长 / 高 / 高度</td><td>height（长=高度）</td></tr>
+        <tr><td>最小宽 / 最小宽度 / 最大宽 / 最大宽度</td><td>min-width / max-width</td></tr>
+        <tr><td>最小高 / 最小高度 / 最大高 / 最大高度</td><td>min-height / max-height</td></tr>
+        <tr><td>宽高比</td><td>aspect-ratio</td></tr>
+        <tr><td>内边距 / 外边距</td><td>padding / margin（数字自动补 px）</td></tr>
+        <tr><td>内边距上/下/左/右</td><td>padding-top/bottom/left/right</td></tr>
+        <tr><td>外边距上/下/左/右</td><td>margin-top/bottom/left/right</td></tr>
+      </table></div>
+
+      <h3>背景与文字</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
+        <tr><td>背景 / 背景色 / 背景颜色</td><td>background / background-color</td></tr>
+        <tr><td>背景图 / 背景大小 / 背景位置</td><td>background-image / size / position</td></tr>
+        <tr><td>背景重复 / 背景附着 / 背景原点 / 背景裁剪</td><td>repeat / attachment / origin / clip</td></tr>
+        <tr><td>颜色 / 文字颜色 / 字体颜色</td><td>color</td></tr>
+        <tr><td>字号 / 字体大小</td><td>font-size</td></tr>
+        <tr><td>字重 / 字体 / 字体族</td><td>font-weight / font-family</td></tr>
+        <tr><td>字间距 / 词间距 / 行高</td><td>letter-spacing / word-spacing / line-height</td></tr>
+        <tr><td>文字对齐 / 对齐</td><td>text-align（值：居中/左对齐/右对齐/两端对齐）</td></tr>
+        <tr><td>文字装饰 / 文字缩进 / 文字溢出</td><td>text-decoration / text-indent / text-overflow</td></tr>
+        <tr><td>换行方式 / 垂直对齐 / 斜体 / 字体变体 / 字体拉伸</td><td>white-space / vertical-align / font-style / font-variant / font-stretch</td></tr>
+        <tr><td>文字转换 / 文字阴影 / 断字 / 溢出换行 / 制表位</td><td>text-transform / text-shadow / word-break / overflow-wrap / tab-size</td></tr>
+      </table></div>
+
+      <h3>边框、圆角、轮廓</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
+        <tr><td>边框 / 边框宽 / 边框样式 / 边框颜色</td><td>border / width / style / color</td></tr>
+        <tr><td>圆角</td><td>border-radius（数字补 px）</td></tr>
+        <tr><td>圆角左上/右上/左下/右下</td><td>border-top-left-radius 等</td></tr>
+        <tr><td>边框上/下/左/右</td><td>border-top/bottom/left/right</td></tr>
+        <tr><td>轮廓 / 轮廓宽 / 轮廓样式 / 轮廓颜色</td><td>outline 系列</td></tr>
+      </table></div>
+
+      <h3>布局：弹性 / 网格 / 定位</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE 写法（含别名）</th><th>输出 CSS</th></tr>
+        <tr><td>排列 / 显示 / 横排 / 竖排</td><td>display（值：块/行内/行内块/弹性/网格/无）</td></tr>
+        <tr><td>弹性方向</td><td>flex-direction（横排=row，竖排=column）</td></tr>
+        <tr><td>主轴对齐 / 对齐内容 / 内容对齐 / 主轴对齐方式</td><td>justify-content</td></tr>
+        <tr><td>交叉轴对齐 / 对齐项目 / 项目对齐 / 交叉对齐 / 项目对齐方式</td><td>align-items</td></tr>
+        <tr><td>自身对齐 / 弹性增长 / 弹性收缩 / 弹性基准 / 折行</td><td>align-self / flex-grow / shrink / basis / wrap</td></tr>
+        <tr><td>间隔 / 行间隔 / 列间隔</td><td>gap / row-gap / column-gap</td></tr>
+        <tr><td>网格列 / 网格行 / 网格间隔 / 网格列间隔 / 网格行间隔</td><td>grid-template-columns/rows、gap 等</td></tr>
+        <tr><td>网格区域 / 放置项 / 放置内容</td><td>grid-area / place-items / place-content</td></tr>
+        <tr><td>网格列起点/终点、网格行起点/终点</td><td>grid-column/row-start/end</td></tr>
+        <tr><td>位置 / 定位 / 定位方式</td><td>position（值：相对/绝对/固定/粘性/静态）</td></tr>
+        <tr><td>上 / 下 / 左 / 右</td><td>top / bottom / left / right（数字不补 px，要带单位）</td></tr>
+        <tr><td>顶部距离 / 底部距离 / 左侧距离 / 右侧距离</td><td>top / bottom / left / right（长度属性，数字补 px）</td></tr>
+        <tr><td>层级 / 偏移</td><td>z-index / inset</td></tr>
+      </table></div>
+
+      <h3>视觉、交互、动画</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
+        <tr><td>透明度 / 阴影 / 内阴影</td><td>opacity / box-shadow</td></tr>
+        <tr><td>溢出 / 溢出x / 溢出y</td><td>overflow / overflow-x / overflow-y</td></tr>
+        <tr><td>光标 / 浮动 / 清除浮动 / 可见性</td><td>cursor / float / clear / visibility</td></tr>
+        <tr><td>对象适配 / 对象位置</td><td>object-fit / object-position</td></tr>
+        <tr><td>混合模式 / 滤镜 / 裁剪</td><td>mix-blend-mode / filter / clip-path</td></tr>
+        <tr><td>变换 / 变换原点 / 过渡</td><td>transform / transform-origin / transition</td></tr>
+        <tr><td>动画 / 动画名/时长/延迟/次数/方向/填充/速度</td><td>animation 系列</td></tr>
+        <tr><td>用户选择 / 指针事件 / 滚动行为 / 滚动边距</td><td>user-select / pointer-events / scroll-behavior / scroll-margin</td></tr>
+        <tr><td>列数 / 列宽 / 列间距 / 列规则</td><td>columns / column-width / column-gap / column-rule</td></tr>
+        <tr><td>书写模式 / 排版方向 / 字体平滑 / 背景混合 / 隔离 / 缩放</td><td>writing-mode / direction / -webkit-font-smoothing / background-blend-mode / isolation / zoom</td></tr>
+      </table></div>
+
+      <h2 id="m-value">六、中文值翻译表</h2>
+      <p>这些中文值写在属性后面会自动变成 CSS 英文值：</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>中文值</th><th>CSS 值</th><th>中文值</th><th>CSS 值</th></tr>
+        <tr><td>居中 / 居中对齐 / 中间</td><td>center</td><td>左对齐 / 靠左</td><td>left</td></tr>
+        <tr><td>右对齐 / 靠右</td><td>right</td><td>两端对齐</td><td>justify</td></tr>
+        <tr><td>顶部 / 上</td><td>top</td><td>底部 / 下</td><td>bottom</td></tr>
+        <tr><td>左上/右上/左下/右下</td><td>left top 等</td><td>拉伸 / 填满</td><td>stretch</td></tr>
+        <tr><td>起点 / 终点</td><td>flex-start / flex-end</td><td>环绕 / 均匀 / 两端分布</td><td>space-around / space-evenly / space-between</td></tr>
+        <tr><td>块</td><td>block</td><td>行内 / 行内块</td><td>inline / inline-block</td></tr>
+        <tr><td>弹性 / 行内弹性</td><td>flex / inline-flex</td><td>网格 / 行内网格</td><td>grid / inline-grid</td></tr>
+        <tr><td>表格</td><td>table</td><td>无 / 隐藏</td><td>none</td></tr>
+        <tr><td>静态 / 相对 / 绝对 / 固定 / 粘性</td><td>static/relative/absolute/fixed/sticky</td><td>横排 / 行</td><td>row</td></tr>
+        <tr><td>竖排 / 列</td><td>column</td><td>反向行 / 反向列</td><td>row-reverse / column-reverse</td></tr>
+        <tr><td>正常 / 常规</td><td>normal</td><td>粗体 / 加粗</td><td>bold</td></tr>
+        <tr><td>更粗 / 更细</td><td>bolder / lighter</td><td>斜体 / 倾斜</td><td>italic / oblique</td></tr>
+        <tr><td>下划线 / 删除线 / 上划线</td><td>underline / line-through / overline</td><td>可见 / 滚动 / 自动</td><td>visible / scroll / auto</td></tr>
+        <tr><td>不换行 / 换行 / 反向换行</td><td>nowrap / wrap / wrap-reverse</td><td>指针 / 手型</td><td>pointer</td></tr>
+        <tr><td>默认 / 文本光标 / 等待 / 十字 / 移动 / 禁止 / 帮助 / 进度</td><td>default/text/wait/crosshair/move/not-allowed/help/progress</td><td>实线 / 虚线 / 点线 / 双线</td><td>solid/dashed/dotted/double</td></tr>
+        <tr><td>重复 / 不重复 / 横向重复 / 纵向重复</td><td>repeat/no-repeat/repeat-x/repeat-y</td><td>反向 / 交替 / 交替反向</td><td>reverse/alternate/alternate-reverse</td></tr>
+        <tr><td>向前 / 向后 / 双向</td><td>forwards/backwards/both</td><td>大写 / 小写 / 首字母大写</td><td>uppercase/lowercase/capitalize</td></tr>
+        <tr><td>预格式化 / 预换行 / 预空格</td><td>pre / pre-wrap / pre-line</td><td>中部 / 基线 / 上标 / 下标</td><td>middle/baseline/super/sub</td></tr>
+        <tr><td>包含 / 覆盖 / 填充 / 缩放</td><td>contain/cover/fill/scale-down</td><td>平滑</td><td>smooth</td></tr>
+        <tr><td>是 / 开 / 真</td><td>1</td><td>否 / 关 / 假</td><td>0</td></tr>
+      </table></div>
+      <div class="m-note">混合模式（正片叠底/滤色/叠加/变暗/变亮/颜色减淡/颜色加深/强光/柔光/差值/排除/色相/饱和度/颜色/亮度）也都支持，值分别对应 multiply/screen/overlay/darken/lighten/color-dodge/color-burn/hard-light/soft-light/difference/exclusion/hue/saturation/color/luminosity。</div>
+
+      <h2 id="m-tags">七、HTML 标签与属性</h2>
+      <p>下面是中文别名；<b>所有标准 HTML 标签都能直接写英文原名</b>（如 <code>&lt;article&gt;</code>、<code>&lt;canvas&gt;</code>、<code>&lt;svg&gt;</code>），不用记中文。标准写法 <code>&lt;div&gt;</code> 和中文块 <code>&lt;div&gt;{}</code> 都支持。</p>
+
+      <h3>结构布局</h3>
+      <p>
+        <span class="m-tag">页面/容器/分区/卡片/行/列 → div</span>
+        <span class="m-tag">主区域 → main</span><span class="m-tag">头部 → header</span>
+        <span class="m-tag">页脚 → footer</span><span class="m-tag">导航 → nav</span>
+        <span class="m-tag">侧边栏 → aside</span><span class="m-tag">文章 → article</span>
+        <span class="m-tag">区块 → section</span><span class="m-tag">细节 → details</span>
+        <span class="m-tag">摘要 → summary</span><span class="m-tag">对话框 → dialog</span>
+      </p>
+      <h3>文本</h3>
+      <p>
+        <span class="m-tag">段落 → p</span><span class="m-tag">文字 → span</span>
+        <span class="m-tag">标题1~6 → h1~h6</span><span class="m-tag">加粗/粗体 → strong/b</span>
+        <span class="m-tag">斜体/强调 → em/i</span><span class="m-tag">下划线 → u</span>
+        <span class="m-tag">删除线 → s</span><span class="m-tag">删除/插入 → del/ins</span>
+        <span class="m-tag">小字 → small</span><span class="m-tag">标记 → mark</span>
+        <span class="m-tag">引用 → blockquote</span><span class="m-tag">行内引用 → q</span>
+        <span class="m-tag">代码 → code</span><span class="m-tag">预格式 → pre</span>
+        <span class="m-tag">上标/下标 → sup/sub</span><span class="m-tag">时间 → time</span>
+        <span class="m-tag">缩写 → abbr</span><span class="m-tag">键盘 → kbd</span>
+        <span class="m-tag">样本 → samp</span><span class="m-tag">变量 → var</span>
+        <span class="m-tag">定义 → dfn</span><span class="m-tag">换行 → br</span>
+        <span class="m-tag">分割线 → hr</span>
+      </p>
+      <h3>链接、按钮、媒体</h3>
+      <p>
+        <span class="m-tag">链接 → a</span><span class="m-tag">按钮 → button</span>
+        <span class="m-tag">图片 → img</span><span class="m-tag">图片组 → picture</span>
+        <span class="m-tag">图注 → figcaption</span><span class="m-tag">视频 → video</span>
+        <span class="m-tag">音频 → audio</span><span class="m-tag">源 → source</span>
+        <span class="m-tag">轨道 → track</span><span class="m-tag">画布 → canvas</span>
+        <span class="m-tag">嵌入 → embed</span><span class="m-tag">对象 → object</span>
+        <span class="m-tag">框架 → iframe</span><span class="m-tag">地图 → map</span>
+        <span class="m-tag">区域 → area</span>
+      </p>
+      <h3>列表、表格</h3>
+      <p>
+        <span class="m-tag">列表 → ul</span><span class="m-tag">有序列表 → ol</span>
+        <span class="m-tag">项 → li</span><span class="m-tag">定义列表 → dl</span>
+        <span class="m-tag">术语 → dt</span><span class="m-tag">描述 → dd</span>
+        <span class="m-tag">表格 → table</span><span class="m-tag">表格行 → tr</span>
+        <span class="m-tag">单元格 → td</span><span class="m-tag">表头格 → th</span>
+        <span class="m-tag">表头行 → thead</span><span class="m-tag">表体 → tbody</span>
+        <span class="m-tag">表脚 → tfoot</span><span class="m-tag">表格标题 → caption</span>
+        <span class="m-tag">列组 → colgroup</span><span class="m-tag">列 → col</span>
+      </p>
+      <h3>表单</h3>
+      <p>
+        <span class="m-tag">表单 → form</span><span class="m-tag">输入框 → input</span>
+        <span class="m-tag">文本域 → textarea</span><span class="m-tag">下拉框 → select</span>
+        <span class="m-tag">选项 → option</span><span class="m-tag">选项组 → optgroup</span>
+        <span class="m-tag">标签 → label</span><span class="m-tag">进度条 → progress</span>
+        <span class="m-tag">计量器 → meter</span><span class="m-tag">输出 → output</span>
+        <span class="m-tag">数据列表 → datalist</span><span class="m-tag">字段集 → fieldset</span>
+        <span class="m-tag">图例 → legend</span>
+      </p>
+      <div class="m-note">自闭合标签（img/input/hr/br/meta/link/source/track/area/base/col/embed/param/wbr）不用写结束标签，标准写法 <code>&lt;img src="a.png" /&gt;</code> 或 <code>&lt;img src="a.png"&gt;</code> 都行，编译器自动处理。</div>
+
+      <h3>HTML 属性（英文直通）</h3>
+      <p>英文属性直接写就会输出到 HTML 标签上；布尔属性（disabled、checked、controls、selected、autoplay、loop、muted、open、required、readonly、multiple、autofocus、hidden、async、defer 等）可以裸写，也可以写 <code>= 是</code>。标准写法里直接 <code>&lt;input disabled&gt;</code> 即可。</p>
+      <p>
+        <span class="m-tag">id</span><span class="m-tag">class</span><span class="m-tag">style</span>
+        <span class="m-tag">title</span><span class="m-tag">lang</span><span class="m-tag">dir</span>
+        <span class="m-tag">hidden</span><span class="m-tag">tabindex</span><span class="m-tag">contenteditable</span>
+        <span class="m-tag">draggable</span><span class="m-tag">spellcheck</span><span class="m-tag">role</span>
+        <span class="m-tag">name</span><span class="m-tag">value</span><span class="m-tag">placeholder</span>
+        <span class="m-tag">type</span><span class="m-tag">disabled</span><span class="m-tag">checked</span>
+        <span class="m-tag">readonly</span><span class="m-tag">required</span><span class="m-tag">multiple</span>
+        <span class="m-tag">autocomplete</span><span class="m-tag">maxlength</span><span class="m-tag">minlength</span>
+        <span class="m-tag">min</span><span class="m-tag">max</span><span class="m-tag">step</span><span class="m-tag">pattern</span>
+        <span class="m-tag">size</span><span class="m-tag">action</span><span class="m-tag">method</span>
+        <span class="m-tag">target</span><span class="m-tag">for</span><span class="m-tag">cols</span><span class="m-tag">rows</span>
+        <span class="m-tag">href</span><span class="m-tag">src</span><span class="m-tag">srcset</span><span class="m-tag">alt</span>
+        <span class="m-tag">download</span><span class="m-tag">rel</span><span class="m-tag">loading</span>
+        <span class="m-tag">controls</span><span class="m-tag">autoplay</span><span class="m-tag">loop</span><span class="m-tag">muted</span>
+        <span class="m-tag">poster</span><span class="m-tag">preload</span><span class="m-tag">playsinline</span>
+        <span class="m-tag">colspan</span><span class="m-tag">rowspan</span><span class="m-tag">headers</span>
+        <span class="m-tag">scope</span><span class="m-tag">start</span><span class="m-tag">reversed</span>
+        <span class="m-tag">open</span><span class="m-tag">async</span><span class="m-tag">defer</span><span class="m-tag">charset</span>
+        <span class="m-tag">data-xxx（自定义数据）</span><span class="m-tag">aria-xxx（无障碍）</span>
+      </p>
+      <div class="m-note">带 <code>on</code> 开头的事件属性（onclick、oninput、onchange、onmouseover、onload……）全部直通，值就是 JS 代码字符串。</div>
+
+      <h2 id="m-css">八、原生 CSS / JS 完整能力</h2>
+      <h3>所有标准 CSS 属性都能直接写英文原名</h3>
+      <p>编译器原样输出到 <code>style</code>，不受白名单限制；带连字符的属性名（text-align、flex-direction、backdrop-filter……）也能正确识别。</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>分类</th><th>常用属性（直接写英文即可）</th></tr>
+        <tr><td>盒模型</td><td>width height min-width max-width min-height max-height margin padding box-sizing display aspect-ratio</td></tr>
+        <tr><td>背景</td><td>background background-color/image/size/position/repeat/attachment/origin/clip blend-mode</td></tr>
+        <tr><td>文字</td><td>color font font-family/size/weight/style/variant/stretch line-height letter-spacing word-spacing text-align/decoration/indent/overflow/transform/shadow white-space word-break overflow-wrap vertical-align tab-size</td></tr>
+        <tr><td>边框</td><td>border border-width/style/color/radius border-top/right/bottom/left-radius outline outline-width/style/color</td></tr>
+        <tr><td>弹性布局</td><td>flex flex-direction/wrap/grow/shrink/basis justify-content align-items/self content gap row-gap column-gap order</td></tr>
+        <tr><td>网格布局</td><td>grid grid-template-columns/rows/areas grid-column/row-start/end gap place-items/content</td></tr>
+        <tr><td>定位</td><td>position top right bottom left inset z-index float clear</td></tr>
+        <tr><td>视觉效果</td><td>opacity box-shadow text-shadow overflow overflow-x/y visibility cursor object-fit/position mix-blend-mode filter clip-path transform transform-origin transition animation 及各子属性</td></tr>
+        <tr><td>交互</td><td>user-select pointer-events scroll-behavior scroll-margin scroll-snap-* resize caret-color touch-action appearance</td></tr>
+        <tr><td>多列/书写</td><td>columns column-width/gap/rule fill writing-mode direction unicode-bidi text-orientation</td></tr>
+        <tr><td>SVG</td><td>fill stroke stroke-width stroke-linecap/linejoin stroke-dasharray/offset opacity transform 等</td></tr>
+      </table></div>
+      <div class="m-note">
+        长度单位：数字不写单位时，宽/高/边距/圆角/字号等自动补 <code>px</code>；写 <code>%</code>、<code>em</code>、<code>rem</code>、<code>vw/vh</code>、<code>fr</code> 原样保留；<code>style="..."</code> 字符串里的单位完全按原生 CSS 写，不做自动补全。<br>
+        CSS 函数（<code>rgb()/rgba()/calc()/var()/translateX()/linear-gradient()</code> 等）和一元负号（<code>-50%</code>、<code>-48px</code>）v0.7 起原生支持。
+      </div>
+
+      <h3>原生 js 块（完整 JS）</h3>
+<pre>js {
+  function 算总和(a, b) { return a + b; }
+  document.getElementById("btn").onclick = function () {
+    alert(算总和(1, 2));
+  };
+}</pre>
+
+      <h2 id="m-event">九、事件与交互</h2>
+      <p>在元素里写 <code>点击 = { ... }</code>（也支持 <code>点击动作</code>、<code>单击</code>），块里可以写多个动作，用分号隔开，按顺序执行。</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>写法</th><th>作用</th></tr>
+        <tr><td>点击 = { 提示 = "文本" }</td><td>alert 弹窗（也可写 弹窗 / 消息）</td></tr>
+        <tr><td>点击 = { 打开 = "https://..." }</td><td>跳转页面（也可写 跳转）</td></tr>
+        <tr><td>点击 = { 请求 = "/api/hello" }</td><td>fetch 请求并弹出结果</td></tr>
+        <tr><td>点击 = { 显示 = "元素id" }</td><td>显示元素（按 id 或 data-id 找）</td></tr>
+        <tr><td>点击 = { 隐藏 = "元素id" }</td><td>隐藏元素</td></tr>
+        <tr><td>点击 = { 切换显示 = "元素id" }</td><td>显示/隐藏切换（也可写 切换）</td></tr>
+        <tr><td>点击 = { 改文字 = { 目标 = "id"; 内容 = "新文字" } }</td><td>改某个元素的文字（也可写 设置文字）</td></tr>
+        <tr><td>点击 = { 改样式 = { 目标 = "id"; 属性 = "color"; 值 = "red" } }</td><td>改某个元素的样式（属性用英文 CSS 名，也可写 设置样式）</td></tr>
+        <tr><td>点击 = { 存储 = { 键 = "k"; 值 = "v" } }</td><td>存到 localStorage（也可写 存）</td></tr>
+        <tr><td>点击 = { 读取存储 = "k" }</td><td>读出并弹窗（也可写 读存储）</td></tr>
+        <tr><td>点击 = { 复制 = "文本" }</td><td>复制到剪贴板</td></tr>
+        <tr><td>点击 = { 刷新 = 是 }</td><td>刷新页面</td></tr>
+        <tr><td>点击 = { 后退 = 是 } / { 前进 = 是 }</td><td>浏览器前进/后退</td></tr>
+        <tr><td>点击 = { 执行 = "任意JS代码" }</td><td>直接跑原生 JS（可调用 js 块里的函数，也可写 调用 / 脚本）</td></tr>
+      </table></div>
+      <p>一个点击块里可以写多个动作，用分号隔开，按顺序执行。也可以直接写原生事件属性 <code>onclick="..."</code>。</p>
+
+      <h2 id="m-editor">十、编辑器界面与操作（v0.7 新）</h2>
+      <p>界面参考 VSCode，手机和电脑都自适应。</p>
+      <h3>布局分区</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>区域</th><th>作用</th></tr>
+        <tr><td>最左活动栏</td><td>玲 logo、文件（项目）、代码、预览、手册 五个入口，点图标切换</td></tr>
+        <tr><td>顶部栏</td><td>☰ 打开项目抽屉；中间面包屑显示当前项目/文件名；右侧自动编译开关、打开、导出、编译按钮</td></tr>
+        <tr><td>标签栏</td><td>像浏览器/VSCode 一样同时开多个文件，点 ＋ 新建，点 × 关闭；橙点表示有未保存修改</td></tr>
+        <tr><td>代码区</td><td>左侧行号栏，当前行高亮，语法高亮；底部有 整理缩进 / 保存 / 编译预览</td></tr>
+        <tr><td>预览页</td><td>「预览」看渲染效果，「生成代码」看编译出的 HTML 源码；右上角显示节点数和耗时</td></tr>
+        <tr><td>底部蓝色状态栏</td><td>左：当前项目；中：编译状态（成功/失败、节点数、耗时）；右：光标行列、语言、版本</td></tr>
+        <tr><td>项目抽屉</td><td>点 ☰ 或状态栏项目名打开，可添加/切换/删除多个手机文件夹项目，文件树里新建、重命名、删除、保存到手机</td></tr>
+      </table></div>
+      <h3>编辑技巧</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>操作</th><th>效果</th></tr>
+        <tr><td>回车</td><td>自动继承上一行缩进；行尾是 <code>{</code> 或 <code>&gt;</code> 会自动多缩进一级；下一行是 <code>}</code> 或 <code>&lt;/</code> 会自动少一级</td></tr>
+        <tr><td>Tab / Shift+Tab</td><td>选中多行时整体缩进 / 反缩进；不选中时插入缩进</td></tr>
+        <tr><td>整理缩进</td><td>按大括号层级一键重排整个文件的行首空白（不改动代码内容）</td></tr>
+        <tr><td>括号/引号自动补全</td><td>输入 <code>{</code>、<code>(</code>、<code>"</code> 等自动补另一半；选中一段文字再输入括号会把选中内容包起来</td></tr>
+        <tr><td>行号 / 行列</td><td>左侧实时行号；状态栏实时显示光标所在「行, 列」</td></tr>
+        <tr><td>自动编译</td><td>勾选后停止输入约 0.45 秒自动编译；取消勾选则只在点「编译」时编译</td></tr>
+        <tr><td>保存</td><td>在项目里编辑的文件点保存会写回手机文件夹；未关联项目的新标签走浏览器下载</td></tr>
+        <tr><td>草稿自动存</td><td>代码每 2 秒自动存到本机，误关 App 再打开会恢复</td></tr>
+      </table></div>
+      <div class="m-note">手机端通过「文件」页或 ☰ 抽屉授权一个手机文件夹作为项目根目录，之后新建/保存的文件都在里面，可像 VSCode 一样切换多个项目。纯血鸿蒙 HarmonyOS NEXT 不能安装 APK，需用 HAP 版本。</div>
+
+      <h2 id="m-backend">十一、后端（Node 服务）</h2>
+      <p>写 <code>服务 { 端口 = 3000; 静态 = "生成结果.html"; 接口 "/api/hello" { 方法 = "GET"; 返回 = "你好" } }</code>，编译成零依赖 <code>服务.js</code>，电脑上 <code>node 服务.js</code> 启动。手机 App 只能编译前端，不能在手机里跑 Node。</p>
+
+      <h2 id="m-err">十二、常见报错</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>报错</th><th>原因 / 解决</th></tr>
+        <tr><td>标签名后漏了 <code>{ }</code></td><td>中文块写法标签后必须跟大括号；想用尖括号标准写法就写成 <code>&lt;div&gt;...&lt;/div&gt;</code>，两种别混在一个标签头上</td></tr>
+        <tr><td>标签里的属性写法不对，看到「xxx」</td><td>标准 HTML 标签的属性要写在尖括号内、用 <code>名="值"</code>；中文块属性要写在 <code>{ }</code> 内</td></tr>
+        <tr><td>内容块没有闭合（缺少 }）</td><td>大括号少写了一个，或字符串里有未闭合引号</td></tr>
+        <tr><td>标签和结束标签对不上</td><td><code>&lt;div&gt;</code> 配了 <code>&lt;/span&gt;</code>，检查闭合标签；标准写法的结束标签名要和开始标签一致</td></tr>
+        <tr><td>不认识的属性「xxx」</td><td>中文属性名不在第五节对照表：换别名（如「定位」「对齐项目」），或直接写英文原生 CSS/HTML 属性</td></tr>
+        <tr><td>不认识的语句开头「xxx」</td><td>顶层只能写 &lt;标签&gt;、让、如果、重复、样式、服务、css、js</td></tr>
+        <tr><td>无法识别的字符「.」/「(」/「-」</td><td>v0.7 已支持 CSS 函数括号、一元负号和中文标点；若仍报错，检查是否写在了不该出现的位置（如无引号的属性值里），给值加上引号最稳妥</td></tr>
+        <tr><td>编译成功但页面没效果</td><td>① 英文带连字符的属性默认当 CSS；② 检查值是否要加引号、数字是否要带 px；③ 预览页切到「生成代码」看编译出的 HTML；④ 确认外层定位是「相对」、内层是「绝对」</td></tr>
+        <tr><td>手机上点保存没写进文件夹</td><td>先在「文件」页或 ☰ 抽屉添加并选中一个项目文件夹；未关联项目的标签会走下载，需在文件管理里把下载的文件移回项目目录</td></tr>
+      </table></div>
+
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.4 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var 层 = document.getElementById('手册层');
+  var 按钮 = document.getElementById('手册按钮');
+  if (!层 || !按钮) return;
+  function 开() { 层.hidden = false; }
+  function 关() { 层.hidden = true; }
+  按钮.addEventListener('click', 开);
+  层.addEventListener('click', function (e) {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-close')) 关();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !层.hidden) 关();
+  });
+  var 正文 = 层.querySelector('.m-body');
+  层.querySelectorAll('.m-nav a').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var el = document.querySelector(a.getAttribute('href'));
+      if (el && 正文) {
+        var top = el.getBoundingClientRect().top - 正文.getBoundingClientRect().top + 正文.scrollTop - 8;
+        正文.scrollTo({ top: top, behavior: 'smooth' });
+      }
+    });
+  });
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+
+  var 桥 = window.LNYEBridge || null;
+  var P = window.LNYE项目 = {
+    桥: 桥,
+    项目列表: [],
+    当前项目: null,
+    当前目录: '',
+    当前文件: null,
+    未保存: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+  var 层 = $('项目层'), 列表 = $('项目列表'), 文件列表 = $('文件列表'),
+      面包屑 = $('面包屑'), 文件区 = $('文件区'), 保存区 = $('保存区'),
+      当前项目名 = $('当前项目名'), 当前文件名 = $('当前文件名'),
+      保存圆点 = $('保存圆点'), 输入行 = $('输入行'), 输入框 = $('输入框'),
+      确认条 = $('确认条'), 确认文字 = $('确认文字'), 提示条 = $('项目提示');
+
+  var 提示定时器 = null;
+  window.LNYE提示 = function (msg, 时长) {
+    提示条.textContent = msg;
+    提示条.classList.add('show');
+    clearTimeout(提示定时器);
+    提示定时器 = setTimeout(function () { 提示条.classList.remove('show'); }, 时长 || 2200);
+  };
+
+  function 打开面板() { 层.hidden = false; 刷新项目(); }
+  window.LNYE打开项目面板 = 打开面板;
+  function 关闭面板() { 层.hidden = true; }
+
+  // 电脑网页 / 无桥环境：只提示，不启用文件夹功能
+  if (!桥) {
+    $('项目按钮').addEventListener('click', function () {
+      window.LNYE提示('文件夹/项目功能只在手机 App 里可用；电脑网页请用顶部「打开 / 保存」');
+    });
+    列表.innerHTML = '<div class="p-empty">当前是网页环境，没有手机文件桥。<br>安装手机 App 后即可授权文件夹、管理多个项目。</div>';
+    文件区.hidden = true;
+    保存区.hidden = true;
+    return;
+  }
+
+  $('项目按钮').addEventListener('click', 打开面板);
+  $('项目关闭').addEventListener('click', 关闭面板);
+  层.querySelector('[data-pclose]').addEventListener('click', 关闭面板);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !层.hidden) 关闭面板();
+  });
+
+  /* ---------------- 项目列表 ---------------- */
+
+  function 刷新项目() {
+    var arr = [];
+    try { arr = JSON.parse(桥.listProjects() || '[]'); } catch (e) { arr = []; }
+    P.项目列表 = arr;
+    渲染项目();
+    if (P.当前项目) {
+      var 还在 = arr.some(function (p) { return p.uri === P.当前项目.uri; });
+      if (!还在) { P.当前项目 = null; P.当前目录 = ''; P.当前文件 = null; }
+    }
+    // 打开面板时若已有项目，自动选中第一个，直接看到文件列表
+    if (!P.当前项目 && arr.length) {
+      P.当前项目 = arr[0];
+      P.当前目录 = '';
+    }
+    if (P.当前项目) {
+      文件区.hidden = false;
+      保存区.hidden = false;
+      当前项目名.textContent = P.当前项目.name;
+      浏览目录(P.当前目录);
+    } else {
+      文件区.hidden = true;
+      保存区.hidden = true;
+    }
+    var sb项目名El = document.getElementById('sb-项目名');
+    if (sb项目名El) sb项目名El.textContent = P.当前项目 ? P.当前项目.name : '未打开项目';
+  }
+
+  function 渲染项目() {
+    if (!P.项目列表.length) {
+      列表.innerHTML = '<div class="p-empty">还没有项目。<br>点右上角「＋ 添加文件夹」，选一个手机文件夹当项目。</div>';
+      return;
+    }
+    列表.innerHTML = '';
+    P.项目列表.forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'p-proj' + (P.当前项目 && P.当前项目.uri === p.uri ? ' active' : '');
+
+      var main = document.createElement('div');
+      main.className = 'p-proj-main';
+      var n = document.createElement('div');
+      n.className = 'p-proj-name';
+      n.innerHTML = window.LNYE图标 ? window.LNYE图标('folder') : '📂';
+      n.appendChild(document.createTextNode(' ' + p.name));
+      var u = document.createElement('div');
+      u.className = 'p-proj-uri';
+      u.innerHTML = (window.LNYE图标 ? window.LNYE图标('smartphone') : '📱') + ' 手机文件夹 · 已授权读写';
+      u.title = p.uri;
+      main.appendChild(n);
+      main.appendChild(u);
+
+      var del = document.createElement('button');
+      del.className = 'p-iconbtn';
+      del.title = '移除项目（不会删除手机里的文件）';
+      del.innerHTML = window.LNYE图标 ? window.LNYE图标('trash') : '🗑';
+      del.addEventListener('click', function (e) {
+        e.stopPropagation();
+        确认('从项目列表移除「' + p.name + '」？不会删除手机里的文件，只是取消授权。', function () {
+          桥.removeProject(p.uri);
+          if (P.当前项目 && P.当前项目.uri === p.uri) {
+            P.当前项目 = null; P.当前目录 = ''; P.当前文件 = null;
+          }
+          刷新项目();
+        });
+      });
+
+      row.appendChild(main);
+      row.appendChild(del);
+      row.addEventListener('click', function () { 选择项目(p); });
+      列表.appendChild(row);
+    });
+  }
+
+  function 选择项目(p) {
+    if (window.LNYE文档 && window.LNYE文档.切换项目前) window.LNYE文档.切换项目前();
+    P.当前项目 = p;
+    P.当前目录 = '';
+    P.当前文件 = null;
+    刷新项目();
+    刷新保存状态();
+    关闭面板();
+    if (window.LNYE切页) window.LNYE切页('文件');
+  }
+
+  $('添加项目').addEventListener('click', function () {
+    try { 桥.pickFolder(); }
+    catch (e) { window.LNYE提示('打不开文件夹选择器：' + e); }
+  });
+
+  // 原生选完文件夹后回调
+  window.LNYE项目回调 = {
+    onProjectsChanged: function () {
+      var arr = [];
+      try { arr = JSON.parse(桥.listProjects() || '[]'); } catch (e) {}
+      if (arr.length && (!P.当前项目 || !arr.some(function (p) { return p.uri === P.当前项目.uri; }))) {
+        P.当前项目 = arr[arr.length - 1];
+        P.当前目录 = '';
+        P.当前文件 = null;
+      }
+      刷新项目();
+    },
+    onError: function (msg) { window.LNYE提示(msg || '操作失败'); }
+  };
+
+  /* ---------------- 目录浏览 ---------------- */
+
+  function 拼接路径(dir, name) { return dir ? dir + '/' + name : name; }
+
+  function 浏览目录(rel) {
+    if (!P.当前项目) return;
+    P.当前目录 = rel || '';
+    var r;
+    try { r = JSON.parse(桥.listTree(P.当前项目.uri, P.当前目录)); }
+    catch (e) { r = { ok: false, error: String(e) }; }
+    if (!r.ok) { window.LNYE提示('读取目录失败：' + (r.error || '')); return; }
+    渲染面包屑();
+    渲染文件列表(r.items || []);
+  }
+
+  function 渲染面包屑() {
+    面包屑.innerHTML = '';
+    var root = document.createElement('a');
+    root.textContent = P.当前项目.name;
+    root.addEventListener('click', function () { 浏览目录(''); });
+    面包屑.appendChild(root);
+
+    var parts = P.当前目录 ? P.当前目录.split('/').filter(Boolean) : [];
+    var acc = '';
+    parts.forEach(function (part) {
+      var sep = document.createElement('span');
+      sep.className = 'sep';
+      sep.textContent = '/';
+      面包屑.appendChild(sep);
+      acc = acc ? acc + '/' + part : part;
+      var a = document.createElement('a');
+      a.textContent = part;
+      (function (path) { a.addEventListener('click', function () { 浏览目录(path); }); })(acc);
+      面包屑.appendChild(a);
+    });
+  }
+
+  function 格式大小(n) {
+    if (n === undefined || n === null || n === 0) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function 是文本(name) {
+    return /\.(lnye|txt|html?|css|js|json|md|xml|svg|csv|ini|conf)$/i.test(name);
+  }
+
+  function 渲染文件列表(items) {
+    文件列表.innerHTML = '';
+    items.sort(function (a, b) {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1;
+      return String(a.name).localeCompare(String(b.name), 'zh');
+    });
+    if (!items.length) {
+      文件列表.innerHTML = '<div class="p-empty">这个文件夹是空的。<br>用上面的「新建文件 / 新建文件夹」开始。</div>';
+      return;
+    }
+    items.forEach(function (it) {
+      var row = document.createElement('div');
+      row.className = 'p-item';
+
+      var ico = document.createElement('span');
+      ico.className = 'p-ico';
+      ico.innerHTML = window.LNYE图标 ? window.LNYE图标(it.dir ? 'folder' : 'file') : (it.dir ? '📁' : '📄');
+
+      var name = document.createElement('span');
+      name.className = 'p-name';
+      name.textContent = it.name;
+
+      var meta = document.createElement('span');
+      meta.className = 'p-meta';
+      meta.textContent = it.dir ? '' : 格式大小(it.size);
+
+      var ops = document.createElement('span');
+      ops.className = 'p-ops';
+      var rn = document.createElement('button');
+      rn.className = 'p-iconbtn';
+      rn.title = '重命名';
+      rn.innerHTML = window.LNYE图标 ? window.LNYE图标('edit') : '✏️';
+      rn.addEventListener('click', function (e) { e.stopPropagation(); 开始重命名(it); });
+      var del = document.createElement('button');
+      del.className = 'p-iconbtn';
+      del.title = '删除';
+      del.innerHTML = window.LNYE图标 ? window.LNYE图标('trash') : '🗑';
+      del.addEventListener('click', function (e) { e.stopPropagation(); 删除项(it); });
+      ops.appendChild(rn);
+      ops.appendChild(del);
+
+      row.appendChild(ico);
+      row.appendChild(name);
+      row.appendChild(meta);
+      row.appendChild(ops);
+
+      row.addEventListener('click', function () {
+        if (it.dir) {
+          浏览目录(拼接路径(P.当前目录, it.name));
+        } else if (/\.(jpe?g|png|gif|webp|bmp|svg|avif)$/i.test(it.name)) {
+          // v0.9.4：跨 IIFE 走 window.LNYE图片.点项目图片（内含坏图校验 + 路径换算 + 插入），
+          // 修复旧版裸调主 IIFE 局部函数导致的 ReferenceError（点图没反应/插入失败）
+          var relImg = 拼接路径(P.当前目录, it.name);
+          try {
+            if (window.LNYE图片 && window.LNYE图片.点项目图片) {
+              window.LNYE图片.点项目图片(relImg);
+            } else {
+              window.LNYE提示('当前版本不支持点图插入，请更新到 v0.9.4');
+            }
+          } catch (e) { window.LNYE提示('插入图片失败：' + e.message); }
+        } else {
+          if (!是文本(it.name)) { window.LNYE提示('这个类型暂不支持在编辑器里打开'); return; }
+          打开文件(it);
+        }
+      });
+      文件列表.appendChild(row);
+    });
+  }
+
+  function 打开文件(it) {
+    var rel = 拼接路径(P.当前目录, it.name);
+    var r;
+    try { r = JSON.parse(桥.readFile(P.当前项目.uri, rel)); }
+    catch (e) { r = { ok: false, error: String(e) }; }
+    if (!r.ok) { window.LNYE提示('打开失败：' + (r.error || '')); return; }
+
+    // v0.8：走主编辑器多标签（内部先保存当前脏标签，再开/切标签），不再直接覆盖编辑框
+    if (window.LNYE文档 && window.LNYE文档.打开项目文件) {
+      window.LNYE文档.打开项目文件(P.当前项目.uri, rel, it.name, r.content || '');
+    } else {
+      P.当前文件 = { uri: P.当前项目.uri, relPath: rel, name: it.name };
+      P.未保存 = false;
+      var 代码框 = $('代码');
+      代码框.value = r.content || '';
+      if (window.LNYE设置文件名) window.LNYE设置文件名(it.name);
+      window.LNYE正在载入 = true;
+      代码框.dispatchEvent(new Event('input'));
+      window.LNYE正在载入 = false;
+      P.未保存 = false;
+    }
+
+    刷新保存状态();
+    关闭面板();
+    if (window.LNYE切页) window.LNYE切页('代码');
+    window.LNYE提示('已打开：' + it.name);
+  }
+
+  /* ---------------- 新建 / 重命名 / 删除 ---------------- */
+
+  var 输入模式 = null;
+  function 显示输入(placeholder, 初始值, 模式) {
+    输入模式 = 模式;
+    输入框.placeholder = placeholder;
+    输入框.value = 初始值 || '';
+    输入行.classList.add('show');
+    setTimeout(function () { 输入框.focus(); }, 60);
+  }
+  function 隐藏输入() {
+    输入行.classList.remove('show');
+    输入模式 = null;
+    输入框.value = '';
+  }
+
+  $('新建文件').addEventListener('click', function () {
+    显示输入('新文件名，如 首页.lnye', '', { type: 'file' });
+  });
+  $('新建文件夹').addEventListener('click', function () {
+    显示输入('新文件夹名，如 项目A', '', { type: 'folder' });
+  });
+  $('输入取消').addEventListener('click', 隐藏输入);
+  输入框.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('输入确定').click();
+    if (e.key === 'Escape') 隐藏输入();
+  });
+  $('输入确定').addEventListener('click', function () {
+    var name = (输入框.value || '').trim();
+    if (!name) { window.LNYE提示('名称不能为空'); return; }
+    if (!输入模式) return;
+
+    if (输入模式.type === 'file') {
+      var rel = 拼接路径(P.当前目录, name);
+      var r = JSON.parse(桥.writeFile(P.当前项目.uri, rel, '// ' + name + '\n'));
+      if (r.ok) {
+        隐藏输入();
+        浏览目录(P.当前目录);
+        打开文件({ name: name });
+      } else {
+        window.LNYE提示('新建失败：' + (r.error || ''));
+      }
+    } else if (输入模式.type === 'folder') {
+      var rel2 = 拼接路径(P.当前目录, name);
+      var r2 = JSON.parse(桥.createFolder(P.当前项目.uri, rel2));
+      if (r2.ok) {
+        隐藏输入();
+        浏览目录(P.当前目录);
+        window.LNYE提示('已新建文件夹：' + name);
+      } else {
+        window.LNYE提示('新建文件夹失败：' + (r2.error || ''));
+      }
+    } else if (输入模式.type === 'rename') {
+      var target = 输入模式.target;
+      var rel3 = 拼接路径(P.当前目录, target.name);
+      var r3 = JSON.parse(桥.rename(P.当前项目.uri, rel3, name));
+      if (r3.ok) {
+        隐藏输入();
+        if (window.LNYE文档 && window.LNYE文档.重命名文件标签) window.LNYE文档.重命名文件标签(P.当前项目.uri, rel3, 拼接路径(P.当前目录, name), name);
+        浏览目录(P.当前目录);
+        window.LNYE提示('已重命名为：' + name);
+      } else {
+        window.LNYE提示('重命名失败：' + (r3.error || ''));
+      }
+    }
+  });
+
+  function 开始重命名(it) {
+    显示输入('新名称', it.name, { type: 'rename', target: it });
+  }
+
+  var 确认回调 = null;
+  function 确认(文字, cb) {
+    确认文字.textContent = 文字;
+    确认回调 = cb;
+    确认条.classList.add('show');
+  }
+  $('确认ok').addEventListener('click', function () {
+    确认条.classList.remove('show');
+    var cb = 确认回调;
+    确认回调 = null;
+    if (cb) cb();
+  });
+  $('确认no').addEventListener('click', function () {
+    确认条.classList.remove('show');
+    确认回调 = null;
+  });
+
+  function 删除项(it) {
+    var rel = 拼接路径(P.当前目录, it.name);
+    确认('确定删除「' + it.name + '」？' + (it.dir ? '文件夹里的内容会一起删除！' : ''), function () {
+      var r = JSON.parse(桥.delete(P.当前项目.uri, rel));
+      if (r.ok) {
+        if (P.当前文件 && P.当前文件.relPath === rel) {
+          P.当前文件 = null;
+          刷新保存状态();
+        }
+        if (window.LNYE文档 && window.LNYE文档.关闭文件标签) window.LNYE文档.关闭文件标签(P.当前项目.uri, rel);
+        浏览目录(P.当前目录);
+        window.LNYE提示('已删除：' + it.name);
+      } else {
+        window.LNYE提示('删除失败：' + (r.error || ''));
+      }
+    });
+  }
+
+  $('刷新目录').addEventListener('click', function () { 浏览目录(P.当前目录); });
+
+  /* ---------------- 保存状态 ---------------- */
+
+  function 刷新保存状态() {
+    if (P.当前文件) {
+      当前文件名.textContent = P.当前文件.name + (P.未保存 ? '（有未保存修改）' : '');
+      保存圆点.className = 'p-dot' + (P.未保存 ? ' dirty' : '');
+      保存区.hidden = false;
+    } else {
+      当前文件名.textContent = '未打开项目文件';
+      保存圆点.className = 'p-dot';
+    }
+  }
+  window.LNYE项目刷新状态 = 刷新保存状态;
+  window.LNYE刷新项目 = 刷新项目; // v0.9.3：供主编辑器选图/插入后刷新文件树
+
+  $('面板保存').addEventListener('click', function () {
+    if (window.LNYE文档 && window.LNYE文档.保存当前) {
+      window.LNYE文档.保存当前(true);
+      return;
+    }
+    if (!P.当前文件) { window.LNYE提示('先从文件列表打开一个 .lnye 文件'); return; }
+    var 代码框 = $('代码');
+    var r = JSON.parse(桥.writeFile(P.当前文件.uri, P.当前文件.relPath, 代码框.value));
+    if (r.ok) {
+      P.未保存 = false;
+      刷新保存状态();
+      window.LNYE提示('已保存到手机：' + P.当前文件.name);
+    } else {
+      window.LNYE提示('保存失败：' + (r.error || ''));
+    }
+  });
+
+  $('代码').addEventListener('input', function () {
+    var t = window.LNYE文档 && window.LNYE文档.取当前 ? window.LNYE文档.取当前() : null;
+    if (P.当前文件 && t && t.项目uri === P.当前文件.uri && t.rel === P.当前文件.relPath) {
+      if (!P.未保存) { P.未保存 = true; 刷新保存状态(); }
+    }
+  });
+
+  // 启动：拉取已授权项目
+  刷新项目();
+})();
+</script>
+
+<!-- ============ v0.9 图片设置弹层 ============ -->
+<div id="图片设置层" class="img-modal-mask" hidden>
+  <div class="img-modal">
+    <div class="img-modal-h"><span data-ico="image" class="ic-slot"></span>图片设置</div>
+    <label class="img-row">
+      <span>最长边（像素）</span>
+      <select id="img-maxedge">
+        <option value="1280">1280（推荐，清晰且小）</option>
+        <option value="1920">1920（更清晰，文件更大）</option>
+        <option value="2560">2560（高清，体积大）</option>
+        <option value="0">不压缩（原图）</option>
+      </select>
+    </label>
+    <label class="img-row">
+      <span>JPEG 质量</span>
+      <select id="img-quality">
+        <option value="80">80（推荐）</option>
+        <option value="90">90（更清晰）</option>
+        <option value="70">70（更小）</option>
+      </select>
+    </label>
+    <div class="img-tip">本地图片会在编译时自动转成 base64 内嵌进预览和导出的 HTML，单文件离线也能看；PNG 透明图保留透明。网络图预览直接联网加载，导出时才下载内联。</div>
+    <div class="img-modal-b">
+      <button class="tbtn" id="img-set-cancel">取消</button>
+      <button class="tbtn primary" id="img-set-ok">保存设置</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="电脑选图" accept="image/*" hidden>
+
+<!-- ============ v0.9.3 选图双入口菜单 ============ -->
+<div id="选图菜单层" class="img-modal-mask" hidden>
+  <div class="img-modal pic-menu">
+    <div class="img-modal-h"><span data-ico="image" class="ic-slot"></span>选择图片来源</div>
+    <button type="button" class="pic-source" id="入口-项目">
+      <span class="pic-source-ico" data-ico="folder"></span>
+      <span class="pic-source-txt">
+        <b>从项目文件夹选</b>
+        <small>一级级浏览项目里的图片，点一下直接插入；引用原文件，不复制、不占额外空间</small>
+      </span>
+      <span class="pic-source-arrow" data-ico="chevronRight"></span>
+    </button>
+    <button type="button" class="pic-source" id="入口-系统">
+      <span class="pic-source-ico" data-ico="smartphone"></span>
+      <span class="pic-source-txt">
+        <b>从手机 / 文件选</b>
+        <small>打开系统文件选择器，选相册或其他文件夹的图，自动复制进项目 images/ 并去重</small>
+      </span>
+      <span class="pic-source-arrow" data-ico="chevronRight"></span>
+    </button>
+    <div class="img-modal-b">
+      <button class="tbtn" id="选图菜单取消" type="button">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ v0.9.3 项目内图片浏览器 ============ -->
+<div id="图片浏览器层" class="img-modal-mask" hidden>
+  <div class="img-modal pic-modal">
+    <div class="pic-head">
+      <span class="pic-title"><span data-ico="images" class="ic-slot"></span>项目图片</span>
+      <button type="button" class="pic-x" id="浏览器关闭" title="关闭"><span data-ico="close" class="ic-slot"></span></button>
+    </div>
+    <div class="pic-pathbar">
+      <button type="button" class="pic-up" id="浏览器上级" title="上一级"><span data-ico="up" class="ic-slot"></span></button>
+      <div class="pic-crumb" id="浏览器面包屑"></div>
+    </div>
+    <div class="pic-list" id="浏览器列表"></div>
+    <div class="pic-foot">点图片直接插入到光标处，引用项目原文件，不会复制副本</div>
+  </div>
+</div>
+
+<div id="选图失败层" class="img-modal-mask" hidden>
+  <div class="img-modal pic-modal">
+    <div class="pic-head">
+      <span class="pic-title"><span data-ico="alert" class="ic-slot"></span>这张图没选成功</span>
+      <button type="button" class="pic-x" id="失败关闭" title="关闭"><span data-ico="close" class="ic-slot"></span></button>
+    </div>
+    <div class="pic-list">
+      <div class="bad-img-reason" id="选图失败正文"></div>
+      <div class="bad-img-tip">常见原因：相册里这张图还是云占位/缩略图（原图没下载到手机）、是 HEIC/HEIF 格式、或文件已损坏。可以先在相册里点开这张图等它加载出原图再选；也可以改用项目里已有的图片。</div>
+    </div>
+    <div class="pic-foot bad-img-actions">
+      <button type="button" class="tbtn" id="失败改用项目">改用项目内选图</button>
+      <button type="button" class="tbtn primary" id="失败重试">重试相册选图</button>
+    </div>
+  </div>
+</div>
+
+<div id="坏图确认层" class="img-modal-mask" hidden>
+  <div class="img-modal pic-modal">
+    <div class="pic-head">
+      <span class="pic-title"><span data-ico="alert" class="ic-slot"></span>这张图片已损坏</span>
+      <button type="button" class="pic-x" id="坏图取消" title="关闭"><span data-ico="close" class="ic-slot"></span></button>
+    </div>
+    <div class="pic-list" id="坏图正文"></div>
+    <div class="pic-foot bad-img-actions">
+      <button type="button" class="tbtn" id="坏图取消">取消</button>
+      <button type="button" class="tbtn danger" id="坏图删除">删除这个坏文件</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

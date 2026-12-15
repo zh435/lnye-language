@@ -1,0 +1,29 @@
+# ===== 安卓构建产物与签名密钥（切勿提交 keystore）=====
+*.keystore
+*.jks
+*.p12
+*.idsig
+*.apk
+安卓/build/out/
+安卓/build/classes/
+安卓/build/assets/
+安卓/build/res.zip
+安卓/build/LNYE编译器.apk
+
+# ===== 桌面版 / Electron =====
+桌面版/node_modules/
+桌面版/dist/
+桌面版/out/
+桌面版/release/
+
+# ===== Node =====
+node_modules/
+npm-debug.log*
+
+# ===== 系统与编辑器 =====
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
+*.bak.html
