@@ -166,6 +166,9 @@
     overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
   .pic-crumb a { color: var(--主色); cursor: pointer; flex: none; }
   .pic-crumb .sep { color: #c2c9d6; flex: none; }
+  .pic-url-btn { flex: none; border: 1px solid var(--主色); background: #fff; color: var(--主色);
+    border-radius: 8px; height: 32px; padding: 0 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .pic-url-btn:active { background: #eff6ff; }
   .pic-list { flex: 1; overflow-y: auto; padding: 8px 10px; -webkit-overflow-scrolling: touch; }
   .pic-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; }
   .pic-item:hover { background: #f1f5f9; }
@@ -657,7 +660,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v0.9.5</span>
+        <span class="sb-item" id="sb-版本">v0.9.6</span>
       </div>
     </footer>
   </div>
@@ -2712,11 +2715,16 @@ if (typeof window !== 'undefined') {
 
   // 把 HTML 里的相对引用，基于「当前正在编译的这个 .lnye 所在目录」规范化成相对项目根的 relPath。
   // 只信任当前标签自己绑定的项目文件；未绑定的草稿一律按项目根算，避免 P.当前文件 停留在别的标签导致基准错。
-  function v9解析项目路径(引用) {
+  // v0.9.6：可传入 指定基准目录（编译时快照），供异步检查使用，避免编译后用户切换标签造成基准漂移。
+  function v9解析项目路径(引用, 指定基准目录) {
     let 基准目录 = '';
-    const t = 当前标签();
-    const rel = (t && t.项目文件) || '';
-    if (rel) { const i = rel.lastIndexOf('/'); if (i >= 0) 基准目录 = rel.slice(0, i + 1); }
+    if (typeof 指定基准目录 === 'string') {
+      基准目录 = 指定基准目录 ? 指定基准目录.replace(/\/?$/, '/') : '';
+    } else {
+      const t = 当前标签();
+      const rel = (t && t.项目文件) || '';
+      if (rel) { const i = rel.lastIndexOf('/'); if (i >= 0) 基准目录 = rel.slice(0, i + 1); }
+    }
     let 组合 = 基准目录 + String(引用).replace(/^\.\//, '');
     const 栈 = [];
     组合.split('/').forEach(function (seg) {
@@ -2727,22 +2735,28 @@ if (typeof window !== 'undefined') {
     return 栈.join('/');
   }
 
-  // 反向转换：把「相对项目根」的 rel（选图回调 / 文件树点击得到）转成「相对当前 .lnye 所在目录」的代码路径。
-  // 这样无论当前文件在根目录还是子目录，插入代码的路径都和编译时的解析基准一致。
-  function v9根rel转代码相对(rootRel) {
-    const t = 当前标签();
-    const rel = (t && t.项目文件) || '';
-    let base = '';
-    if (rel) { const i = rel.lastIndexOf('/'); if (i >= 0) base = rel.slice(0, i); }
-    const baseSegs = base ? base.split('/').filter(Boolean) : [];
-    const rootSegs = String(rootRel || '').split('/').filter(Boolean);
+  // v0.9.6：标准相对路径纯函数——从基准目录 baseDir（相对项目根，如 'iOS/sub'，根目录传 ''）
+  // 到目标 rel（如 'images/a.jpg'），返回代码里应写的相对路径（如 '../../images/a.jpg'）。
+  // 与浏览器原生 URL 解析规则一致，不依赖当前标签状态，便于单测。
+  function v9相对路径(baseDir, targetRel) {
+    const baseSegs = String(baseDir || '').split('/').filter(Boolean);
+    const tgt = [];
+    String(targetRel || '').split('/').forEach(function (s) {
+      if (!s || s === '.') return;
+      if (s === '..') { if (tgt.length) tgt.pop(); return; }
+      tgt.push(s);
+    });
     let k = 0;
-    while (k < baseSegs.length && k < rootSegs.length && baseSegs[k] === rootSegs[k]) k++;
-    const 回退 = baseSegs.length - k;
+    while (k < baseSegs.length && k < tgt.length && baseSegs[k] === tgt[k]) k++;
     const 出 = [];
-    for (let i = 0; i < 回退; i++) 出.push('..');
-    for (let i = k; i < rootSegs.length; i++) 出.push(rootSegs[i]);
+    for (let i = 0; i < baseSegs.length - k; i++) 出.push('..');
+    for (let i = k; i < tgt.length; i++) 出.push(tgt[i]);
     return 出.join('/');
+  }
+
+  // 选图 / 点项目图片后，把「相对项目根」的 rel 转成「相对当前 .lnye 所在目录」的代码路径
+  function v9根rel转代码相对(rootRel) {
+    return v9相对路径(v9当前文件目录(), rootRel);
   }
 
   // 当前编辑文件所在目录（相对项目根，如 '' 或 'iOS' 或 'iOS/sub'）
@@ -2752,6 +2766,38 @@ if (typeof window !== 'undefined') {
     if (!rel) return '';
     const i = rel.lastIndexOf('/');
     return i >= 0 ? rel.slice(0, i) : '';
+  }
+
+  // v0.9.6 虚拟预览：App 内用 https://lnye.local/<当前文件目录>/__preview__ 打开预览，
+  // 浏览器按原生 HTML 规则解析相对路径（images/a.jpg、../images/a.jpg），Java 拦截器再把该域名请求映射到 SAF 项目文件。
+  const V9虚拟主机 = 'lnye.local';
+  function v9虚拟文档Url(目录) {
+    const segs = String(目录 || '').split('/').filter(Boolean).map(encodeURIComponent);
+    const path = segs.length ? segs.join('/') + '/__preview__' : '__preview__';
+    return 'https://' + V9虚拟主机 + '/' + path + '?t=' + Date.now();
+  }
+  // 双保险：显式注入 <base>，让预览文档内所有相对路径都锚定到当前 .lnye 所在目录（与虚拟文档 URL 一致）
+  function v9注入预览Base(html, 目录) {
+    const segs = String(目录 || '').split('/').filter(Boolean).map(encodeURIComponent);
+    const href = 'https://' + V9虚拟主机 + '/' + (segs.length ? segs.join('/') + '/' : '');
+    const baseTag = '<base href="' + href + '">';
+    let h = String(html || '');
+    if (/<base\b[^>]*>/i.test(h)) {
+      h = h.replace(/<base\b[^>]*>/i, baseTag);
+    } else if (/<head[^>]*>/i.test(h)) {
+      h = h.replace(/<head[^>]*>/i, function (m) { return m + baseTag; });
+    } else if (/<html[^>]*>/i.test(h)) {
+      h = h.replace(/<html[^>]*>/i, function (m) { return m + '<head>' + baseTag + '</head>'; });
+    } else {
+      h = baseTag + h;
+    }
+    return h;
+  }
+  // 当前环境是否支持原生拦截器预览（App v0.9.6+ 桥）
+  function v9支持拦截预览() {
+    const 桥 = v9桥();
+    const P = v9项目();
+    return !!(桥 && P && P.当前项目 && typeof 桥.setPreviewHtml === 'function' && typeof 桥.setCurrentProject === 'function');
   }
 
   // 从编译后 HTML 提取所有图片引用（CSS url() / src / srcset / 非<a>的href），返回 [{raw,kind}]
@@ -2822,6 +2868,33 @@ if (typeof window !== 'undefined') {
       }
     });
     return { html: 新, 失败: 失败 };
+  }
+
+  // v0.9.6：App 拦截器预览下，异步检查本地引用是否存在/完整，把缺失或坏图明确提示出来（不阻塞预览渲染）。
+  // 用编译时快照的基准目录解析，避免异步期间用户切换标签导致基准漂移。
+  function v9异步检查图片(html) {
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (!桥 || !P || !P.当前项目 || typeof 桥.检查项目图片 !== 'function') return;
+    const 基准 = v9当前文件目录();
+    let 引用 = [];
+    try { 引用 = v9提取引用(html).filter(function (it) { return v9是本地引用(it.raw); }).slice(0, 6); } catch (e) { return; }
+    if (!引用.length) return;
+    setTimeout(function () {
+      const 问题 = [];
+      for (const it of 引用) {
+        let rel = '';
+        try { rel = v9解析项目路径(it.raw, 基准); } catch (e) { continue; }
+        let r = null;
+        try { r = JSON.parse(桥.检查项目图片(P.当前项目.uri, rel)); } catch (e) { continue; }
+        if (r && r.ok === false) {
+          问题.push(it.raw + ' → ' + rel + '（' + (r.原因 || '不可用') + '）');
+        }
+      }
+      if (问题.length && typeof window.LNYE提示 === 'function') {
+        window.LNYE提示('有 ' + 问题.length + ' 张本地图在项目里读不到：' + 问题.slice(0, 2).join('；'), 8000);
+      }
+    }, 350);
   }
 
   // 异步把网络图片下载内联（导出全内联单文件用）；失败保留原链接并收集
@@ -3067,6 +3140,20 @@ if (typeof window !== 'undefined') {
   function v9重试相册选图() { v9关闭选图失败(); v9从系统选图(); }
   function v9改用项目内选图() { v9关闭选图失败(); v9打开项目浏览器(); }
 
+  // v0.9.6 粘贴网络图地址下载到项目：
+  // 从图片浏览器发起 → 存当前浏览目录（根目录则 images），下载后刷新列表，用户点图插入；
+  // 从选图失败层发起（插入后=true）→ 存 images，下载校验通过后直接插入光标处。
+  function v9网址下载(插入后) {
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (!桥 || !P || !P.当前项目) { window.LNYE提示('请先打开一个项目文件夹'); return; }
+    if (typeof 桥.downloadImageToProject !== 'function') { window.LNYE提示('当前 App 版本不支持网址下载，请更新到 v0.9.6'); return; }
+    let dir = 'images';
+    if (!插入后 && $('图片浏览器层') && !$('图片浏览器层').hidden) dir = v9浏览器目录 || 'images';
+    if (typeof window.LNYE网址下载 === 'function') window.LNYE网址下载(dir, !!插入后);
+    else window.LNYE提示('网址下载组件未就绪');
+  }
+
   // v0.9.4 项目内图片校验：点项目里的图先让 Java 检查是否完整可解码，坏图阻止插入并可一键删除
   let v9待删坏图 = null;
   function v9校验并插入项目图片(rootRel) {
@@ -3177,23 +3264,38 @@ if (typeof window !== 'undefined') {
       预览.srcdoc = '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px;line-height:1.9;color:#334155"><h2>这是后端服务</h2><p>已生成零依赖 Node.js 服务代码，请到电脑端用 <code>node 服务.js</code> 运行。</p><p>接口数：' + (结果.接口数 || '?') + '</p></body>';
       切面板('代码');
     } else {
-      // v0.9：预览/生成代码前，把项目本地图片同步内联成 base64（网络图保留在线加载）
-      let 预览html = 结果.html;
-      try {
-        const 内联 = v9内联本地(结果.html);
-        预览html = 内联.html;
-        if (内联.失败 && 内联.失败.length) {
-          // 显示「代码里写的路径 → 实际查找的项目根路径（原因）」，方便定位是目录不对还是文件缺失
-          const 明细 = 内联.失败.slice(0, 3).map(function (f) {
-            return f.raw + ' → ' + f.rel + '（' + f.error + '）';
-          }).join('；');
-          console.warn('[LNYE图片] 未内联的本地图：', 内联.失败);
-          window.LNYE提示('有 ' + 内联.失败.length + ' 张本地图没读到：' + 明细, 7000);
-        }
-      } catch (e) { 预览html = 结果.html; }
-      预览.srcdoc = 预览html;
-      代码输出.textContent = 预览html;
-      上次编译HTML = 结果.html; // 保留原始（含相对路径），导出时再做全内联
+      上次编译HTML = 结果.html; // 保留原始（含相对路径），导出单文件时再做全内联
+      if (v9支持拦截预览()) {
+        // v0.9.6 App 原生拦截器预览：虚拟文档地址 + <base>，浏览器原生解析本地/网络路径，不再正则替换 HTML
+        const 桥 = v9桥();
+        const P = v9项目();
+        const 目录 = v9当前文件目录();
+        try { 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
+        const 文档html = v9注入预览Base(结果.html, 目录);
+        try { 桥.setPreviewHtml(文档html); } catch (e) {}
+        预览.removeAttribute('srcdoc');
+        预览.src = v9虚拟文档Url(目录);
+        代码输出.textContent = 结果.html;
+        v9异步检查图片(结果.html);
+      } else {
+        // 电脑网页 / 旧版 App：srcdoc + 本地 base64 内联降级（网络图保留在线加载）
+        let 预览html = 结果.html;
+        try {
+          const 内联 = v9内联本地(结果.html);
+          预览html = 内联.html;
+          if (内联.失败 && 内联.失败.length) {
+            // 显示「代码里写的路径 → 实际查找的项目根路径（原因）」，方便定位是目录不对还是文件缺失
+            const 明细 = 内联.失败.slice(0, 3).map(function (f) {
+              return f.raw + ' → ' + f.rel + '（' + f.error + '）';
+            }).join('；');
+            console.warn('[LNYE图片] 未内联的本地图：', 内联.失败);
+            window.LNYE提示('有 ' + 内联.失败.length + ' 张本地图没读到：' + 明细, 7000);
+          }
+        } catch (e) { 预览html = 结果.html; }
+        预览.removeAttribute('src');
+        预览.srcdoc = 预览html;
+        代码输出.textContent = 预览html;
+      }
       设状态('编译成功', 'ok', 结果.node数 + ' 个节点 · ' + 结果.耗时 + 'ms');
       提示.style.display = 'none';
     }
@@ -3440,6 +3542,8 @@ if (typeof window !== 'undefined') {
     if (浏览器关闭) { e.preventDefault(); v9关闭项目浏览器(); return; }
     const 浏览器上级 = 目标.closest('#浏览器上级');
     if (浏览器上级) { e.preventDefault(); v9浏览器上级(); return; }
+    const 浏览器网址 = 目标.closest('#浏览器网址下载');
+    if (浏览器网址) { e.preventDefault(); v9网址下载(false); return; }
     // v0.9.4 选图失败弹层
     const 失败重试 = 目标.closest('#失败重试');
     if (失败重试) { e.preventDefault(); v9重试相册选图(); return; }
@@ -3447,6 +3551,8 @@ if (typeof window !== 'undefined') {
     if (失败文件) { e.preventDefault(); v9改用文件管理器选图(); return; }
     const 失败项目 = 目标.closest('#失败改用项目');
     if (失败项目) { e.preventDefault(); v9改用项目内选图(); return; }
+    const 失败网址 = 目标.closest('#失败网址下载');
+    if (失败网址) { e.preventDefault(); v9网址下载(true); return; }
     const 失败关闭 = 目标.closest('#失败关闭');
     if (失败关闭) { e.preventDefault(); v9关闭选图失败(); return; }
     // v0.9.4 坏图确认弹层
@@ -3469,11 +3575,26 @@ if (typeof window !== 'undefined') {
   });
   // 供项目桥（文件树点图片）调用 + 暴露给测试/调试
   window.LNYE插入图片 = function (rel) { v9插入图片(rel); };
+  // v0.9.6 网址下载完成后，项目桥回调刷新图片浏览器（若开着）；新图在别的目录则跳过去
+  window.LNYE刷新图片浏览器 = function (新rel) {
+    if (!$('图片浏览器层') || $('图片浏览器层').hidden) return;
+    let dir = v9浏览器目录 || '';
+    if (新rel) {
+      const i = String(新rel).lastIndexOf('/');
+      const 新目录 = i >= 0 ? String(新rel).slice(0, i) : '';
+      if (新目录 !== dir) { v9浏览图片目录(新目录); return; }
+    }
+    v9浏览图片目录(dir);
+  };
   window.LNYE图片 = {
     提取引用: v9提取引用,
     解析项目路径: v9解析项目路径,
     根rel转代码相对: v9根rel转代码相对,
+    相对路径: v9相对路径,
     当前文件目录: v9当前文件目录,
+    虚拟文档Url: v9虚拟文档Url,
+    注入预览Base: v9注入预览Base,
+    支持拦截预览: v9支持拦截预览,
     是本地引用: v9是本地引用,
     是网络引用: v9是网络引用,
     内联本地: v9内联本地,
@@ -4596,7 +4717,7 @@ js {
         <tr><td>手机上点保存没写进文件夹</td><td>先在「文件」页或 ☰ 抽屉添加并选中一个项目文件夹；未关联项目的标签会走下载，需在文件管理里把下载的文件移回项目目录</td></tr>
       </table></div>
 
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.5 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.6 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
     </div>
   </div>
 </div>
@@ -4705,6 +4826,8 @@ js {
     }
     var sb项目名El = document.getElementById('sb-项目名');
     if (sb项目名El) sb项目名El.textContent = P.当前项目 ? P.当前项目.name : '未打开项目';
+    // v0.9.6：把当前项目 treeUri 同步给 Java 原生资源拦截器（每次刷新都同步，覆盖选择/自动选中/新建/移除）
+    try { if (桥 && typeof 桥.setCurrentProject === 'function' && P.当前项目 && P.当前项目.uri) 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
   }
 
   function 渲染项目() {
@@ -4992,12 +5115,47 @@ js {
       } else {
         window.LNYE提示('重命名失败：' + (r3.error || ''));
       }
+    } else if (输入模式.type === 'url') {
+      // v0.9.6 粘贴网络图地址 → Java 下载 + 魔数/解码校验 + 重编码标准 JPEG 落盘
+      var url = name;
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) { window.LNYE提示('网址要以 http:// 或 https:// 开头，且中间不能有空格'); return; }
+      if (!P.当前项目) { window.LNYE提示('请先打开一个项目文件夹'); return; }
+      var 目标目录 = 输入模式.dir || 'images';
+      var 下载后插入 = !!输入模式.插入后;
+      var 确定按钮 = $('输入确定');
+      确定按钮.disabled = true;
+      确定按钮.textContent = '下载中…';
+      var rr = null;
+      try { rr = JSON.parse(桥.downloadImageToProject(P.当前项目.uri, url, 目标目录)); }
+      catch (e) { rr = { ok: false, error: String(e) }; }
+      确定按钮.disabled = false;
+      确定按钮.textContent = '确定';
+      if (rr && rr.ok) {
+        var 新rel = rr.rel;
+        隐藏输入();
+        window.LNYE提示('已下载并校验通过：' + 新rel, 4000);
+        try { 刷新项目(); } catch (e) {}
+        if (window.LNYE刷新图片浏览器) { try { window.LNYE刷新图片浏览器(新rel); } catch (e) {} }
+        if (下载后插入 && window.LNYE图片 && typeof window.LNYE图片.点项目图片 === 'function') {
+          // 选图失败流程发起：下载成功后直接插入（点项目图片内部会再校验一次并换算成相对当前文件的路径）
+          try { window.LNYE图片.点项目图片(新rel); } catch (e) {}
+        }
+      } else {
+        window.LNYE提示('下载失败：' + ((rr && rr.error) || '未知原因') + '。可换一张图，或改用文件管理器选图。', 8000);
+      }
     }
   });
 
   function 开始重命名(it) {
     显示输入('新名称', it.name, { type: 'rename', target: it });
   }
+
+  // v0.9.6 供主 IIFE 图片模块调用：弹输入框粘贴网络图地址，下载校验后存入项目
+  window.LNYE网址下载 = function (dirRel, 插入后) {
+    if (!P.当前项目) { window.LNYE提示('请先打开一个项目文件夹'); return; }
+    if (typeof 桥.downloadImageToProject !== 'function') { window.LNYE提示('当前 App 版本不支持网址下载，请更新到 v0.9.6'); return; }
+    显示输入('粘贴图片网址（http/https），下载并校验后存入项目', '', { type: 'url', dir: dirRel || 'images', 插入后: !!插入后 });
+  };
 
   var 确认回调 = null;
   function 确认(文字, cb) {
@@ -5146,6 +5304,7 @@ js {
     <div class="pic-pathbar">
       <button type="button" class="pic-up" id="浏览器上级" title="上一级"><span data-ico="up" class="ic-slot"></span></button>
       <div class="pic-crumb" id="浏览器面包屑"></div>
+      <button type="button" class="pic-url-btn" id="浏览器网址下载" title="粘贴网络图地址，下载并校验后存入当前目录">＋网址下载</button>
     </div>
     <div class="pic-list" id="浏览器列表"></div>
     <div class="pic-foot">点图片直接插入到光标处，引用项目原文件，不会复制副本</div>
@@ -5165,6 +5324,7 @@ js {
     <div class="pic-foot bad-img-actions">
       <button type="button" class="tbtn" id="失败改用文件">用文件管理器选</button>
       <button type="button" class="tbtn" id="失败改用项目">改用项目内选图</button>
+      <button type="button" class="tbtn" id="失败网址下载">粘贴网址下载</button>
       <button type="button" class="tbtn primary" id="失败重试">重试相册选图</button>
     </div>
   </div>

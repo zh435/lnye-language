@@ -17,6 +17,8 @@ import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,6 +26,7 @@ import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -55,6 +58,11 @@ public class MainActivity extends Activity {
     private String 待选图片treeUri = null;
     private String 待选图片目录 = "images";
 
+    // v0.9.6 原生资源拦截器：当前项目 treeUri（拦截器读 SAF 文件用）+ 待返回的预览 HTML
+    // volatile：JS 桥线程写、WebView 拦截器线程读，保证跨线程可见
+    private volatile String 当前项目treeUri = null;
+    private volatile String 预览HTML = null;
+
     @Override
     protected void onCreate(Bundle 状态) {
         super.onCreate(状态);
@@ -77,7 +85,53 @@ public class MainActivity extends Activity {
         设置.setTextZoom(100);
         设置.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
-        网页.setWebViewClient(new WebViewClient());
+        // v0.9.6：原生资源拦截器。预览 iframe 以虚拟项目域名打开，浏览器按原生规则解析
+        // 相对路径/../网络URL；这里只把虚拟域名下的请求映射到 SAF 项目文件，其余一律放行。
+        网页.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                try {
+                    Uri u = request.getUrl();
+                    if (u == null) return null;
+                    String scheme = u.getScheme();
+                    String host = u.getHost();
+                    // 只拦截虚拟项目域名；真实 http(s) 网络图、file:///android_asset 编辑器自身资源、data/blob 全部交给 WebView
+                    if (!"https".equalsIgnoreCase(scheme) || !资源路径.虚拟主机.equalsIgnoreCase(host)) return null;
+
+                    String rel = 资源路径.规范化虚拟路径(u.getPath());
+                    // ① 预览主文档：最后一段是 __preview__（可带当前文件所在子目录前缀，如 iOS/__preview__）
+                    if (资源路径.是预览文档(rel)) {
+                        String html = 预览HTML;
+                        if (html == null) {
+                            html = "<!doctype html><html><head><meta charset='utf-8'></head>"
+                                    + "<body style='font-family:sans-serif;padding:32px;color:#475569'>"
+                                    + "预览还没准备好，请先点「编译预览」。</body></html>";
+                        }
+                        return new WebResourceResponse("text/html", "UTF-8",
+                                new ByteArrayInputStream(html.getBytes("UTF-8")));
+                    }
+
+                    // ② 项目内文件（图片 / css / js 等）：虚拟 path 已被浏览器规范化成项目根相对路径
+                    String treeUriStr = 当前项目treeUri;
+                    if (treeUriStr == null || treeUriStr.isEmpty()) {
+                        return 拦截404("还没有打开项目文件夹，无法读取 " + rel);
+                    }
+                    Uri treeUri = Uri.parse(treeUriStr);
+                    Uri docUri = 定位文件Uri(treeUri, rel);
+                    if (docUri == null) {
+                        return 拦截404("项目里找不到文件：" + rel + "（请确认图片已放进当前项目，路径大小写/中文/空格要一致）");
+                    }
+                    byte[] raw = 读文档字节(docUri);
+                    if (raw == null || raw.length == 0) {
+                        return 拦截404("文件为空或读不到：" + rel);
+                    }
+                    String mime = 资源路径.猜Mime(rel);
+                    return new WebResourceResponse(mime, null, new ByteArrayInputStream(raw));
+                } catch (Exception e) {
+                    return 拦截404("资源拦截异常：" + e.getClass().getSimpleName() + ":" + e.getMessage());
+                }
+            }
+        });
         网页.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view,
@@ -780,6 +834,50 @@ public class MainActivity extends Activity {
                 if (conn != null) conn.disconnect();
             }
         }
+
+        /** v0.9.6：前端切换/打开项目时同步当前项目 treeUri，供原生资源拦截器读 SAF 文件 */
+        @JavascriptInterface
+        public void setCurrentProject(String treeUriStr) {
+            if (treeUriStr != null && !treeUriStr.trim().isEmpty()) 当前项目treeUri = treeUriStr.trim();
+        }
+
+        /** v0.9.6：缓存待预览的 HTML（拦截器对虚拟文档地址 __preview__ 返回它） */
+        @JavascriptInterface
+        public void setPreviewHtml(String html) {
+            预览HTML = html;
+        }
+
+        /**
+         * v0.9.6：粘贴网络图片网址 → 下载 → 校验/重编码标准 JPEG → 存入项目 dirRel（默认 images）。
+         * 与相册选图走同一套校验/重编码/回读管线，返回 {ok,rel,error}。
+         */
+        @JavascriptInterface
+        public String downloadImageToProject(String urlStr, String dirRel) {
+            try {
+                if (urlStr == null || urlStr.trim().isEmpty()) return 失败("网址为空").toString();
+                String u = urlStr.trim();
+                String low = u.toLowerCase(java.util.Locale.US);
+                if (!low.startsWith("http://") && !low.startsWith("https://")) {
+                    return 失败("只支持 http(s) 开头的图片网址").toString();
+                }
+                if (当前项目treeUri == null || 当前项目treeUri.isEmpty()) {
+                    return 失败("还没有打开项目文件夹").toString();
+                }
+                byte[] raw = 下载字节(u);
+                if (raw == null || raw.length == 0) {
+                    return 失败("下载内容为空（网址可能失效、需要登录，或当前网络不通）").toString();
+                }
+                String 源ext = 取扩展名(u);
+                String 目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel.trim();
+                String rel = 校验重编码写入(raw, -1, 源ext, Uri.parse(当前项目treeUri), 目录);
+                JSONObject r = new JSONObject();
+                r.put("ok", true);
+                r.put("rel", rel);
+                return r.toString();
+            } catch (Exception e) {
+                return 失败("网址下载失败：" + e.getMessage()).toString();
+            }
+        }
     }
 
     /* ===================== 图片处理辅助 ===================== */
@@ -817,6 +915,30 @@ public class MainActivity extends Activity {
         } finally {
             if (is != null) try { is.close(); } catch (Exception ignored) {}
         }
+    }
+
+    /** 按项目根相对路径定位 SAF 文档 Uri（逐级找目录 + 末段找文件，忽略大小写兜底），找不到返回 null */
+    private Uri 定位文件Uri(Uri treeUri, String rel) throws Exception {
+        if (rel == null || rel.trim().isEmpty()) return null;
+        String parentRel = 父路径(rel);
+        String fileName = 末段(rel);
+        String parentId = 定位目录Id(treeUri, parentRel);
+        if (parentId == null) return null;
+        String docId = 找子文档Id(treeUri, parentId, fileName);
+        if (docId == null) docId = 找子文档Id忽略大小写(treeUri, parentId, fileName);
+        if (docId == null) return null;
+        return android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+    }
+
+    /** 拦截器找不到资源时返回 404 文本响应（避免 WebView 用默认错误页，且把原因直接显示在预览里） */
+    private WebResourceResponse 拦截404(String msg) {
+        String 安全 = String.valueOf(msg).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        String body = "<!doctype html><html><head><meta charset='utf-8'><style>"
+                + "body{font-family:sans-serif;padding:24px;color:#b91c1c;line-height:1.7}"
+                + "code{background:#fef2f2;padding:2px 6px;border-radius:4px;word-break:break-all}</style></head>"
+                + "<body><b>图片 / 资源加载失败</b><br><code>" + 安全 + "</code></body></html>";
+        return new WebResourceResponse("text/html", "UTF-8", 404, "Not Found", null,
+                new ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     /** 通道一：openInputStream 读源 Uri，失败/空返回 null */
@@ -1016,6 +1138,14 @@ public class MainActivity extends Activity {
         }
         String 源名 = 取显示名(src);
         String 源ext = 取扩展名(源名);
+        return 校验重编码写入(raw, 声明大小, 源ext, treeUri, dirRel);
+    }
+
+    /** v0.9.6：相册选图与网址下载共用的「校验 → 解码重编码 → 时间戳命名 → 写入 → 回读校验」管线 */
+    private String 校验重编码写入(byte[] raw, long 声明大小, String 源ext, Uri treeUri, String dirRel) throws Exception {
+        if (raw == null || raw.length == 0) {
+            throw new Exception("图片内容为空。");
+        }
         boolean 可解码 = 图片可解码字节(raw);
         图片校验.结果 判定 = 图片校验.判定(raw, 声明大小, 源ext, 可解码);
         if (!判定.ok) {
@@ -1030,6 +1160,28 @@ public class MainActivity extends Activity {
         String 时间戳 = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
         String 文件名 = "img_" + 时间戳 + ".jpg";
         return 写入图片字节到项目(treeUri, dirRel, 文件名, jpeg);
+    }
+
+    /** v0.9.6：下载网络图片字节（UA/超时/跟随重定向），供「粘贴网址下载到项目」使用 */
+    private byte[] 下载字节(String urlStr) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+            conn.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8");
+            conn.setInstanceFollowRedirects(true);
+            int code = conn.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            InputStream is = conn.getInputStream();
+            byte[] raw = 读字节(is);
+            if (is != null) is.close();
+            return raw;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     /** 解码任意支持的位图 → 最长边 ≤1280 缩放 → EXIF 方向矫正 → 统一重编码为 JPEG（质量 88），失败返回 null */
