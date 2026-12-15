@@ -359,6 +359,7 @@ lnye-language/
 ├── 编译器.js          # 命令行入口（node 编译器.js 源码.lnye 输出.html）
 ├── 服务.js            # 后端编译产物（零依赖 Node 服务，可直接运行）
 ├── 构建单文件.js      # 把 编辑器.html + 核心.js 内联成单文件网页（node 构建单文件.js）
+├── 构建鸿蒙工程.js    # 把 .lnye 编译成完整 DevEco 鸿蒙工程（node 构建鸿蒙工程.js 输入.lnye 输出目录 应用名）
 ├── 示例.lnye          # 前端示例
 ├── 服务.lnye          # 后端示例
 ├── 生成结果.html      # 前端编译产物示例
@@ -368,6 +369,7 @@ lnye-language/
 ├── 桌面版/            # Electron 桌面版源码（main.js / preload.js / package.json / 图标 / 构建说明）
 ├── 安卓/              # APK 工程源码（AndroidManifest、Java 源码、图标资源、build_apk.sh）
 │   └── build/         # 构建工作目录：res 源资源 + src 源码（含 资源路径.java）；out/classes/assets 与 keystore 不入库
+├── DevEco/            # 鸿蒙 HarmonyOS 工程（ArkTS/ArkUI，DevEco Studio 打开可构建 HAP，详见 DevEco/README.md）
 ├── LICENSE            # Apache License 2.0
 ├── .gitignore
 └── README.md
@@ -376,6 +378,8 @@ lnye-language/
 > APK 安装包与 Windows 桌面版打包产物在 [GitHub Releases](https://github.com/zh435/lnye-language/releases) 下载，不放入源码仓库；安卓签名 `keystore` 由构建者自行生成并妥善保管，**绝不入库**（构建方法见 `安卓/build_apk.sh` 顶部注释）。
 
 改语法只动 `核心.js` 一个文件，界面、命令行、App 三端同时生效；App 里的手册内容写在 `编辑器.html` 内，随包一起更新。
+
+> **鸿蒙 / HAP 目标**：`核心.js` 内置 `编译鸿蒙()`，同一份 `.lnye` 可生成完整 DevEco Studio 工程（ArkTS / ArkUI），放在 [`DevEco/`](DevEco/README.md)。仓库只含工程源码与图标，**不含 `.hap` 二进制**——HAP 需在本地电脑用 DevEco Studio 5.0（API 12+）打开 `DevEco/`、自动签名后构建，步骤见 [`DevEco/README.md`](DevEco/README.md)；生成器 82 项 Node 无头测试见 `DevEco/tools/`。
 
 ---
 
@@ -386,4 +390,5 @@ lnye-language/
 - 源码仓库：<https://github.com/zh435/lnye-language>
 - 最新版本下载（APK / 单文件网页）：<https://github.com/zh435/lnye-language/releases>
 - 安卓 APK 自行构建：见 `安卓/build_apk.sh`（需自备 Android SDK、JDK 17 与签名 keystore）
+- 鸿蒙 HAP 自行构建：见 `DevEco/README.md`（需自备 DevEco Studio 5.0 / HarmonyOS SDK，HAP 本地编译，仓库不提供二进制）
 - 桌面版构建：见 `桌面版/构建说明.md`

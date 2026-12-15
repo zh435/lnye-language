@@ -27,3 +27,19 @@ Thumbs.db
 *.tmp
 *.bak
 *.bak.html
+
+# ===== DevEco / HarmonyOS 鸿蒙工程（HAP 产物与本地配置不入库）=====
+# 构建产物
+DevEco/**/oh_modules/
+DevEco/**/.hvigor/
+DevEco/**/.cxx/
+DevEco/**/build/
+# 本地 SDK / IDE / 签名配置（每台机器不同，切勿提交）
+DevEco/**/local.properties
+DevEco/**/.idea/
+# HAP / APP 安装包与签名材料
+*.hap
+*.app
+*.appspack
+*.cer
+*.p7b

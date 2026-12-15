@@ -57,7 +57,7 @@ const 标签映射 = {
   // 表格
   表格: 'table', 表格行: 'tr', 单元格: 'td', 表头格: 'th',
   表头行: 'thead', 表体: 'tbody', 表脚: 'tfoot', 表格标题: 'caption',
-  列组: 'colgroup', 列: 'col',
+  列组: 'colgroup', 表格列: 'col',
   // 表单
   表单: 'form', 输入框: 'input', 文本域: 'textarea', 下拉框: 'select',
   选项: 'option', 选项组: 'optgroup', 标签: 'label', 进度条: 'progress',
@@ -1145,6 +1145,9 @@ function 生成元素(节点, 上下文) {
   }
 
   const 样式 = [];
+  // 行/列 是布局容器：默认 flex，否则 间隔 / 对齐 在 HTML 里等于没写
+  if (节点.名 === '行' || 节点.名 === '横向') { 样式.push('display:flex', 'flex-direction:row'); }
+  if (节点.名 === '列' || 节点.名 === '纵向') { 样式.push('display:flex', 'flex-direction:column'); }
   const 附加属性 = [];
   let 文本内容 = '';
   let 内联事件 = '';
@@ -1153,10 +1156,27 @@ function 生成元素(节点, 上下文) {
 
   const 属性列表 = 展开属性(节点.属性, 上下文);
 
+  // 先看有没有绝对定位：没有的话，上/下/左/右按外边距算（否则 position:static 下等于白写）
+  let 绝对定位 = false;
+  for (const 探测 of 属性列表) {
+    if (['位置', '定位', '定位方式', 'position'].indexOf(探测.名) < 0) continue;
+    const v = 值转文本(解析值(探测.值, 上下文.作用域)).trim();
+    if (['absolute', 'fixed', '绝对', '固定'].indexOf(v) >= 0) 绝对定位 = true;
+  }
+  const 边到距 = { 上: 'margin-top', 下: 'margin-bottom', 左: 'margin-left', 右: 'margin-right',
+    top: 'margin-top', bottom: 'margin-bottom', left: 'margin-left', right: 'margin-right' };
+
   for (const 属性 of 属性列表) {
     const 名 = 属性.名;
     const 实际 = 解析值(属性.值, 上下文.作用域);
     const 文本值 = 值转文本(实际);
+
+    // 上/下/左/右（非绝对定位）→ 外边距
+    if (!绝对定位 && 边到距[名]) {
+      const 距值 = 样式文本(名, 实际);
+      if (距值) 样式.push(边到距[名] + ':' + 距值);
+      continue;
+    }
 
     // ---- LNYE 特殊语义属性 ----
     if (名 === '文字' || 名 === '内容') {
@@ -1546,9 +1566,1231 @@ function 编译(源码, 选项 = {}) {
   };
 }
 
+/* =========================================================
+ * 7. 鸿蒙（ArkTS / ArkUI）目标
+ *    LNYE 界面代码 → 鸿蒙原生声明式代码（.ets）
+ *    和 Web 目标并列，同一个语法树，换一个代码生成器
+ * =======================================================*/
+
+// LNYE 标签 → ArkUI 组件
+const 鸿蒙组件表 = {
+  // 布局
+  页面: 'Column', 容器: 'Column', 分区: 'Column', 卡片: 'Column', 列: 'Column', 区块: 'Column',
+  侧边栏: 'Column', 文章: 'Column', 细节: 'Column', 对话框: 'Column', 表单: 'Column',
+  主区域: 'Column', 定义列表: 'Column', 表格: 'Column', 表头行: 'Column', 表体: 'Column', 表脚: 'Column',
+  行: 'Row', 头部: 'Row', 页脚: 'Row', 导航: 'Row', 表格行: 'Row',
+  // 文本
+  文字: 'Text', 段落: 'Text', 标题: 'Text', 标题1: 'Text', 标题2: 'Text', 标题3: 'Text',
+  标题4: 'Text', 标题5: 'Text', 标题6: 'Text', 摘要: 'Text', 加粗: 'Text', 粗体: 'Text',
+  斜体: 'Text', 强调: 'Text', 下划线: 'Text', 删除线: 'Text', 删除: 'Text', 插入: 'Text',
+  小字: 'Text', 标记: 'Text', 引用: 'Text', 行内引用: 'Text', 代码: 'Text', 预格式: 'Text',
+  上标: 'Text', 下标: 'Text', 时间: 'Text', 缩写: 'Text', 键盘: 'Text', 样本: 'Text',
+  变量: 'Text', 定义: 'Text', 图注: 'Text', 标签: 'Text', 输出: 'Text', 术语: 'Text', 描述: 'Text',
+  单元格: 'Text', 表头格: 'Text', 表格标题: 'Text', 选项: 'Text', 选项组: 'Text', 下拉框: 'Text',
+  // 交互
+  链接: 'Text', 按钮: 'Button', 输入框: 'TextInput', 文本域: 'TextArea',
+  复选框: 'Checkbox', 单选框: 'Radio', 滑块: 'Slider', 日期: 'TextInput',
+  颜色选择: 'TextInput', 文件选择: 'Text', 进度条: 'Progress', 计量器: 'Progress', 数据列表: 'Text',
+  // 媒体
+  图片: 'Image', 视频: 'Video', 音频: 'Text',
+  // 列表
+  列表: 'List', 有序列表: 'List', 项: 'ListItem',
+  // 其他
+  分割线: 'Divider', 换行: 'Blank',
+  // 原生标签
+  div: 'Column', section: 'Column', article: 'Column', main: 'Column', aside: 'Column',
+  form: 'Column', header: 'Row', footer: 'Row', nav: 'Row', p: 'Text', span: 'Text',
+  h1: 'Text', h2: 'Text', h3: 'Text', h4: 'Text', h5: 'Text', h6: 'Text',
+  a: 'Text', button: 'Button', img: 'Image', input: 'TextInput', textarea: 'TextArea',
+  ul: 'List', ol: 'List', li: 'ListItem', table: 'Column', tr: 'Row', td: 'Text', th: 'Text',
+  hr: 'Divider', br: 'Blank', video: 'Video', strong: 'Text', em: 'Text', b: 'Text',
+  i: 'Text', u: 'Text', small: 'Text', code: 'Text', pre: 'Text', blockquote: 'Text',
+  label: 'Text', select: 'Text', option: 'Text', thead: 'Column', tbody: 'Column', tfoot: 'Column',
+};
+
+// 能挂字体类属性的组件
+const 鸿蒙文本组件 = new Set(['Text', 'Button', 'TextInput', 'TextArea']);
+
+// 常用 CSS 颜色名 → 十六进制（ArkUI 的字符串颜色以 # 开头最稳）
+const 鸿蒙颜色名 = {
+  black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF',
+  yellow: '#FFFF00', orange: '#FFA500', purple: '#800080', pink: '#FFC0CB', gray: '#808080',
+  grey: '#808080', silver: '#C0C0C0', maroon: '#800000', olive: '#808000', lime: '#00FF00',
+  aqua: '#00FFFF', cyan: '#00FFFF', teal: '#008080', navy: '#000080', fuchsia: '#FF00FF',
+  magenta: '#FF00FF', brown: '#A52A2A', gold: '#FFD700', beige: '#F5F5DC', ivory: '#FFFFF0',
+  khaki: '#F0E68C', coral: '#FF7F50', salmon: '#FA8072', tomato: '#FF6347', crimson: '#DC143C',
+  indigo: '#4B0082', violet: '#EE82EE', plum: '#DDA0DD', orchid: '#DA70D6', tan: '#D2B48C',
+  lavender: '#E6E6FA', skyblue: '#87CEEB', palegreen: '#98FB98', lightgray: '#D3D3D3',
+  lightgrey: '#D3D3D3', darkgray: '#A9A9A9', darkgrey: '#A9A9A9', whitesmoke: '#F5F5F5',
+  gainsboro: '#DCDCDC', snow: '#FFFAFA', seashell: '#FFF5EE', mintcream: '#F5FFFA',
+  aliceblue: '#F0F8FF', ghostwhite: '#F8F8FF', honeydew: '#F0FFF0', azure: '#F0FFFF',
+};
+
+// 鸿蒙工程用的应用图标（PNG8，192×192，内置以便生成可编译工程）
+const 鸿蒙图标BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAMAAABlApw1AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAIVBMVEUva/+Or/96oP9Def/+/v/Y4//I2P+jvf9Wh/+vxv9slv9/9XMhAAAAB3RJTUUH6gwPECElPSUNxwAAA2hJREFUeNrtm+uW2yAMhAMYMH7/B954c0NcAmT3IJEz34+09ZJWwyAhbPdyAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPB/qCv6/FCGO5TP4t9eLKnARgIcdzAfoKP4N8sdzQfEBqyowG8Uzx3QIGZL2blDGiNkAlgXkdpaJCvkaA+RLcCWxjAuorYARcb78iA+BYMOHJVBfGkwJsDEC4hkc1hDQByzpd9VH4cwUQAZfCQJfUgV8JpakgAuvWB5+tIBB3Yy4b91h6QBTyIPCCDxq8I1lkTW4Rd3fsQL5HblRN9Hktl+nAJoWWUrRXeiUPL1TFug58+VJAXvBNBAo5rpyutNmoD6RBsrx4O6ABo/LTf7JkZBVUBSqpLOLemPGE8HNQFJB5ptucnPmXa0uoDkCFZoetJDmu7+J2cISE4wxTXuto5BPAKOnvjzc5plOeEUBKSdRi1DTXbS5DAhE2CKB+Be5puQCfhT/AzlNBOgP46exYBCDtB+v2FIKPXbzALi24jWuPcCfHziYdmPcwFRFbrurw0HfNwWsZyQCwKeQZ/9QUOAik6dE4to40xpoxXRdOBVeCdmsH8fVXCvCW3kwC1tw2QDWg6EfSuf4MsO3P/Cmf1oy4GLe/U1xpjfj/PX6Pf3Pz9G7XZqG9Fy4CL9+UtTgHSWF9DMAeks78DyAg7/IG49w+Mi013/z4gExDvRrkbhuq9SEdC+A5/CtXV8k4D48vjBUoCAvznAlfnftIRiAcsvoeUFLL+EIIBbACXqmOgro3Z1Ad/kAFP8/+eAIAG7Cslt2h4HZLTTZ+yF+fQdDgjIgeBq87lIFapXdcEO7BUBtDkW6YA5VKjfue0UwOWA9q794KJHAI8DWwf0JSZhDvQ8Cab3tqpJzOOAGxYgzAHfDN8GXfuGBAHvj4vW66wrSBzYzf3RzMEjYK8G71Q5DOpA+fsze6HyqlH1OUwcKCbRxPizMuT88X7+EgEHtwByT73nXbc0iQuFeOr/TtTPWtO5cNMyWqhjU19U2c90HbmXmQoopPHc88xoycs2MstqwDjZRpa+NCr9qVrmgFpq/gsC4iRwXO/sDpD3Qu5KCEFp6W9V3Kh2o6vgVxfwTQ5IL5hlvsmBNQXo8ET8ngUAAAAAAAAAAAAAAAAAAAAAAEA2P6GMRX2+srbhAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTE1VDE2OjMzOjM2KzAwOjAwMCHG4AAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0xNVQxNjozMzozNiswMDowMEF8flwAAAAASUVORK5CYII=';
+
+/* ---------- 7.1 鸿蒙小工具 ---------- */
+
+// 安全标识符（@State 变量名 / 组件名用）
+function 鸿蒙标识(名) {
+  let s = String(名 == null ? '' : 名).trim().replace(/[^\u4e00-\u9fa5A-Za-z0-9_]/g, '_');
+  s = s.replace(/_+/g, '_').replace(/^_|_$/g, '');
+  if (!s) s = '项';
+  if (/^[0-9]/.test(s)) s = 'n' + s;
+  return s;
+}
+
+// 本地图片 → 鸿蒙资源名（resources/base/media 下的小写文件名）
+function 鸿蒙资源名(路径, 信息) {
+  const 原 = String(路径 || '').trim();
+  if (信息.资源表[原]) return 信息.资源表[原];
+  const 末段 = 原.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  let 名 = 末段.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  if (!名) 名 = 'img';
+  if (/^[0-9]/.test(名)) 名 = 'img_' + 名;
+  let 唯一 = 名;
+  let 序 = 2;
+  while (Object.keys(信息.资源表).some(function (k) { return 信息.资源表[k] === 唯一; })) {
+    唯一 = 名 + '_' + 序;
+    序++;
+  }
+  信息.资源表[原] = 唯一;
+  信息.媒体.push({ 原路径: 原, 资源名: 唯一 });
+  return 唯一;
+}
+
+// CSS 长度 → ArkUI 长度（数字按 vp，百分比保引号）
+function 鸿蒙长度(值) {
+  if (值 == null) return null;
+  const t = String(值).trim();
+  if (!t || t === 'auto' || t === 'none' || t === 'initial' || t === 'inherit') return null;
+  const m = t.match(/^(-?\d+(?:\.\d+)?)(px|vp|fp|lpx)?$/);
+  if (m) return String(Number(m[1]));
+  if (/^-?\d+(?:\.\d+)?%$/.test(t)) return "'" + t + "'";
+  return "'" + t.replace(/['\\]/g, '') + "'";
+}
+
+// CSS 颜色 → ArkUI 可用的颜色字符串
+function 鸿蒙颜色(值) {
+  if (值 == null) return null;
+  let t = String(值).trim();
+  if (!t) return null;
+  if (t === 'transparent') return 'Color.Transparent';
+  if (/^#[0-9a-fA-F]{3,8}$/.test(t)) return "'" + t + "'";
+  if (/^rgba?\(/i.test(t)) return "'" + t.replace(/'/g, '') + "'";
+  const 小写 = t.toLowerCase();
+  if (鸿蒙颜色名[小写]) return "'" + 鸿蒙颜色名[小写] + "'";
+  if (/^[a-zA-Z]+$/.test(t)) return "'" + t + "'";
+  return null;
+}
+
+function 鸿蒙字重(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'bold' || t === '700' || t === '800' || t === '900' || t === '加粗' || t === '粗体' || t === 'bolder') return 'FontWeight.Bold';
+  if (t === '500' || t === 'medium') return 'FontWeight.Medium';
+  if (t === '600') return 'FontWeight.Medium';
+  if (t === '300' || t === 'lighter') return 'FontWeight.Lighter';
+  return 'FontWeight.Normal';
+}
+
+function 鸿蒙文本对齐(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'center' || t === '居中' || t === '中间') return 'TextAlign.Center';
+  if (t === 'right' || t === 'end' || t === '右' || t === '右对齐') return 'TextAlign.End';
+  if (t === 'justify' || t === '两端对齐') return 'TextAlign.Justify';
+  return 'TextAlign.Start';
+}
+
+function 鸿蒙主轴(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'center' || t === '居中') return 'FlexAlign.Center';
+  if (t === 'flex-end' || t === 'end' || t === '右' || t === 'bottom') return 'FlexAlign.End';
+  if (t === 'space-between' || t === '两端分布') return 'FlexAlign.SpaceBetween';
+  if (t === 'space-around' || t === '环绕') return 'FlexAlign.SpaceAround';
+  if (t === 'space-evenly' || t === '均匀') return 'FlexAlign.SpaceEvenly';
+  return 'FlexAlign.Start';
+}
+
+function 鸿蒙交叉纵(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'center' || t === '居中') return 'HorizontalAlign.Center';
+  if (t === 'flex-end' || t === 'end' || t === 'right' || t === '右') return 'HorizontalAlign.End';
+  return 'HorizontalAlign.Start';
+}
+
+function 鸿蒙交叉横(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'center' || t === '居中') return 'VerticalAlign.Center';
+  if (t === 'flex-end' || t === 'end' || t === 'bottom' || t === '底部') return 'VerticalAlign.Bottom';
+  return 'VerticalAlign.Top';
+}
+
+function 鸿蒙自身对齐(值) {
+  const t = String(值).trim().toLowerCase();
+  if (t === 'center' || t === '居中') return 'ItemAlign.Center';
+  if (t === 'flex-end' || t === 'end') return 'ItemAlign.End';
+  if (t === 'stretch' || t === '拉伸') return 'ItemAlign.Stretch';
+  return 'ItemAlign.Start';
+}
+
+// padding / margin 简写拆四边，返回 { top, right, bottom, left }（保留原始字符串）
+function 鸿蒙盒值(声明, 前缀) {
+  const 边 = { top: null, right: null, bottom: null, left: null };
+  const 整体 = 声明[前缀];
+  if (整体) {
+    const 段 = String(整体).trim().split(/\s+/).filter(Boolean);
+    if (段.length === 1) { 边.top = 段[0]; 边.right = 段[0]; 边.bottom = 段[0]; 边.left = 段[0]; }
+    else if (段.length === 2) { 边.top = 段[0]; 边.right = 段[1]; 边.bottom = 段[0]; 边.left = 段[1]; }
+    else if (段.length === 3) { 边.top = 段[0]; 边.right = 段[1]; 边.bottom = 段[2]; 边.left = 段[1]; }
+    else { 边.top = 段[0]; 边.right = 段[1]; 边.bottom = 段[2]; 边.left = 段[3]; }
+  }
+  ['top', 'right', 'bottom', 'left'].forEach(function (k) {
+    const v = 声明[前缀 + '-' + k];
+    if (v) 边[k] = v;
+  });
+  if (!边.top && !边.right && !边.bottom && !边.left) return null;
+  return 边;
+}
+
+function 鸿蒙盒参数(边) {
+  if (!边) return null;
+  const 值 = ['top', 'right', 'bottom', 'left'].map(function (k) {
+    const v = 鸿蒙长度(边[k]);
+    return v === null ? '0' : v;
+  });
+  if (值[0] === 值[1] && 值[1] === 值[2] && 值[2] === 值[3]) return 值[0];
+  return '{ top: ' + 值[0] + ', right: ' + 值[1] + ', bottom: ' + 值[2] + ', left: ' + 值[3] + ' }';
+}
+
+function 鸿蒙边框(声明) {
+  let 宽 = null;
+  let 色 = null;
+  let 样式 = 'solid';
+  const 整 = 声明['border'];
+  if (整) {
+    String(整).split(/\s+/).forEach(function (段) {
+      if (/^-?\d/.test(段)) 宽 = 鸿蒙长度(段);
+      else if (/^(solid|dashed|dotted|double|none)$/i.test(段)) 样式 = 段.toLowerCase();
+      else 色 = 段;
+    });
+  }
+  if (声明['border-width']) 宽 = 鸿蒙长度(声明['border-width']);
+  if (声明['border-color']) 色 = 声明['border-color'];
+  if (声明['border-style']) 样式 = String(声明['border-style']).toLowerCase();
+  if (宽 === null && !色) return null;
+  if (样式 === 'none') return null;
+  const 部 = [];
+  部.push('width: ' + (宽 === null ? '1' : 宽));
+  if (色) 部.push('color: ' + 鸿蒙颜色(色));
+  部.push('style: BorderStyle.' + (样式 === 'dashed' ? 'Dashed' : 样式 === 'dotted' ? 'Dotted' : 'Solid'));
+  return '{ ' + 部.filter(Boolean).join(', ') + ' }';
+}
+
+function 鸿蒙阴影(值) {
+  const t = String(值).trim();
+  if (!t || t === 'none') return null;
+  const 色匹配 = t.match(/(rgba?\([^)]*\)|#[0-9a-fA-F]{3,8})/);
+  const 色 = 色匹配 ? 色匹配[1] : '#00000033';
+  const 数 = (t.replace(/rgba?\([^)]*\)/g, ' ').replace(/#[0-9a-fA-F]{3,8}/g, ' ').match(/-?\d+(?:\.\d+)?/g) || []).map(function (s) { return Number(s); });
+  const offsetX = 数[0] || 0;
+  const offsetY = 数[1] || 0;
+  const radius = 数[2] || 0;
+  return '{ radius: ' + radius + ", color: '" + 色 + "', offsetX: " + offsetX + ', offsetY: ' + offsetY + ' }';
+}
+
+// 背景图 / 图片地址 → ArkUI 参数
+function 鸿蒙图片参数(路径, 信息) {
+  const t = String(路径 || '').trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return "'" + t.replace(/'/g, '') + "'";
+  if (/^data:/i.test(t)) return null;
+  const 名 = 鸿蒙资源名(t, 信息);
+  return "$r('app.media." + 名 + "')";
+}
+
+function 解析背景图(值, 信息) {
+  const m = String(值).match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/i);
+  if (!m) return null;
+  return 鸿蒙图片参数(m[1], 信息);
+}
+
+// 把原生 style="width:10px;color:red" 合进声明表
+function 合并内联样式(声明, 文本) {
+  String(文本 || '').split(';').forEach(function (段) {
+    const i = 段.indexOf(':');
+    if (i < 0) return;
+    const 名 = 段.slice(0, i).trim().toLowerCase();
+    const 值 = 段.slice(i + 1).trim();
+    if (名 && 值) 声明[名] = 值;
+  });
+}
+
+function 元素属性文本(元素, 上下文, 名表) {
+  for (const 属性 of 元素.属性) {
+    if (名表.indexOf(属性.名) >= 0) {
+      return 值转文本(解析值(属性.值, 上下文.作用域));
+    }
+  }
+  return '';
+}
+
+function 元素样式值(元素, 上下文, css名) {
+  let 结果 = '';
+  try {
+    展开属性(元素.属性, 上下文).forEach(function (属性) {
+      if (结果) return;
+      const 映射 = 样式映射[属性.名];
+      if (映射 === css名 || 属性.名 === css名) {
+        结果 = 样式文本(属性.名, 解析值(属性.值, 上下文.作用域));
+      }
+    });
+  } catch (e) {}
+  return 结果;
+}
+
+/* ---------- 7.2 交互状态预扫描（改文字 / 显示隐藏 / 改样式） ---------- */
+
+function 收集鸿蒙状态(列表, 上下文, 信息) {
+  const 索引 = Object.create(null);
+
+  function 走访(节点) {
+    if (!节点) return;
+    if (节点.类型 === '元素') {
+      const id = 元素属性文本(节点, 上下文, ['名称', '标识']);
+      if (id) 索引[id] = 节点;
+      节点.子.forEach(走访);
+    } else if (节点.类型 === '条件') {
+      节点.真体.forEach(走访);
+      if (节点.假体) 节点.假体.forEach(走访);
+    } else if (节点.类型 === '循环') {
+      节点.体.forEach(走访);
+    }
+  }
+  列表.forEach(走访);
+
+  function 扫描(节点) {
+    if (!节点) return;
+    if (节点.类型 === '元素') {
+      for (const 属性 of 节点.属性) {
+        if (!点击属性.has(属性.名)) continue;
+        const 块 = 属性.值;
+        if (!块 || 块.种类 !== '块') continue;
+        for (const 项 of 块.属性) {
+          const 名 = 项.名;
+          if (名 === '改文字' || 名 === '设置文字') {
+            const 目标 = 取块字段(项.值, '目标', 上下文);
+            const 内容 = 取块字段(项.值, '内容', 上下文);
+            if (!目标) continue;
+            const 键 = 鸿蒙标识(目标);
+            const 原元素 = 索引[目标];
+            const 初值 = 原元素 ? 元素属性文本(原元素, 上下文, ['文字', '内容']) : '';
+            信息.文字状态[键] = 初值 || 内容;
+          } else if (名 === '显示' || 名 === '隐藏' || 名 === '切换显示' || 名 === '切换') {
+            const 目标 = 值转文本(解析值(项.值, 上下文.作用域));
+            if (!目标) continue;
+            const 键 = 鸿蒙标识(目标);
+            if (信息.显示状态[键] === undefined) 信息.显示状态[键] = true;
+          } else if (名 === '改样式' || 名 === '设置样式') {
+            const 目标 = 取块字段(项.值, '目标', 上下文);
+            const 属性名 = 取块字段(项.值, '属性', 上下文);
+            const 值2 = 取块字段(项.值, '值', 上下文);
+            if (!目标 || !属性名) continue;
+            const css = 样式映射[属性名] || 属性名;
+            const 键 = 鸿蒙标识(目标);
+            const 原元素 = 索引[目标];
+            const 初值 = 原元素 ? 元素样式值(原元素, 上下文, css) : '';
+            if (!信息.样式状态[键]) 信息.样式状态[键] = Object.create(null);
+            信息.样式状态[键][css] = 初值 || 值2;
+          }
+        }
+      }
+      节点.子.forEach(扫描);
+    } else if (节点.类型 === '条件') {
+      节点.真体.forEach(扫描);
+      if (节点.假体) 节点.假体.forEach(扫描);
+    } else if (节点.类型 === '循环') {
+      节点.体.forEach(扫描);
+    }
+  }
+  列表.forEach(扫描);
+}
+
+/* ---------- 7.3 事件 → ArkTS ---------- */
+
+function 生成鸿蒙事件(块值, 上下文) {
+  const 语句 = [];
+  if (!块值 || 块值.种类 !== '块') return 语句;
+
+  for (const 项 of 块值.属性) {
+    const 名 = 项.名;
+    const 实际 = 解析值(项.值, 上下文.作用域);
+    const 文本 = 值转文本(实际);
+    const 键 = 鸿蒙标识(文本);
+
+    if (名 === '提示' || 名 === '弹窗' || 名 === '消息') {
+      语句.push('promptAction.showToast({ message: ' + js字符串(文本) + ' })');
+    } else if (名 === '打开' || 名 === '跳转') {
+      语句.push('this.打开网址(' + js字符串(文本) + ')');
+    } else if (名 === '请求') {
+      语句.push('this.发请求(' + js字符串(文本) + ')');
+    } else if (名 === '改文字' || 名 === '设置文字') {
+      const 目标 = 取块字段(项.值, '目标', 上下文);
+      const 内容 = 取块字段(项.值, '内容', 上下文);
+      语句.push('this.文字_' + 鸿蒙标识(目标) + ' = ' + js字符串(内容));
+    } else if (名 === '显示') {
+      语句.push('this.显示_' + 键 + ' = true');
+    } else if (名 === '隐藏') {
+      语句.push('this.显示_' + 键 + ' = false');
+    } else if (名 === '切换显示' || 名 === '切换') {
+      语句.push('this.显示_' + 键 + ' = !this.显示_' + 键);
+    } else if (名 === '改样式' || 名 === '设置样式') {
+      const 目标 = 取块字段(项.值, '目标', 上下文);
+      const 属性名 = 取块字段(项.值, '属性', 上下文);
+      const 值2 = 取块字段(项.值, '值', 上下文);
+      const css = 样式映射[属性名] || 属性名;
+      语句.push('this.样式_' + 鸿蒙标识(目标) + '_' + 鸿蒙标识(css) + ' = ' + js字符串(值2));
+    } else if (名 === '存储' || 名 === '存') {
+      const 存储键 = 取块字段(项.值, '键', 上下文);
+      const 存储值 = 取块字段(项.值, '值', 上下文);
+      语句.push('AppStorage.setOrCreate(' + js字符串(存储键) + ', ' + js字符串(存储值) + ')');
+    } else if (名 === '读取存储' || 名 === '读存储') {
+      语句.push("promptAction.showToast({ message: String(AppStorage.get(" + js字符串(文本) + ") ?? '') })");
+    } else if (名 === '复制') {
+      语句.push('// 复制到剪贴板：import { pasteboard } from "@kit.BasicServicesKit"，用 pasteboard.createData 写入 ' + js字符串(文本));
+    } else if (名 === '刷新') {
+      语句.push('// 鸿蒙没有页面刷新，需要时用 this.重新加载() 重设状态');
+    } else if (名 === '后退' || 名 === '前进') {
+      语句.push('// 鸿蒙路由跳转用 router.back() / router.pushUrl()');
+    } else if (名 === '执行' || 名 === '调用' || 名 === '脚本') {
+      语句.push('// 原生脚本需改写为 ArkTS：' + 文本.replace(/\s+/g, ' ').slice(0, 80));
+    }
+  }
+  return 语句;
+}
+
+/* ---------- 7.4 元素 → ArkUI ---------- */
+
+function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
+  const 缩进 = '  '.repeat(层);
+  let 组件 = 鸿蒙组件表[节点.名] || 鸿蒙组件表[标签映射[节点.名]] || '';
+  if (!组件) 组件 = /^[A-Z][A-Za-z0-9]*$/.test(节点.名) ? 节点.名 : 'Column';
+  const 是文本 = 鸿蒙文本组件.has(组件);
+  const 原组件 = 组件;
+
+  let 文字值 = '';
+  let 媒体地址 = '';
+  let 占位 = '';
+  let 输入类型 = '';
+  let 事件块 = null;
+  let 标识 = '';
+  let 选中 = false;
+  const 声明 = Object.create(null);
+  const 未映射 = [];
+  const 已处理 = new Set();
+
+  const 属性列表 = 展开属性(节点.属性, 上下文);
+
+  for (const 属性 of 属性列表) {
+    const 名 = 属性.名;
+    const 实际 = 解析值(属性.值, 上下文.作用域);
+    const 文本值 = 值转文本(实际);
+
+    if (名 === '文字' || 名 === '内容') { 文字值 = 文本值; continue; }
+    if (点击属性.has(名)) { 事件块 = 实际; continue; }
+    if (名 === '地址' || 名 === '链接') {
+      if (组件 === 'Image' || 组件 === 'Video') 媒体地址 = 文本值;
+      else if (组件 === 'Text' && /^https?:\/\//i.test(文本值)) 媒体地址 = 文本值;
+      continue;
+    }
+    if (名 === '名称' || 名 === '标识') { 标识 = 文本值; continue; }
+    if (名 === '说明' || 名 === '提示文字' || 名 === '占位') { 占位 = 文本值; continue; }
+    if (名 === '类名') continue;
+    if (名 === '类型') { 输入类型 = 文本值; continue; }
+    if (名 === '选中' || 名 === '已选中') {
+      选中 = ['', '0', '否', 'false', '关'].indexOf(文本值.trim().toLowerCase()) < 0;
+      continue;
+    }
+    if (名 === '用' || 名 === '样式') continue;
+    if (名 === 'style') { 合并内联样式(声明, 文本值); ['width','height','padding','margin','border','background','background-color','color','font-size','border-radius','opacity','box-shadow','display','flex-direction','justify-content','align-items','gap','overflow','object-fit'].forEach(function (k) { 已处理.add(k); }); continue; }
+    if (名 === '居中' || 名 === '弹性居中') {
+      声明['display'] = 'flex'; 声明['justify-content'] = 'center'; 声明['align-items'] = 'center'; continue;
+    }
+    if (名 === '弹性' || 名 === '布局') {
+      const v = 文本值.trim();
+      声明['display'] = 'flex';
+      if (v === '居中' || v === '居中对齐') { 声明['justify-content'] = 'center'; 声明['align-items'] = 'center'; }
+      else if (v === '横排' || v === '行') 声明['flex-direction'] = 'row';
+      else if (v === '竖排' || v === '列') 声明['flex-direction'] = 'column';
+      continue;
+    }
+    if (/^on[a-zA-Z]+$/.test(名)) { 未映射.push(名 + '（鸿蒙用 .onXxx() 写法）'); continue; }
+    if (原生HTML属性.has(名) || /^data-/.test(名) || /^aria-/.test(名)) continue;
+
+    const css名 = 样式映射[名];
+    if (css名) {
+      let 值 = 样式文本(名, 实际);
+      if (名 === '横排') 值 = 'flex';
+      if (名 === '竖排') 值 = 'block';
+      if (!值) continue;
+      声明[css名] = 值;
+      continue;
+    }
+    if (/^[a-z][a-z0-9-]*$/.test(名)) {
+      const 值 = 样式文本(名, 实际);
+      if (值) 声明[名] = 值;
+      continue;
+    }
+    if (/^[a-zA-Z][a-zA-Z0-9:_-]*$/.test(名)) continue;
+
+    throw new 编译错误(
+      '不认识的属性「' + 名 + '」。鸿蒙目标同样吃中文属性和标准 CSS 属性名（如 宽、背景色、border-radius）',
+      属性.行, 1
+    );
+  }
+
+  // 方向决定用 Row 还是 Column
+  const 方向 = 声明['flex-direction'];
+  if (组件 === 'Column' && (方向 === 'row' || 方向 === 'row-reverse')) 组件 = 'Row';
+  else if (组件 === 'Row' && (方向 === 'column' || 方向 === 'column-reverse')) 组件 = 'Column';
+  已处理.add('flex-direction');
+
+  const 键 = 标识 ? 鸿蒙标识(标识) : '';
+  const 文字绑定 = 键 && 信息.文字状态[键] !== undefined ? 'this.文字_' + 键 : '';
+  const 显示绑定 = 键 && 信息.显示状态[键] !== undefined ? 'this.显示_' + 键 : '';
+
+  // 取声明值（支持被 @State 接管）
+  function 取值(css, 转换) {
+    已处理.add(css);
+    if (键 && 信息.样式状态[键] && 信息.样式状态[键][css] !== undefined) return 'this.样式_' + 键 + '_' + 鸿蒙标识(css);
+    if (声明[css] === undefined) return null;
+    if (!转换) return 声明[css];
+    return 转换(声明[css]);
+  }
+
+  const 链 = [];
+  const 文本链 = [];
+
+  const 宽 = 取值('width', 鸿蒙长度); if (宽 !== null) 链.push('.width(' + 宽 + ')');
+  const 高 = 取值('height', 鸿蒙长度); if (高 !== null) 链.push('.height(' + 高 + ')');
+
+  const 约束 = [];
+  const 最小宽 = 取值('min-width', 鸿蒙长度); if (最小宽 !== null) 约束.push('minWidth: ' + 最小宽);
+  const 最大宽 = 取值('max-width', 鸿蒙长度); if (最大宽 !== null) 约束.push('maxWidth: ' + 最大宽);
+  const 最小高 = 取值('min-height', 鸿蒙长度); if (最小高 !== null) 约束.push('minHeight: ' + 最小高);
+  const 最大高 = 取值('max-height', 鸿蒙长度); if (最大高 !== null) 约束.push('maxHeight: ' + 最大高);
+  if (约束.length) 链.push('.constraintSize({ ' + 约束.join(', ') + ' })');
+
+  if (取值('aspect-ratio')) 链.push('.aspectRatio(' + (parseFloat(声明['aspect-ratio']) || 1) + ')');
+
+  const 底色 = 取值('background-color', 鸿蒙颜色);
+  if (底色) 链.push('.backgroundColor(' + 底色 + ')');
+  else if (声明['background']) {
+    const b = 鸿蒙颜色(声明['background']);
+    if (b) 链.push('.backgroundColor(' + b + ')');
+    else {
+      const 图 = 解析背景图(声明['background'], 信息);
+      if (图) 链.push('.backgroundImage(' + 图 + ').backgroundImageSize(ImageSize.Cover)');
+    }
+    已处理.add('background');
+  }
+  if (声明['background-image']) {
+    const 图 = 解析背景图(声明['background-image'], 信息);
+    if (图) 链.push('.backgroundImage(' + 图 + ').backgroundImageSize(ImageSize.Cover)');
+    else 未映射.push('background-image');
+    已处理.add('background-image');
+  }
+
+  if (是文本) {
+    const 色 = 取值('color', 鸿蒙颜色);
+    if (色) 文本链.push('.fontColor(' + 色 + ')');
+    const 字号 = 取值('font-size', 鸿蒙长度);
+    if (字号 !== null) 文本链.push('.fontSize(' + 字号 + ')');
+    if (声明['font-weight']) { 文本链.push('.fontWeight(' + 鸿蒙字重(声明['font-weight']) + ')'); 已处理.add('font-weight'); }
+    if (声明['font-family']) { 文本链.push('.fontFamily(' + js字符串(声明['font-family']) + ')'); 已处理.add('font-family'); }
+    const 对齐 = 取值('text-align', 鸿蒙文本对齐);
+    if (对齐) 文本链.push('.textAlign(' + 对齐 + ')');
+    const 行高 = 取值('line-height', 鸿蒙长度);
+    if (行高 !== null) 文本链.push('.lineHeight(' + 行高 + ')');
+    const 字距 = 取值('letter-spacing', 鸿蒙长度);
+    if (字距 !== null) 文本链.push('.letterSpacing(' + 字距 + ')');
+    if (声明['text-decoration']) {
+      const v = String(声明['text-decoration']).toLowerCase();
+      const 类型 = v.indexOf('underline') >= 0 ? 'TextDecorationType.Underline'
+        : v.indexOf('line-through') >= 0 ? 'TextDecorationType.LineThrough'
+        : v.indexOf('overline') >= 0 ? 'TextDecorationType.Overline' : '';
+      if (类型) 文本链.push('.decoration({ type: ' + 类型 + ' })');
+      else 未映射.push('text-decoration');
+      已处理.add('text-decoration');
+    }
+    if (声明['white-space'] === 'nowrap' || 声明['text-overflow'] === 'ellipsis') {
+      文本链.push('.maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })');
+      已处理.add('white-space'); 已处理.add('text-overflow');
+    }
+    if (声明['text-shadow']) { 未映射.push('text-shadow'); 已处理.add('text-shadow'); }
+  } else if (声明['color'] || 声明['font-size']) {
+    未映射.push('字体属性只对文本类组件生效');
+    已处理.add('color'); 已处理.add('font-size');
+  }
+
+  if (声明['justify-content']) { 链.push('.justifyContent(' + 鸿蒙主轴(声明['justify-content']) + ')'); 已处理.add('justify-content'); }
+  if (声明['align-items']) { 链.push('.alignItems(' + (组件 === 'Row' ? 鸿蒙交叉横(声明['align-items']) : 鸿蒙交叉纵(声明['align-items'])) + ')'); 已处理.add('align-items'); }
+  if (声明['flex-grow']) { 链.push('.layoutWeight(' + (parseFloat(声明['flex-grow']) || 1) + ')'); 已处理.add('flex-grow'); }
+  if (声明['flex-wrap'] === 'wrap') { 链.push('.flexWrap(FlexWrap.Wrap)'); }
+  已处理.add('flex-wrap');
+  if (声明['align-self']) { 链.push('.alignSelf(' + 鸿蒙自身对齐(声明['align-self']) + ')'); 已处理.add('align-self'); }
+
+  const 内边 = 鸿蒙盒值(声明, 'padding');
+  if (内边) { const p = 鸿蒙盒参数(内边); if (p) 链.push('.padding(' + p + ')'); }
+  已处理.add('padding'); ['top','right','bottom','left'].forEach(function (k) { 已处理.add('padding-' + k); });
+
+  // 上/下/左/右：没写绝对定位时，按外边距理解（HTML 里 position:static 下等于白写）
+  const 绝对定位 = 声明['position'] === 'absolute' || 声明['position'] === 'fixed';
+  if (!绝对定位) {
+    const 边到距 = { top: 'margin-top', bottom: 'margin-bottom', left: 'margin-left', right: 'margin-right' };
+    ['top', 'bottom', 'left', 'right'].forEach(function (k) {
+      if (声明[k] && !声明[边到距[k]]) 声明[边到距[k]] = 声明[k];
+    });
+  }
+
+  const 外边 = 鸿蒙盒值(声明, 'margin');
+  if (外边) { const m = 鸿蒙盒参数(外边); if (m) 链.push('.margin(' + m + ')'); }
+  已处理.add('margin'); ['top','right','bottom','left'].forEach(function (k) { 已处理.add('margin-' + k); });
+
+  const 间隔值 = 声明['gap'] || 声明['row-gap'] || 声明['column-gap'];
+  已处理.add('gap'); 已处理.add('row-gap'); 已处理.add('column-gap');
+
+  const 四角 = { topLeft: 'border-top-left-radius', topRight: 'border-top-right-radius', bottomLeft: 'border-bottom-left-radius', bottomRight: 'border-bottom-right-radius' };
+  const 有角 = Object.keys(四角).filter(function (k) { return 声明[四角[k]]; });
+  if (有角.length) {
+    const 部 = 有角.map(function (k) { return k + ': ' + 鸿蒙长度(声明[四角[k]]); });
+    链.push('.borderRadius({ ' + 部.join(', ') + ' })');
+  } else if (声明['border-radius']) {
+    const r = 鸿蒙长度(声明['border-radius']);
+    if (r !== null) 链.push('.borderRadius(' + r + ')');
+  }
+  已处理.add('border-radius');
+  Object.keys(四角).forEach(function (k) { 已处理.add(四角[k]); });
+
+  if (组件 === 'Button' && 声明['border-radius']) 链.push('.type(ButtonType.Normal)');
+
+  const 边 = 鸿蒙边框(声明);
+  if (边) 链.push('.border(' + 边 + ')');
+  ['border', 'border-width', 'border-color', 'border-style'].forEach(function (k) { 已处理.add(k); });
+
+  if (声明['box-shadow']) {
+    const s = 鸿蒙阴影(声明['box-shadow']);
+    if (s) 链.push('.shadow(' + s + ')');
+    已处理.add('box-shadow');
+  }
+
+  const 透明度 = 取值('opacity');
+  if (透明度 !== null) 链.push('.opacity(' + (String(透明度).indexOf('this.') === 0 ? 透明度 : (parseFloat(透明度) || 1)) + ')');
+
+  if (声明['overflow'] === 'hidden' || 声明['overflow-x'] === 'hidden') 链.push('.clip(true)');
+  已处理.add('overflow'); 已处理.add('overflow-x');
+
+  if (显示绑定) 链.push('.visibility(' + 显示绑定 + ' ? Visibility.Visible : Visibility.None)');
+  else if (声明['display'] === 'none') 链.push('.visibility(Visibility.None)');
+  else if (声明['visibility'] === 'hidden') 链.push('.visibility(Visibility.Hidden)');
+  已处理.add('display'); 已处理.add('visibility');
+
+  const 层级 = 取值('z-index');
+  if (层级 !== null) 链.push('.zIndex(' + (String(层级).indexOf('this.') === 0 ? 层级 : (parseInt(层级, 10) || 0)) + ')');
+
+  if (声明['position'] === 'absolute' || 声明['position'] === 'fixed') {
+    const x = 鸿蒙长度(声明['left'] != null ? 声明['left'] : 声明['right']);
+    const y = 鸿蒙长度(声明['top'] != null ? 声明['top'] : 声明['bottom']);
+    链.push('.position({ x: ' + (x === null ? '0' : x) + ', y: ' + (y === null ? '0' : y) + ' })');
+  }
+  ['position', 'top', 'bottom', 'left', 'right'].forEach(function (k) { 已处理.add(k); });
+
+  if (组件 === 'Image') {
+    if (声明['object-fit']) {
+      const f = String(声明['object-fit']).toLowerCase();
+      const fit = f === 'cover' ? 'ImageFit.Cover' : f === 'contain' ? 'ImageFit.Contain' : f === 'fill' ? 'ImageFit.Fill' : f === 'none' ? 'ImageFit.None' : 'ImageFit.Auto';
+      链.push('.objectFit(' + fit + ')');
+    } else {
+      链.push('.objectFit(ImageFit.Cover)');
+    }
+    已处理.add('object-fit'); 已处理.add('object-position');
+  }
+
+  // 事件
+  if (事件块) {
+    const 事件语句 = 生成鸿蒙事件(事件块, 上下文);
+    if (事件语句.length) 链.push({ 头: '.onClick(() => {', 身: 事件语句, 尾: '})' });
+  }
+
+  // 剩余没映射的 CSS
+  Object.keys(声明).forEach(function (css) {
+    if (已处理.has(css)) return;
+    未映射.push(css + ': ' + 声明[css]);
+  });
+  未映射.forEach(function (项) {
+    if (信息.警告.indexOf(项) < 0) 信息.警告.push(项);
+  });
+
+  // 构造参数
+  let 构造 = '()';
+  let 前置子 = '';
+
+  if (组件 === 'Text') {
+    const 文 = 文字绑定 || js字符串(文字值);
+    构造 = '(' + 文 + ')';
+    if (媒体地址 && !事件块) {
+      链.push({ 头: '.onClick(() => {', 身: ['this.打开网址(' + js字符串(媒体地址) + ')'], 尾: '})' });
+    }
+  } else if (组件 === 'Button') {
+    构造 = '(' + (文字绑定 || js字符串(文字值 || '按钮')) + ')';
+  } else if (组件 === 'Image') {
+    let src = 媒体地址 ? 鸿蒙图片参数(媒体地址, 信息) : null;
+    if (!src && 文字值) src = 鸿蒙图片参数(文字值, 信息);
+    构造 = '(' + (src || "$r('app.media.icon')") + ')';
+  } else if (组件 === 'Video') {
+    const src = 媒体地址 || 文字值;
+    构造 = '({ src: ' + (src ? js字符串(src) : "''") + ' })';
+  } else if (组件 === 'TextInput' || 组件 === 'TextArea') {
+    构造 = 占位 ? '({ placeholder: ' + js字符串(占位) + ' })' : '()';
+    if (输入类型) {
+      const 型 = String(输入类型).toLowerCase();
+      const 映 = 型 === 'password' || 型 === '密码' ? 'InputType.Password'
+        : 型 === 'number' || 型 === '数字' ? 'InputType.Number'
+        : 型 === 'email' || 型 === '邮箱' ? 'InputType.Email'
+        : 型 === 'phone' || 型 === '电话' ? 'InputType.PhoneNumber' : '';
+      if (映) 链.push('.type(' + 映 + ')');
+    }
+  } else if (组件 === 'Checkbox') {
+    构造 = '({ name: ' + js字符串(标识 || '勾选') + ' })';
+    链.push('.select(' + (选中 ? 'true' : 'false') + ')');
+  } else if (组件 === 'Radio') {
+    构造 = '({ value: ' + js字符串(文字值 || 标识 || '选项') + ", group: '默认' })";
+  } else if (组件 === 'Slider') {
+    构造 = '({ value: 50, min: 0, max: 100 })';
+  } else if (组件 === 'Progress') {
+    构造 = '({ value: 50, total: 100, type: ProgressType.Linear })';
+  } else if (组件 === 'Column' || 组件 === 'Row' || 组件 === 'List') {
+    if (间隔值) {
+      const g = 鸿蒙长度(间隔值);
+      if (g !== null) 构造 = '({ space: ' + g + ' })';
+    }
+  }
+
+  // 子节点
+  let 子代码 = '';
+  if (节点.子 && 节点.子.length) {
+    if (组件 === 'List') {
+      const 段 = [];
+      for (const 子 of 节点.子) {
+        if (!子 || 子.类型 === '文本') {
+          const 内 = 生成鸿蒙语句(子, 上下文, 层 + 2, 信息);
+          if (!内) continue;
+          段.push('  '.repeat(层 + 1) + 'ListItem() {\n' + 内 + '\n' + '  '.repeat(层 + 1) + '}');
+          continue;
+        }
+        const 子组件 = 子.类型 === '元素' ? (鸿蒙组件表[子.名] || 鸿蒙组件表[标签映射[子.名]] || '') : '';
+        if (子组件 === 'ListItem') 段.push(生成鸿蒙元素(子, 上下文, 层 + 1, 信息));
+        else {
+          const 内 = 生成鸿蒙语句(子, 上下文, 层 + 2, 信息);
+          if (!内) continue;
+          段.push('  '.repeat(层 + 1) + 'ListItem() {\n' + 内 + '\n' + '  '.repeat(层 + 1) + '}');
+        }
+      }
+      子代码 = 段.join('\n');
+    } else {
+      子代码 = 生成鸿蒙语句列表(节点.子, 上下文, 层 + 1, 信息);
+    }
+  }
+
+  // Text 里塞了元素 → 改成 Column 包一层，文字单独一行
+  const 子有元素 = (节点.子 || []).some(function (n) { return n && n.类型 === '元素'; });
+  if (原组件 === 'Text' && 子有元素) {
+    组件 = 'Column';
+    前置子 = 缩进 + '  ' + 'Text(' + (文字绑定 || js字符串(文字值)) + ')' + (文本链.length ? '\n' + 缩进 + '  ' + 文本链.join('\n' + 缩进 + '  ') : '');
+    构造 = '()';
+    文字值 = '';
+    if (子代码) 子代码 = 前置子 + '\n' + 子代码;
+    else 子代码 = 前置子;
+    前置子 = '';
+    // 文本链已经给了内部 Text，避免再挂到 Column 上
+    文本链.length = 0;
+  }
+
+  const 链全 = 组件 === 'Column' || 组件 === 'Row' || 组件 === 'List' ? 链 : 链.concat(文本链);
+  const 链文本 = 链全.map(function (项) {
+    if (typeof 项 === 'string') return 缩进 + '  ' + 项;
+    return 缩进 + '  ' + 项.头 + '\n' + 项.身.map(function (s) { return 缩进 + '    ' + s; }).join('\n') + '\n' + 缩进 + '  ' + 项.尾;
+  }).join('\n');
+
+  if (子代码) {
+    return 缩进 + 组件 + 构造 + ' {\n' + 子代码 + '\n' + 缩进 + '}' + (链文本 ? '\n' + 链文本 : '');
+  }
+  return 缩进 + 组件 + 构造 + (链文本 ? '\n' + 链文本 : '');
+}
+
+/* ---------- 7.5 语句 / 语句列表 ---------- */
+
+function 生成鸿蒙语句(节点, 上下文, 层, 信息) {
+  if (!节点) return '';
+  const 缩进 = '  '.repeat(层);
+
+  if (节点.类型 === '文本') {
+    const 文 = 插值(节点.值, 上下文.作用域);
+    if (!文.trim()) return '';
+    if (/^\s*\{/.test(文)) {
+      const 提 = '有标签把属性写在开标签里又跟了 { }，这种混写会被当成文字显示；属性请写进 { } 里（如 <卡片> { 用 = "白卡"; ... }）';
+      if (信息.警告.indexOf(提) < 0) 信息.警告.push(提);
+    }
+    return 缩进 + 'Text(' + js字符串(文) + ')\n' + 缩进 + '  .fontSize(16)';
+  }
+  if (节点.类型 === '变量') { 上下文.作用域[节点.名] = 节点.值; return ''; }
+  if (节点.类型 === '样式') { 上下文.样式表[节点.名] = 节点.属性; return ''; }
+  if (节点.类型 === '原生块') {
+    if (节点.语言 === 'js' && 节点.原文 && 节点.原文.trim()) {
+      return 缩进 + '// 原生 JS 段（鸿蒙不能用，需要改写成 ArkTS）：' + 节点.原文.trim().split('\n')[0].slice(0, 60);
+    }
+    if (节点.语言 === 'css' && 节点.原文 && 节点.原文.trim()) {
+      信息.警告.push('css { } 原生样式块在鸿蒙目标下被忽略，请改成组件属性');
+    }
+    return '';
+  }
+  if (节点.类型 === '条件') {
+    const 左 = 解析值(节点.左, 上下文.作用域);
+    const 右 = 节点.右 ? 解析值(节点.右, 上下文.作用域) : null;
+    if (比较(左, 节点.运算符, 右)) return 生成鸿蒙语句列表(节点.真体, 上下文, 层, 信息);
+    if (节点.假体) return 生成鸿蒙语句列表(节点.假体, 上下文, 层, 信息);
+    return '';
+  }
+  if (节点.类型 === '循环') {
+    const 次数值 = 解析值(节点.次数, 上下文.作用域);
+    const 次数 = Math.max(0, Math.floor(parseFloat(值转文本(次数值)) || 0));
+    const 片段 = [];
+    const 原有 = 节点.索引名 && 节点.索引名 in 上下文.作用域;
+    const 原值 = 原有 ? 上下文.作用域[节点.索引名] : undefined;
+    for (let k = 0; k < 次数; k++) {
+      if (节点.索引名) 上下文.作用域[节点.索引名] = { 种类: '数字', 值: k + 1 };
+      片段.push(生成鸿蒙语句列表(节点.体, 上下文, 层, 信息));
+    }
+    if (节点.索引名) {
+      if (原有) 上下文.作用域[节点.索引名] = 原值;
+      else delete 上下文.作用域[节点.索引名];
+    }
+    return 片段.filter(Boolean).join('\n');
+  }
+  if (节点.类型 === '元素') return 生成鸿蒙元素(节点, 上下文, 层, 信息);
+  return '';
+}
+
+function 生成鸿蒙语句列表(语句列表, 上下文, 层, 信息) {
+  return 语句列表.map(function (句) { return 生成鸿蒙语句(句, 上下文, 层, 信息); }).filter(Boolean).join('\n');
+}
+
+/* ---------- 7.6 工程脚手架 ---------- */
+
+function 鸿蒙导入说明(选项, 信息) {
+  const 媒体行 = 信息.媒体.length
+    ? 信息.媒体.map(function (m) { return '- `' + m.原路径 + '` → `entry/src/main/resources/base/media/' + m.资源名 + '.png`（重命名成同名，扩展名跟着原图）'; }).join('\n')
+    : '- 这个页面没有用到本地图片，不用拷。';
+
+  const 警告行 = 信息.警告.length
+    ? 信息.警告.map(function (w) { return '- ' + w; }).join('\n')
+    : '- 没有未映射的属性，全部转过去了。';
+
+  return `# ${选项.应用名} · 鸿蒙工程（LNYE 生成）
+
+这个文件夹是 LNYE 编译器直接吐出来的**完整 DevEco Studio 工程**，不是片段。
+
+## 一、怎么打开
+
+1. 电脑装 **DevEco Studio 5.0**（HarmonyOS NEXT SDK，API 12 及以上）。
+2. 打开 DevEco → File → Open，选这个文件夹（不是选里面的 entry）。
+3. 等它同步完（第一次会下载 hvigor 依赖，几分钟）。
+4. 顶部选设备（真机或模拟器）→ 点 ▶ Run。
+5. 签名：File → Project Structure → Signing Configs，勾选 Automatically generate signature，登录华为帐号即可，不用手动配证书。
+
+## 二、文件都在哪
+
+- 页面代码：\`entry/src/main/ets/pages/${选项.页面名}.ets\`（就这一个文件是你写的界面编译出来的）
+- 入口 Ability：\`entry/src/main/ets/entryability/EntryAbility.ets\`
+- 应用信息：\`AppScope/app.json5\`（包名 \`${选项.包名}\`、版本 \`${选项.版本名}\`）
+- 模块配置：\`entry/src/main/module.json5\`
+- 图标：\`entry/src/main/resources/base/media/icon.png\`、\`startIcon.png\`（已内置，能直接编译）
+
+## 三、本地图片要手动拷一次
+
+鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。对应关系：
+
+${媒体行}
+
+拷进去的时候**文件名必须和上面写的一模一样**，代码里是 \`$r('app.media.名字')\`。网络图（http/https）不用拷，直接联网加载。
+
+## 四、没转过去的属性 / 需要注意的点
+
+${警告行}
+
+- 鸿蒙没有 DOM，所以 \`改文字 / 显示 / 隐藏 / 改样式\` 被编译成了 \`@State\` 状态变量，点一下按钮界面会真的变。
+- \`请求\` 用的是 \`@kit.NetworkKit\` 的 http，结果用 Toast 弹出来，正式项目建议改成列表渲染。
+- \`打开网址\` 用的是系统 Want 跳浏览器。
+
+## 五、这份代码怎么来的
+
+LNYE 源码 → 词法 / 语法分析 → 同一棵语法树 → 换一个代码生成器（ArkUI 声明式）。  
+也就是说你写的中文属性（\`宽\`、\`背景色\`、\`圆角\`、\`内边距\`、\`字号\`）在这里变成了 \`.width()\` \`.backgroundColor()\` \`.borderRadius()\` \`.padding()\` \`.fontSize()\`。
+
+> 生成时间：${new Date().toLocaleString('zh-CN')}
+`;
+}
+
+function 组装鸿蒙工程(页面代码, 选项, 信息) {
+  const 文件 = [];
+  const 加 = function (路径, 文本) { 文件.push({ 路径: 路径, 文本: 文本 }); };
+  const 加图 = function (路径) { 文件.push({ 路径: 路径, base64: 鸿蒙图标BASE64 }); };
+
+  加('AppScope/app.json5', `{
+  "app": {
+    "bundleName": "${选项.包名}",
+    "vendor": "LAIN",
+    "versionCode": 1000000,
+    "versionName": "${选项.版本名}",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}
+`);
+
+  加('AppScope/resources/base/element/string.json', JSON.stringify({
+    string: [{ name: 'app_name', value: 选项.应用名 }],
+  }, null, 2) + '\n');
+  加图('AppScope/resources/base/media/app_icon.png');
+
+  加('build-profile.json5', `{
+  "app": {
+    "signingConfigs": [],
+    "products": [
+      {
+        "name": "default",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      { "name": "debug" },
+      { "name": "release" }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        { "name": "default", "applyToProducts": ["default"] }
+      ]
+    }
+  ]
+}
+`);
+
+  加('hvigorfile.ts', `import { appTasks } from '@ohos/hvigor-ohos-plugin';
+
+export default {
+  system: appTasks,
+  plugins: []
+}
+`);
+
+  加('oh-package.json5', `{
+  "modelVersion": "5.0.0",
+  "name": "lnye_app",
+  "version": "1.0.0",
+  "description": "${选项.应用名}（LNYE 生成了界面代码）",
+  "main": "",
+  "author": "LAIN",
+  "license": "",
+  "dependencies": {},
+  "devDependencies": {
+    "@ohos/hypium": "1.0.19",
+    "@ohos/hamock": "1.0.0"
+  }
+}
+`);
+
+  加('entry/build-profile.json5', `{
+  "apiType": "stageMode",
+  "buildOption": {},
+  "buildOptionSet": [
+    {
+      "name": "release",
+      "arkOptions": {
+        "obfuscation": {
+          "ruleOptions": {
+            "enable": false,
+            "files": ["./obfuscation-rules.txt"]
+          }
+        }
+      }
+    }
+  ],
+  "targets": [
+    { "name": "default" },
+    { "name": "ohosTest" }
+  ]
+}
+`);
+
+  加('entry/hvigorfile.ts', `import { hapTasks } from '@ohos/hvigor-ohos-plugin';
+
+export default {
+  system: hapTasks,
+  plugins: []
+}
+`);
+
+  加('entry/oh-package.json5', `{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "LNYE 生成的鸿蒙入口模块",
+  "main": "",
+  "author": "LAIN",
+  "license": "",
+  "dependencies": {}
+}
+`);
+
+  加('entry/src/main/module.json5', `{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["phone", "tablet"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:icon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "skills": [
+          {
+            "entities": ["entity.system.home"],
+            "actions": ["action.system.home"]
+          }
+        ]
+      }
+    ]
+  }
+}
+`);
+
+  加('entry/src/main/resources/base/element/string.json', JSON.stringify({
+    string: [
+      { name: 'module_desc', value: 选项.应用名 },
+      { name: 'EntryAbility_desc', value: 选项.应用名 },
+      { name: 'EntryAbility_label', value: 选项.应用名 },
+    ],
+  }, null, 2) + '\n');
+
+  加('entry/src/main/resources/base/element/color.json', JSON.stringify({
+    color: [{ name: 'start_window_background', value: '#FFFFFF' }],
+  }, null, 2) + '\n');
+
+  加('entry/src/main/resources/base/profile/main_pages.json', JSON.stringify({
+    src: ['pages/' + 选项.页面名],
+  }, null, 2) + '\n');
+
+  加图('entry/src/main/resources/base/media/icon.png');
+  加图('entry/src/main/resources/base/media/startIcon.png');
+
+  加('entry/src/main/ets/pages/' + 选项.页面名 + '.ets', 页面代码);
+
+  加('entry/src/main/ets/entryability/EntryAbility.ets', `import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { window } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
+
+export default class EntryAbility extends UIAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    hilog.info(0x0000, 'LNYE', 'EntryAbility onCreate');
+  }
+
+  onDestroy(): void {
+    hilog.info(0x0000, 'LNYE', 'EntryAbility onDestroy');
+  }
+
+  onWindowStageCreate(windowStage: window.WindowStage): void {
+    windowStage.loadContent('pages/${选项.页面名}', (err: BusinessError) => {
+      if (err.code) {
+        hilog.error(0x0000, 'LNYE', 'loadContent failed: %{public}s', JSON.stringify(err));
+        return;
+      }
+      hilog.info(0x0000, 'LNYE', 'loadContent ok');
+    });
+  }
+
+  onWindowStageDestroy(): void {}
+
+  onForeground(): void {}
+
+  onBackground(): void {}
+}
+`);
+
+  加('鸿蒙导入说明.md', 鸿蒙导入说明(选项, 信息));
+
+  return 文件;
+}
+
+/* ---------- 7.7 编译入口（鸿蒙） ---------- */
+
+function 编译鸿蒙(源码, 选项) {
+  选项 = 选项 || {};
+  const 开始 = Date.now();
+  const 记 = 词法分析(源码);
+  const 语法树 = new 解析器(记, 源码).解析程序();
+
+  const 服务节点 = 语法树.内容.find(function (n) { return n.类型 === '服务'; });
+  if (服务节点) {
+    throw new 编译错误('鸿蒙目标只编译界面。文件里不要写 服务 { }，后端请单独放一个 Web 目标的 .lnye', 服务节点.行 || 1, 1);
+  }
+
+  // 预览用的近似 HTML（复用 Web 后端，用独立上下文避免互相污染）
+  const 预览上下文 = { 作用域: Object.create(null), 样式表: Object.create(null) };
+  const 原生CSS = [];
+  const 原生JS = [];
+  for (const 节点 of 语法树.内容) {
+    if (节点.类型 === '原生块') {
+      if (节点.语言 === 'css') 原生CSS.push(节点.原文);
+      else 原生JS.push(节点.原文);
+    }
+  }
+  const 预览正文 = 生成语句列表(语法树.内容, 预览上下文);
+  const 预览html = 生成HTML文档(预览正文, 选项.标题 || 'LNYE 鸿蒙页', 原生CSS, 原生JS);
+
+  // ArkTS 上下文
+  const 上下文 = { 作用域: Object.create(null), 样式表: Object.create(null) };
+  for (const 节点 of 语法树.内容) {
+    if (节点.类型 === '变量') 上下文.作用域[节点.名] = 节点.值;
+    else if (节点.类型 === '样式') 上下文.样式表[节点.名] = 节点.属性;
+  }
+
+  const 信息 = {
+    文字状态: Object.create(null),
+    显示状态: Object.create(null),
+    样式状态: Object.create(null),
+    媒体: [],
+    资源表: Object.create(null),
+    警告: [],
+  };
+  收集鸿蒙状态(语法树.内容, 上下文, 信息);
+
+  const 顶层 = 语法树.内容.filter(function (n) { return n.类型 === '元素'; });
+  let 根代码;
+  if (顶层.length === 1) {
+    根代码 = 生成鸿蒙元素(顶层[0], 上下文, 3, 信息);
+    if (根代码.indexOf('.width(') < 0) 根代码 += '\n        .width(\'100%\')';
+    if (根代码.indexOf('.padding(') < 0) 根代码 += '\n        .padding(16)';
+  } else {
+    const 内部 = 生成鸿蒙语句列表(语法树.内容, 上下文, 4, 信息);
+    根代码 = '      Column({ space: 12 }) {\n' + 内部 + '\n      }\n      .width(\'100%\')\n      .padding(16)';
+  }
+
+  const 应用名 = 选项.应用名 || 选项.标题 || 'LNYE 鸿蒙应用';
+  const 包名 = 选项.包名 || 'com.lain.lnye.demo';
+  const 页面名 = 选项.页面名 || 'Index';
+  const 版本名 = 选项.版本名 || '1.0.0';
+
+  const 声明行 = [];
+  Object.keys(信息.文字状态).sort().forEach(function (键) {
+    声明行.push('  @State 文字_' + 键 + ': string = ' + js字符串(信息.文字状态[键] || ''));
+  });
+  Object.keys(信息.显示状态).sort().forEach(function (键) {
+    声明行.push('  @State 显示_' + 键 + ': boolean = ' + (信息.显示状态[键] ? 'true' : 'false'));
+  });
+  Object.keys(信息.样式状态).sort().forEach(function (键) {
+    const 项 = 信息.样式状态[键];
+    Object.keys(项).sort().forEach(function (css) {
+      声明行.push('  @State 样式_' + 键 + '_' + 鸿蒙标识(css) + ': string = ' + js字符串(项[css] || ''));
+    });
+  });
+  const 状态块 = 声明行.length ? 声明行.join('\n') + '\n\n' : '';
+
+  const 页面代码 = `/**
+ * ${应用名} · 由 LNYE 编译器生成（鸿蒙 ArkTS / ArkUI 目标）
+ * 改界面请改对应的 .lnye 源码，不要直接手改这个文件
+ */
+import { promptAction } from '@kit.ArkUI';
+import { http } from '@kit.NetworkKit';
+import { common, Want } from '@kit.AbilityKit';
+
+@Entry
+@Component
+struct ${页面名} {
+${状态块}  build() {
+    Scroll() {
+${根代码}
+    }
+    .width('100%')
+    .height('100%')
+    .align(Alignment.Top)
+    .backgroundColor('#F4F6FA')
+    .scrollBar(BarState.Off)
+  }
+
+  打开网址(网址: string): void {
+    const 上下文 = getContext(this) as common.UIAbilityContext;
+    const want: Want = { action: 'ohos.want.action.viewData', uri: 网址 };
+    上下文.startAbility(want).catch(() => {
+      promptAction.showToast({ message: '打不开这个地址：' + 网址 });
+    });
+  }
+
+  发请求(网址: string): void {
+    const 请求 = http.createHttp();
+    请求.request(网址, { method: http.RequestMethod.GET }, (错, 数据) => {
+      请求.destroy();
+      if (!错) {
+        promptAction.showToast({ message: String(数据.result).slice(0, 80) });
+      } else {
+        promptAction.showToast({ message: '请求失败：' + 网址 });
+      }
+    });
+  }
+}
+`;
+
+  const 文件 = 组装鸿蒙工程(页面代码, {
+    应用名: 应用名, 包名: 包名, 页面名: 页面名, 版本名: 版本名,
+  }, 信息);
+
+  return {
+    类型: '鸿蒙',
+    ets: 页面代码,
+    文件: 文件,
+    预览html: 预览html,
+    应用名: 应用名,
+    包名: 包名,
+    页面名: 页面名,
+    媒体: 信息.媒体,
+    警告: 信息.警告,
+    token数: 记.length - 1,
+    node数: 统计节点(语法树),
+    耗时: Date.now() - 开始,
+  };
+}
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { 编译, 词法分析, 解析器, 编译错误 };
+  module.exports = { 编译, 编译鸿蒙, 词法分析, 解析器, 编译错误 };
 }
 if (typeof window !== 'undefined') {
-  window.LNYE = { 编译, 词法分析, 解析器, 编译错误, 样式映射, 值翻译表, 标签映射, 自闭合标签, 原生HTML属性, 布尔HTML属性, 长度属性 };
+  window.LNYE = { 编译, 编译鸿蒙, 词法分析, 解析器, 编译错误, 样式映射, 值翻译表, 标签映射, 自闭合标签, 原生HTML属性, 布尔HTML属性, 长度属性, 鸿蒙组件表 };
 }

@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "LNYE 生成的鸿蒙入口模块",
+  "main": "",
+  "author": "LAIN",
+  "license": "",
+  "dependencies": {}
+}
