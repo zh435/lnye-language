@@ -46,7 +46,8 @@ public class MainActivity extends Activity {
     private static final String KEY列表 = "list";
     private static final int 请求_选文件夹 = 1001;
     private static final int 请求_选文件 = 1002;
-    private static final int 请求_选图片 = 1003;
+    private static final int 请求_选图片 = 1003;          // v0.9.5：MediaStore 系统相册（主入口，解码重编码）
+    private static final int 请求_选文件管理器 = 1004;   // v0.9.5：SAF 文件管理器（一级级浏览，兜底）
 
     private ValueCallback<Uri[]> 文件回调;
 
@@ -225,7 +226,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (请求码 == 请求_选图片) {
+        if (请求码 == 请求_选图片 || 请求码 == 请求_选文件管理器) {
             if (结果码 == RESULT_OK && data != null && data.getData() != null
                     && 待选图片treeUri != null) {
                 Uri src = data.getData();
@@ -234,12 +235,9 @@ public class MainActivity extends Activity {
                 待选图片treeUri = null;
                 try {
                     Uri treeUri = Uri.parse(treeUriStr);
-                    String 原名 = 取显示名(src);
-                    String ext = 取扩展名(原名);
-                    if (ext == null || ext.isEmpty()) ext = "jpg";
-                    // v0.9.3：优先用源文件名（清洗非法字符），复制时同名同大小自动去重，不再每次生成时间戳副本
-                    String 文件名 = 清洗文件名(原名, ext);
-                    String rel = 复制图片到项目(src, treeUri, dirRel, 文件名);
+                    // v0.9.5：无论相册还是文件管理器，都走“读字节→校验→解码→重编码标准 JPEG→写入”，
+                    // 彻底消除云占位 / HEIC / WebP / 扩展名与内容不符 / 源文件名带空格括号(1) 等问题
+                    String rel = 解码重编码写入项目(src, treeUri, dirRel);
                     通知前端选图成功(rel);
                 } catch (Exception e) {
                     // 失败时附带项目根目录现有内容，方便一眼看出是不是同名文件占用 / 目录不对
@@ -529,6 +527,15 @@ public class MainActivity extends Activity {
                 String parentId = 确保目录(treeUri, 父路径(relPath));
                 Uri parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
                 String fileName = 末段(relPath);
+                // v0.9.5 硬防护：代码/文本绝不允许写进图片扩展名文件（根治“一张 .png 里装着 .lnye 源代码”的路径串写）
+                String 目标ext = 取扩展名(fileName);
+                if (图片校验.是图片扩展名(目标ext)) {
+                    byte[] 待写 = content == null ? new byte[0] : content.getBytes("UTF-8");
+                    if (!图片校验.是位图字节(待写)) {
+                        return 失败("已拦截一次错误保存：目标文件「" + fileName + "」是图片，但要写入的内容是文本/代码（文件头 "
+                                + 图片校验.头hex(待写, 16) + "）。保存路径串到了图片文件，本次未写入；请重新打开对应的 .lnye 代码文件再保存。").toString();
+                    }
+                }
                 String existingId = 找子文档Id(treeUri, parentId, fileName);
                 Uri docUri;
                 if (existingId != null) {
@@ -689,7 +696,11 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** 调起系统相册选图，选完复制到项目 dirRel 目录，再异步回调前端 */
+        /**
+         * v0.9.5 主入口：调起系统相册（MediaStore 媒体库）选图。
+         * 相比 SAF 文档选择器，媒体库通道更可能直接拿到华为图库已下载的原图；
+         * 选完在 Java 端解码→缩放→EXIF 旋转→重编码标准 JPEG 再写入项目，彻底规避云占位/HEIC/WebP/扩展名不符。
+         */
         @JavascriptInterface
         public void pickImage(String treeUriStr, String dirRel) {
             待选图片treeUri = treeUriStr;
@@ -698,13 +709,44 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     try {
-                        // v0.9.3：用 SAF 系统文件选择器（ACTION_OPEN_DOCUMENT），可一级级浏览文件夹/相册，
-                        // 返回标准 document Uri，比 ACTION_GET_CONTENT 更稳、更不容易拿到云占位缩略图
+                        // 首选 MediaStore 相册（ACTION_PICK），华为图库/相册会响应
+                        Intent intent = new Intent(Intent.ACTION_PICK,
+                                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                        intent.setType("image/*");
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(intent, 请求_选图片);
+                    } catch (Exception e1) {
+                        // 部分精简系统没有 ACTION_PICK 响应者，回退 ACTION_GET_CONTENT
+                        try {
+                            Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                            fallback.setType("image/*");
+                            fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                            fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivityForResult(fallback, 请求_选图片);
+                        } catch (Exception e2) {
+                            待选图片treeUri = null;
+                            通知前端选图失败("打不开系统相册：" + e2.getMessage()
+                                    + "；可点「用文件管理器选」或「改用项目内选图」");
+                        }
+                    }
+                }
+            });
+        }
+
+        /** v0.9.5 兜底入口：SAF 文件管理器（ACTION_OPEN_DOCUMENT），可一级级浏览文件夹/相册/下载目录 */
+        @JavascriptInterface
+        public void pickImageFromFiles(String treeUriStr, String dirRel) {
+            待选图片treeUri = treeUriStr;
+            待选图片目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                         intent.setType("image/*");
                         intent.addCategory(Intent.CATEGORY_OPENABLE);
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        startActivityForResult(intent, 请求_选图片);
+                        startActivityForResult(intent, 请求_选文件管理器);
                     } catch (Exception e) {
                         待选图片treeUri = null;
                         通知前端选图失败("打不开系统文件选择器：" + e.getMessage());
@@ -944,6 +986,178 @@ public class MainActivity extends Activity {
         }
 
         // createDocument 遇到重名可能自动改成「xxx (1).jpg」，回读真实文件名，避免前端插入的路径和实际文件不一致
+        String 实际名 = 最终名;
+        try {
+            Cursor c = getContentResolver().query(dst,
+                    new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null);
+            if (c != null) {
+                if (c.moveToFirst()) {
+                    String dn = c.getString(0);
+                    if (dn != null && !dn.trim().isEmpty()) 实际名 = dn.trim();
+                }
+                c.close();
+            }
+        } catch (Exception ignored) {}
+        return (dirRel == null || dirRel.isEmpty()) ? 实际名 : dirRel + "/" + 实际名;
+    }
+
+    /**
+     * v0.9.5 选图统一管线：读源字节 → 魔数校验 → Bitmap 解码/缩放/EXIF 旋转 → 重编码标准 JPEG
+     * → 以固定时间戳文件名写入项目 images/（同名加序号）→ 回读校验。
+     * 保证写进项目的一定是可解码的标准 JPEG，彻底规避云占位/HEIC/WebP/扩展名与内容不符/源名带空格括号。
+     * 返回相对项目根的路径（如 images/img_20261215_210500.jpg）。
+     */
+    private String 解码重编码写入项目(Uri src, Uri treeUri, String dirRel) throws Exception {
+        long 声明大小 = 取源大小(src);
+        byte[] raw = 读取源图片字节(src, 声明大小);
+        if (raw == null || raw.length == 0) {
+            throw new Exception("读不到图片内容（系统返回空）。如果是华为云相册，请先在相册里点开这张图、等它下载到本地（画面变清晰）后再选；也可以改用「用文件管理器选」或「改用项目内选图」。");
+        }
+        String 源名 = 取显示名(src);
+        String 源ext = 取扩展名(源名);
+        boolean 可解码 = 图片可解码字节(raw);
+        图片校验.结果 判定 = 图片校验.判定(raw, 声明大小, 源ext, 可解码);
+        if (!判定.ok) {
+            throw new Exception(判定.原因 + "；" + 判定.建议
+                    + "（源声明 " + (声明大小 > 0 ? 声明大小 + " 字节" : "大小未知")
+                    + "，实际读到 " + raw.length + " 字节，文件头：" + 判定.头hex + "）");
+        }
+        byte[] jpeg = 解码重编码Jpeg(raw);
+        if (jpeg == null || jpeg.length == 0) {
+            throw new Exception("图片能识别但解码/重编码失败（可能是 HEIC/HEIF 或云端未下载完整）。请在相册点开原图等它下载完，或先在相册/文件管理里另存为 JPG/PNG 后再选。");
+        }
+        String 时间戳 = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
+        String 文件名 = "img_" + 时间戳 + ".jpg";
+        return 写入图片字节到项目(treeUri, dirRel, 文件名, jpeg);
+    }
+
+    /** 解码任意支持的位图 → 最长边 ≤1280 缩放 → EXIF 方向矫正 → 统一重编码为 JPEG（质量 88），失败返回 null */
+    private byte[] 解码重编码Jpeg(byte[] raw) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+            int w0 = bounds.outWidth, h0 = bounds.outHeight;
+            if (w0 <= 0 || h0 <= 0) return null;
+
+            int maxEdge = 1280;
+            int sample = 1;
+            int 最大边 = Math.max(w0, h0);
+            while (最大边 / sample > maxEdge * 2) sample *= 2;
+
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length, opt);
+            if (bmp == null) return null;
+
+            // EXIF 方向矫正（手机竖拍 / 相册图）；android.media.ExifInterface 的 InputStream 构造需 API24+，
+            // 低版本直接跳过（不影响写入，仅不自动旋转），避免 NoSuchMethodError(Error 无法被 catch Exception 接住)
+            int 旋转 = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                try {
+                    ExifInterface exif = new ExifInterface(new java.io.ByteArrayInputStream(raw));
+                    int ori = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                    if (ori == ExifInterface.ORIENTATION_ROTATE_90) 旋转 = 90;
+                    else if (ori == ExifInterface.ORIENTATION_ROTATE_180) 旋转 = 180;
+                    else if (ori == ExifInterface.ORIENTATION_ROTATE_270) 旋转 = 270;
+                } catch (Exception ignored) {}
+            }
+            if (旋转 != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(旋转);
+                Bitmap 转 = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (转 != null) { if (转 != bmp) bmp.recycle(); bmp = 转; }
+            }
+
+            // 等比缩放到最长边 ≤ maxEdge
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int 长边 = Math.max(w, h);
+            if (长边 > maxEdge) {
+                float 比例 = (float) maxEdge / 长边;
+                int nw = Math.max(1, Math.round(w * 比例));
+                int nh = Math.max(1, Math.round(h * 比例));
+                Bitmap 缩 = Bitmap.createScaledBitmap(bmp, nw, nh, true);
+                if (缩 != null) { if (缩 != bmp) bmp.recycle(); bmp = 缩; }
+            }
+
+            // JPEG 无透明通道：若有 alpha 先铺白底，避免透明区域变黑
+            if (bmp.hasAlpha()) {
+                Bitmap 底 = Bitmap.createBitmap(bmp.getWidth(), bmp.getHeight(), Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas c = new android.graphics.Canvas(底);
+                c.drawColor(android.graphics.Color.WHITE);
+                c.drawBitmap(bmp, 0, 0, null);
+                bmp.recycle();
+                bmp = 底;
+            }
+
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            boolean ok = bmp.compress(Bitmap.CompressFormat.JPEG, 88, bos);
+            bmp.recycle();
+            if (!ok) return null;
+            return bos.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 把已重编码的 JPEG 字节写入项目 dirRel/文件名；指定目录失败自动降级根 images；返回相对根路径 */
+    private String 写入图片字节到项目(Uri treeUri, String dirRel, String 文件名, byte[] bytes) throws Exception {
+        String 目标目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel.trim();
+        try {
+            return 写入图片到指定目录(treeUri, 目标目录, 文件名, bytes);
+        } catch (Exception e) {
+            if (!"images".equals(目标目录)) {
+                try {
+                    return 写入图片到指定目录(treeUri, "images", 文件名, bytes);
+                } catch (Exception e2) {
+                    throw new Exception("存到「" + 目标目录 + "」失败：" + e.getMessage()
+                            + "；改存根 images 也失败：" + e2.getMessage());
+                }
+            }
+            throw e;
+        }
+    }
+
+    /** 在指定目录创建图片文件、写字节、回读校验、返回真实相对路径 */
+    private String 写入图片到指定目录(Uri treeUri, String dirRel, String 文件名, byte[] bytes) throws Exception {
+        String dirId = 确保目录(treeUri, dirRel);
+        Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId);
+
+        // 同名加序号（同一秒连选两张）
+        String 最终名 = 文件名;
+        if (找子文档Id(treeUri, dirId, 文件名) != null) {
+            String 主名 = 主文件名(文件名);
+            for (int i = 1; i < 1000; i++) {
+                String 候选 = 主名 + "_" + i + ".jpg";
+                if (找子文档Id(treeUri, dirId, 候选) == null) { 最终名 = 候选; break; }
+            }
+        }
+
+        ContentValues cv = new ContentValues();
+        cv.put(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME, 最终名);
+        cv.put(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE, "image/jpeg");
+        Uri dst = android.provider.DocumentsContract.createDocument(getContentResolver(), dirUri, "image/jpeg", 最终名);
+        if (dst == null) throw new Exception("创建图片文件失败");
+        OutputStream out = null;
+        try {
+            out = getContentResolver().openOutputStream(dst);
+            if (out == null) throw new Exception("打开写入流失败");
+            out.write(bytes);
+            out.flush();
+        } finally {
+            if (out != null) try { out.close(); } catch (Exception ignored) {}
+        }
+
+        // 回读校验：长度一致 + 可解码，否则删除坏文件
+        byte[] 回读 = 读文档字节(dst);
+        if (回读 == null || 回读.length != bytes.length || !图片可解码字节(回读)) {
+            try { getContentResolver().delete(dst, null, null); } catch (Exception ignored) {}
+            throw new Exception("写入项目后校验失败（回读 " + (回读 == null ? 0 : 回读.length)
+                    + " 字节，应为 " + bytes.length + " 字节），已自动删除；请换一张本地完整图片重试");
+        }
+
+        // 回读真实文件名（SAF 可能自动加 (1)）
         String 实际名 = 最终名;
         try {
             Cursor c = getContentResolver().query(dst,

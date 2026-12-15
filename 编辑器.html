@@ -657,7 +657,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v0.9.4</span>
+        <span class="sb-item" id="sb-版本">v0.9.5</span>
       </div>
     </footer>
   </div>
@@ -1314,6 +1314,11 @@ js {
     return 末左花 > 末右花;
   }
 
+  // v0.9.5：判断一个项目相对路径是不是图片（用于阻止把代码保存进图片文件）
+  function v9是图片路径(rel) {
+    return /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg)$/i.test(String(rel || ''));
+  }
+
   // 把图片路径按当前上下文插入编辑器
   function v9插入图片(relOrData) {
     const 路径 = String(relOrData || '').trim();
@@ -1465,8 +1470,11 @@ js {
     if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
   }
 
-  // 入口二：系统相册/文件选择器选外部图，复制进项目 images/（Java 端复制前校验/去重/坏图拦截）
-  function v9从系统选图() {
+  // 入口二：系统相册（v0.9.5 起 Java 端走 MediaStore 相册 + 解码重编码标准 JPEG）
+  function v9从系统选图() { v9发起选图('pickImage'); }
+  // 兜底：SAF 文件管理器一级级浏览选择（Java 端同样解码重编码）
+  function v9改用文件管理器选图() { v9关闭选图失败(); v9发起选图('pickImageFromFiles'); }
+  function v9发起选图(桥方法) {
     v9关闭选图菜单();
     v9关闭选图失败();
     const P = v9项目();
@@ -1476,7 +1484,10 @@ js {
       if (inp) { inp.value = ''; inp.click(); }
       return;
     }
-    if (!桥.pickImage) { window.LNYE提示('当前 App 版本不支持选图，请更新到 v0.9.4'); return; }
+    if (typeof 桥[桥方法] !== 'function') {
+      window.LNYE提示('当前 App 版本不支持该选图方式，请更新到 v0.9.5');
+      return;
+    }
     window.LNYE图片回调 = {
       onPicked: function (rootRel) {
         const 代码路径 = v9根rel转代码相对(rootRel);
@@ -1486,7 +1497,7 @@ js {
       },
       onError: function (msg) { v9显示选图失败(msg); }
     };
-    桥.pickImage(P.当前项目.uri, 'images');
+    桥[桥方法](P.当前项目.uri, 'images');
   }
 
   // v0.9.4 选图失败弹层：展示 Java 详细诊断（大小/类型/文件头/建议），给重试与项目内选图兜底
@@ -1876,6 +1887,8 @@ js {
     // v0.9.4 选图失败弹层
     const 失败重试 = 目标.closest('#失败重试');
     if (失败重试) { e.preventDefault(); v9重试相册选图(); return; }
+    const 失败文件 = 目标.closest('#失败改用文件');
+    if (失败文件) { e.preventDefault(); v9改用文件管理器选图(); return; }
     const 失败项目 = 目标.closest('#失败改用项目');
     if (失败项目) { e.preventDefault(); v9改用项目内选图(); return; }
     const 失败关闭 = 目标.closest('#失败关闭');
@@ -2133,6 +2146,16 @@ js {
     if (!t) return false;
     if (t.id === 当前标签id) t.内容 = 代码.value;
     if (t.项目uri && t.项目文件) {
+      // v0.9.5 防串写：代码内容绝不允许保存到图片扩展名文件（Java writeFile 也有同样硬拦截）
+      if (v9是图片路径(t.项目文件)) {
+        t.脏 = true;
+        v8更新保存UI('保存失败');
+        v8存草稿();
+        if (opts.手动 && typeof LNYE提示 === 'function') {
+          LNYE提示('已阻止保存：当前标签绑定的是图片文件「' + t.项目文件 + '」，请重新打开对应的 .lnye 代码文件');
+        }
+        return false;
+      }
       v8更新保存UI('保存中');
       const ok = v8桥写(t.项目uri, t.项目文件, t.内容);
       if (ok) {
@@ -2225,7 +2248,10 @@ js {
       if (!t) return false;
       t.内容 = 代码.value;
       const P = window.LNYE项目;
-      if ((!t.项目uri || !t.项目文件) && P && P.当前文件 && P.当前项目) {
+      // v0.9.5：未绑定标签借用“当前打开文件”时，只接受代码/文本文件；
+      // 若 P.当前文件 是图片（异常状态），绝不把代码绑定/保存到图片路径
+      if ((!t.项目uri || !t.项目文件) && P && P.当前文件 && P.当前项目
+          && !v9是图片路径(P.当前文件.relPath)) {
         t.项目uri = P.当前项目.uri; t.项目文件 = P.当前文件.relPath; t.名 = P.当前文件.name || t.名;
       }
       return v8保存标签(t, { 手动: !!手动 });
@@ -3014,7 +3040,7 @@ js {
         <tr><td>手机上点保存没写进文件夹</td><td>先在「文件」页或 ☰ 抽屉添加并选中一个项目文件夹；未关联项目的标签会走下载，需在文件管理里把下载的文件移回项目目录</td></tr>
       </table></div>
 
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.4 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v0.9.5 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
     </div>
   </div>
 </div>
@@ -3306,7 +3332,7 @@ js {
             if (window.LNYE图片 && window.LNYE图片.点项目图片) {
               window.LNYE图片.点项目图片(relImg);
             } else {
-              window.LNYE提示('当前版本不支持点图插入，请更新到 v0.9.4');
+              window.LNYE提示('当前版本不支持点图插入，请更新到 v0.9.5');
             }
           } catch (e) { window.LNYE提示('插入图片失败：' + e.message); }
         } else {
@@ -3581,6 +3607,7 @@ js {
       <div class="bad-img-tip">常见原因：相册里这张图还是云占位/缩略图（原图没下载到手机）、是 HEIC/HEIF 格式、或文件已损坏。可以先在相册里点开这张图等它加载出原图再选；也可以改用项目里已有的图片。</div>
     </div>
     <div class="pic-foot bad-img-actions">
+      <button type="button" class="tbtn" id="失败改用文件">用文件管理器选</button>
       <button type="button" class="tbtn" id="失败改用项目">改用项目内选图</button>
       <button type="button" class="tbtn primary" id="失败重试">重试相册选图</button>
     </div>

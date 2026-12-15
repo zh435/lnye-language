@@ -177,4 +177,23 @@ public final class 图片校验 {
         int dot = 文件名.lastIndexOf('.');
         return dot > 0 ? 文件名.substring(0, dot) : 文件名;
     }
+
+    /** 是否为图片扩展名（含常见位图与 HEIC/SVG），用于保存路径防串写 */
+    public static boolean 是图片扩展名(String ext) {
+        if (ext == null) return false;
+        switch (ext.toLowerCase(Locale.ROOT)) {
+            case "png": case "jpg": case "jpeg": case "gif": case "webp":
+            case "bmp": case "svg": case "avif": case "heic": case "heif":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** 字节是否为可直接写入项目的位图（魔数识别为 png/jpeg/gif/webp/bmp） */
+    public static boolean 是位图字节(byte[] b) {
+        String t = 识别类型(b);
+        return "png".equals(t) || "jpeg".equals(t) || "gif".equals(t)
+                || "webp".equals(t) || "bmp".equals(t);
+    }
 }

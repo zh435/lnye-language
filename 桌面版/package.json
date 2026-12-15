@@ -1,7 +1,7 @@
 {
   "name": "lnye-editor",
   "productName": "LNYE 编译器",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "LNYE 玲语言编译器 · LAIN 玲音集团 · 领樾科技",
   "main": "main.js",
   "author": "LAIN",
