@@ -3,8 +3,8 @@
 「LNYE 鸿蒙编译器」是一个**独立的安卓 WebView 应用**：在手机上运行 LNYE 编辑器前端，把中文 `.lnye` 代码编译成鸿蒙 ArkTS / ArkUI 工程，并导出 DevEco 工程 zip。
 
 - 包名：`com.lain.lnye.harmony`
-- 版本：versionName `1.0.0` / versionCode `1`
-- 签名：独立 keystore（与主「LNYE 编译器」`com.lain.lnye` 不同，可同时安装、互不覆盖）
+- 版本：versionName `1.0.3` / versionCode `4`
+- 签名：独立 keystore（与旧网页版主 App `com.lain.lnye` 不同，可同时安装、互不覆盖）
 - 证书 SHA-256：`c32b6b547061794e69e1300226c23ddbf7b6020aee3554b6e599d5b5952ca9cc`
 - 证书 DN：`CN=LNYE Harmony Compiler, OU=LAIN, O=LaIn Tech, L=Guangzhou, ST=Guangdong, C=CN`
 - minSdk `21` / targetSdk `34`；权限仅 `INTERNET`、`ACCESS_NETWORK_STATE`（文件读写走 Android SAF，不需要「所有文件访问」敏感权限）
@@ -13,7 +13,7 @@
 
 ```
 Compiler-App/
-├── AndroidManifest.xml           # 包名 / 版本 / 权限 / 启动 Activity / 图标
+├── AndroidManifest.xml           # 包名 / 版本 1.0.3(4) / 权限 / 启动 Activity / 图标
 ├── build_apk.sh                  # 开源构建脚本（keystore 走环境变量，密码不入库）
 ├── res/mipmap-*/ic_launcher.png  # 5 个密度的桌面图标（带 HarmonyOS 角标）
 ├── 图标-1024.png                  # 高清图标源图
@@ -66,9 +66,9 @@ apksigner verify --print-certs build/LNYE鸿蒙编译器.apk
 aapt2 dump badging build/LNYE鸿蒙编译器.apk | grep -E '^package:|application-label:'
 ```
 
-## 已验证的可复现性
+## 已验证的可复现性（v1.0.3）
 
-开源构建脚本已在云主机用 v1.0.0 正式 keystore 复现构建：产物 `164797` 字节、`versionCode=1 / versionName=1.0.0`、签名 SHA-256 与 Release 包一致；APK 内 `assets/core.js`、`assets/editor.html` 的 md5 与 Release 包内完全相同（APK 整体 md5 因 zip 条目时间戳不同而不同，属正常的非确定性差异）。
+开源构建脚本已用仓库 `harmony-v1.0.3` 标签对应的源码 + v1.0.3 正式 keystore 复现构建：`versionCode=4 / versionName=1.0.3`、签名 SHA-256 与 Release 包一致；APK 内 `assets/core.js` md5 `9feac9e30a420c6e50837cbdb3d7f716`、`assets/editor.html`（sed 后）md5 `be9c3bfa69bd4bae84e8fa92b5be9bbd`，与 Release 包内完全相同（APK 整体 md5 因 zip 条目时间戳不同而不同，属正常的非确定性差异）。
 
 ## 主要 JS 桥能力（MainActivity）
 
@@ -76,12 +76,12 @@ aapt2 dump badging build/LNYE鸿蒙编译器.apk | grep -E '^package:|applicatio
 - 文件树读写：`listTree / readFile / writeFile / createFolder / delete / rename`
 - 图片：`pickImage / pickImageFromFiles / downloadImageToProject`（魔数校验、EXIF 矫正、最长边压缩、重编码）
 - 预览：`setPreviewHtml` + WebView 原生资源拦截器（虚拟项目域名 + 一致 `<base>`，本地图 / 网络图按浏览器原生规则加载）
-- 鸿蒙工程导出：前端把 18 文件打成纯 JS zip（store + CRC32 + UTF-8 文件名），经 `writeFileBase64` 写进当前项目根目录
+- 鸿蒙工程导出：前端把 19 个文件打成纯 JS zip（store + CRC32 + UTF-8 文件名），经 `writeFileBase64` 写进当前项目根目录
 
 ## 限制
 
 - 这是**安卓 WebView 壳**，不是鸿蒙原生 HAP；纯血 HarmonyOS NEXT 不能安装。
-- 手机里不能跑 Node 后端（`服务{}` 后端需回电脑 `node 服务.js`）；鸿蒙目标只编界面。
+- 手机里不能跑 Node 后端（v1.0.2 起网页后端已移除，`服务{}` 会明确报错）；鸿蒙目标只编界面。
 - 云主机无模拟器 / 真机，SAF 多级目录、虚拟域名拦截、真机渲染等仍需装机实测。
 
 ## 协议

@@ -1,25 +1,17 @@
-/**
- * LNYE 核心 v0.4
- * ---------------------------------------------------------
- * 归属：LAIN 玲音集团 · 领樾科技
- * 前端：LNYE → HTML + JS
- * 后端：LNYE → Node 服务（零依赖 http 模块）
+/* ============================================================
+ * LNYE · 玲语言编译器核心 v1.1.0（鸿蒙专用）
+ *   唯一编译目标：鸿蒙 ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
+ *   一份 .lnye 中文界面源码 → 词法 / 语法分析 → 语法树 →
+ *     · 生成 ArkTS + ArkUI 声明式页面（@Entry @Component struct）
+ *     · 组装可直接用 DevEco Studio 打开的工程（18 个文件）
+ *     · 附带一份「近似预览」用于编辑器内 iframe 渲染（不是编译产物）
+ *   中文属性 → ArkUI 修饰符（.width/.backgroundColor/.fontSize...）
+ *   点击里的 改文字/显示/隐藏/切换显示/改样式 → @State 状态变量
+ *   不认识的中文属性直接报错（带行列），不再静默丢弃
  *
- * v0.4 补齐「完整 Web 能力」：
- *   1. 完整 HTML：所有标准标签（英文原名直接写）+ 大量中文别名
- *   2. 完整 HTML 属性：name/id/alt/value/disabled/data- 前缀/aria- 前缀/on 事件 等全部直通
- *   3. 完整 CSS：任意英文 CSS 属性原样输出（不再受白名单限制）
- *      中文属性映射大幅扩充，中文值自动翻译（居中/弹性/定位/字重…）
- *   4. 完整 JS：js { } 块原样透传；事件支持 执行/改文字/改样式/显示/隐藏/
- *      存储/复制/刷新/后退/前进；原生 on* 事件属性直通
- *   5. 不认识的中文属性直接报错（带行列），不再静默丢弃
- *
- * 浏览器 / Node 通用：
- *   Node：  const { 编译 } = require('./核心.js')
- *   浏览器：window.LNYE.编译(源码)
- * ---------------------------------------------------------
- */
-
+ *   Node：  const { 编译鸿蒙 } = require('./核心.js')
+ *   浏览器：window.LNYE.编译鸿蒙(源码, { 应用名 })
+ * ============================================================ */
 /* =========================================================
  * 0. 基础定义
  * =======================================================*/
@@ -1009,7 +1001,7 @@ function 取块字段(块节点, 字段名, 上下文) {
   return 值转文本(解析值(项.值, 上下文.作用域));
 }
 
-function 事件代码(值, 上下文) {
+function 预览事件代码(值, 上下文) {
   if (!值 || 值.种类 !== '块') return '';
   const 语句 = [];
 
@@ -1064,14 +1056,14 @@ function 事件代码(值, 上下文) {
 }
 
 /* =========================================================
- * 4. 前端代码生成
+ * 4. 预览近似渲染（仅内部给鸿蒙预览用，不是编译目标）
  * =======================================================*/
 
-function 生成语句列表(语句列表, 上下文) {
-  return 语句列表.map((句) => 生成语句(句, 上下文)).filter(Boolean).join('\n');
+function 生成预览语句列表(语句列表, 上下文) {
+  return 语句列表.map((句) => 生成预览语句(句, 上下文)).filter(Boolean).join('\n');
 }
 
-function 生成语句(节点, 上下文) {
+function 生成预览语句(节点, 上下文) {
   if (节点.类型 === '文本') return 转义(插值(节点.值, 上下文.作用域));
   if (节点.类型 === '变量') {
     上下文.作用域[节点.名] = 节点.值;
@@ -1086,8 +1078,8 @@ function 生成语句(节点, 上下文) {
   if (节点.类型 === '条件') {
     const 左 = 解析值(节点.左, 上下文.作用域);
     const 右 = 节点.右 ? 解析值(节点.右, 上下文.作用域) : null;
-    if (比较(左, 节点.运算符, 右)) return 生成语句列表(节点.真体, 上下文);
-    if (节点.假体) return 生成语句列表(节点.假体, 上下文);
+    if (比较(左, 节点.运算符, 右)) return 生成预览语句列表(节点.真体, 上下文);
+    if (节点.假体) return 生成预览语句列表(节点.假体, 上下文);
     return '';
   }
 
@@ -1100,7 +1092,7 @@ function 生成语句(节点, 上下文) {
 
     for (let k = 0; k < 次数; k++) {
       if (节点.索引名) 上下文.作用域[节点.索引名] = { 种类: '数字', 值: k + 1 };
-      片段.push(生成语句列表(节点.体, 上下文));
+      片段.push(生成预览语句列表(节点.体, 上下文));
     }
 
     if (节点.索引名) {
@@ -1110,7 +1102,7 @@ function 生成语句(节点, 上下文) {
     return 片段.join('\n');
   }
 
-  if (节点.类型 === '元素') return 生成元素(节点, 上下文);
+  if (节点.类型 === '元素') return 生成预览元素(节点, 上下文);
   return '';
 }
 
@@ -1137,7 +1129,7 @@ function 展开属性(属性列表, 上下文, 已用) {
   return 前面.concat(后面);
 }
 
-function 生成元素(节点, 上下文) {
+function 生成预览元素(节点, 上下文) {
   let html标签 = 标签映射[节点.名];
   if (!html标签) {
     if (合法标签名.test(节点.名)) html标签 = 节点.名;
@@ -1184,7 +1176,7 @@ function 生成元素(节点, 上下文) {
       continue;
     }
     if (点击属性.has(名)) {
-      内联事件 = 事件代码(实际, 上下文);
+      内联事件 = 预览事件代码(实际, 上下文);
       continue;
     }
     if (名 === '地址' || 名 === '链接') {
@@ -1289,7 +1281,7 @@ function 生成元素(节点, 上下文) {
 
   if (原生style) 样式.push(原生style.replace(/;?\s*$/, ''));
 
-  子内容 = 生成语句列表(节点.子, 上下文);
+  子内容 = 生成预览语句列表(节点.子, 上下文);
 
   const 样式字符串 = 样式.length ? ` style="${样式.join(';')}"` : '';
   const 属性字符串 = 附加属性.length ? ' ' + 附加属性.join(' ') : '';
@@ -1303,7 +1295,7 @@ function 生成元素(节点, 上下文) {
   return `<${html标签}${属性字符串}${样式字符串}${事件字符串}>${内部}</${html标签}>`;
 }
 
-function 生成HTML文档(正文, 标题, 原生CSS, 原生JS) {
+function 生成预览文档(正文, 标题, 原生CSS, 原生JS) {
   const 额外样式 = (原生CSS || []).filter(Boolean).join('\n');
   const 额外脚本 = (原生JS || []).filter(Boolean).join('\n');
 
@@ -1352,162 +1344,7 @@ ${额外脚本 ? `<script>\n${额外脚本}\n</script>` : ''}
 }
 
 /* =========================================================
- * 5. 后端代码生成
- * =======================================================*/
-
-function 生成服务代码(服务节点, 上下文) {
-  let 端口 = 3000;
-  let 静态文件 = '';
-  let 服务名 = 'LNYE 服务';
-
-  for (const 项 of 服务节点.配置) {
-    const 实际 = 解析值(项.值, 上下文.作用域);
-    if (项.名 === '端口') 端口 = parseInt(值转文本(实际), 10) || 3000;
-    else if (项.名 === '静态') 静态文件 = 值转文本(实际);
-    else if (项.名 === '名称') 服务名 = 值转文本(实际);
-  }
-
-  const 路由条目 = [];
-
-  for (const 接口 of 服务节点.接口列表) {
-    let 方法 = 'GET';
-    let 返回体 = null;
-    let 类型 = 'text';
-
-    for (const 项 of 接口.配置) {
-      const 实际 = 解析值(项.值, 上下文.作用域);
-      if (项.名 === '方法') 方法 = 值转文本(实际).toUpperCase();
-      else if (项.名 === '返回') {
-        返回体 = 实际;
-        if (实际 && 实际.种类 === '块') 类型 = 'json';
-        else if (实际 && 实际.种类 === '数字') 类型 = 'json';
-      }
-    }
-
-    let 内容;
-    if (返回体 && 返回体.种类 === '块') {
-      const 对象 = {};
-      for (const 项 of 返回体.属性) {
-        对象[项.名] = 值转文本(解析值(项.值, 上下文.作用域));
-      }
-      内容 = 对象;
-    } else {
-      内容 = 值转文本(返回体);
-    }
-
-    路由条目.push({
-      键: `${方法} ${接口.路径}`,
-      类型,
-      内容,
-    });
-  }
-
-  const 路由JSON = JSON.stringify(
-    路由条目.reduce((acc, r) => { acc[r.键] = { 类型: r.类型, 内容: r.内容 }; return acc; }, {}),
-    null,
-    2
-  );
-
-  return `/**
- * ${服务名} · 由 LNYE 编译器自动生成
- * 启动：node 服务.js
- * 改代码请改 服务.lnye，不要直接改这个文件
- */
-
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-
-const 端口 = ${端口};
-const 静态文件 = ${JSON.stringify(静态文件)};
-
-const 路由表 = ${路由JSON};
-
-function 发JSON(res, 状态码, 对象) {
-  res.writeHead(状态码, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': '*',
-  });
-  res.end(JSON.stringify(对象));
-}
-
-function 发文本(res, 状态码, 文本) {
-  res.writeHead(状态码, {
-    'Content-Type': 'text/plain; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-  });
-  res.end(String(文本));
-}
-
-function 发静态文件(res) {
-  if (!静态文件) {
-    发文本(res, 404, '这个服务没有配置静态文件');
-    return;
-  }
-  const 路径 = path.join(process.cwd(), 静态文件);
-  fs.readFile(路径, (错, 数据) => {
-    if (错) {
-      发文本(res, 404, '找不到静态文件：' + 静态文件);
-      return;
-    }
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
-    });
-    res.end(数据);
-  });
-}
-
-const 服务 = http.createServer((req, res) => {
-  const 地址 = new URL(req.url, 'http://localhost');
-  const 键 = req.method + ' ' + 地址.pathname;
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-      'Access-Control-Allow-Headers': '*',
-    });
-    res.end();
-    return;
-  }
-
-  const 命中 = 路由表[键];
-  if (命中) {
-    let 体 = '';
-    req.on('data', (块) => (体 += 块));
-    req.on('end', () => {
-      const 结果 = typeof 命中.内容 === 'function'
-        ? 命中.内容({ 查询: Object.fromEntries(地址.searchParams), 请求体: 体 })
-        : 命中.内容;
-      if (命中.类型 === 'json') 发JSON(res, 200, 结果);
-      else 发文本(res, 200, 结果);
-    });
-    return;
-  }
-
-  if (地址.pathname === '/' || 地址.pathname === '/index.html') {
-    发静态文件(res);
-    return;
-  }
-
-  发JSON(res, 404, { 错误: '没有这个接口', 路径: 地址.pathname, 可用: Object.keys(路由表) });
-});
-
-服务.listen(端口, () => {
-  console.log('');
-  console.log('  ✅ ${服务名} 已启动');
-  console.log('  地址：http://localhost:' + 端口);
-  console.log('  接口：');
-  Object.keys(路由表).forEach((k) => console.log('    ' + k));
-  console.log('');
-});
-`;
-}
-
-/* =========================================================
- * 6. 编译入口
+ * 6. 统计节点
  * =======================================================*/
 
 function 统计节点(节点) {
@@ -1522,54 +1359,9 @@ function 统计节点(节点) {
   return 数;
 }
 
-function 编译(源码, 选项 = {}) {
-  const 开始 = Date.now();
-  const 记 = 词法分析(源码);
-  const 语法树 = new 解析器(记, 源码).解析程序();
-
-  const 上下文 = { 作用域: Object.create(null), 样式表: Object.create(null) };
-
-  const 服务节点 = 语法树.内容.find((n) => n.类型 === '服务');
-
-  if (服务节点) {
-    for (const 节点 of 语法树.内容) {
-      if (节点.类型 === '变量') 上下文.作用域[节点.名] = 节点.值;
-    }
-    const 代码 = 生成服务代码(服务节点, 上下文);
-    return {
-      类型: '后端',
-      代码,
-      token数: 记.length - 1,
-      node数: 统计节点(语法树),
-      耗时: Date.now() - 开始,
-    };
-  }
-
-  const 原生CSS = [];
-  const 原生JS = [];
-  for (const 节点 of 语法树.内容) {
-    if (节点.类型 === '原生块') {
-      if (节点.语言 === 'css') 原生CSS.push(节点.原文);
-      else 原生JS.push(节点.原文);
-    }
-  }
-
-  const 正文 = 生成语句列表(语法树.内容, 上下文);
-  const 页面标题 = 选项.标题 || 'LNYE 页面';
-
-  return {
-    类型: '前端',
-    html: 生成HTML文档(正文, 页面标题, 原生CSS, 原生JS),
-    token数: 记.length - 1,
-    node数: 统计节点(语法树),
-    耗时: Date.now() - 开始,
-  };
-}
-
 /* =========================================================
- * 7. 鸿蒙（ArkTS / ArkUI）目标
- *    LNYE 界面代码 → 鸿蒙原生声明式代码（.ets）
- *    和 Web 目标并列，同一个语法树，换一个代码生成器
+ * 7. 唯一编译目标：鸿蒙（ArkTS / ArkUI）
+ *    LNYE 界面代码 → 鸿蒙原生声明式代码（.ets）+ 完整 DevEco 工程
  * =======================================================*/
 
 // LNYE 标签 → ArkUI 组件
@@ -1628,6 +1420,9 @@ const 鸿蒙颜色名 = {
 
 // 鸿蒙工程用的应用图标（PNG8，192×192，内置以便生成可编译工程）
 const 鸿蒙图标BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAMAAABlApw1AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAIVBMVEUva/+Or/96oP9Def/+/v/Y4//I2P+jvf9Wh/+vxv9slv9/9XMhAAAAB3RJTUUH6gwPECElPSUNxwAAA2hJREFUeNrtm+uW2yAMhAMYMH7/B954c0NcAmT3IJEz34+09ZJWwyAhbPdyAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPB/qCv6/FCGO5TP4t9eLKnARgIcdzAfoKP4N8sdzQfEBqyowG8Uzx3QIGZL2blDGiNkAlgXkdpaJCvkaA+RLcCWxjAuorYARcb78iA+BYMOHJVBfGkwJsDEC4hkc1hDQByzpd9VH4cwUQAZfCQJfUgV8JpakgAuvWB5+tIBB3Yy4b91h6QBTyIPCCDxq8I1lkTW4Rd3fsQL5HblRN9Hktl+nAJoWWUrRXeiUPL1TFug58+VJAXvBNBAo5rpyutNmoD6RBsrx4O6ABo/LTf7JkZBVUBSqpLOLemPGE8HNQFJB5ptucnPmXa0uoDkCFZoetJDmu7+J2cISE4wxTXuto5BPAKOnvjzc5plOeEUBKSdRi1DTXbS5DAhE2CKB+Be5puQCfhT/AzlNBOgP46exYBCDtB+v2FIKPXbzALi24jWuPcCfHziYdmPcwFRFbrurw0HfNwWsZyQCwKeQZ/9QUOAik6dE4to40xpoxXRdOBVeCdmsH8fVXCvCW3kwC1tw2QDWg6EfSuf4MsO3P/Cmf1oy4GLe/U1xpjfj/PX6Pf3Pz9G7XZqG9Fy4CL9+UtTgHSWF9DMAeks78DyAg7/IG49w+Mi013/z4gExDvRrkbhuq9SEdC+A5/CtXV8k4D48vjBUoCAvznAlfnftIRiAcsvoeUFLL+EIIBbACXqmOgro3Z1Ad/kAFP8/+eAIAG7Cslt2h4HZLTTZ+yF+fQdDgjIgeBq87lIFapXdcEO7BUBtDkW6YA5VKjfue0UwOWA9q794KJHAI8DWwf0JSZhDvQ8Cab3tqpJzOOAGxYgzAHfDN8GXfuGBAHvj4vW66wrSBzYzf3RzMEjYK8G71Q5DOpA+fsze6HyqlH1OUwcKCbRxPizMuT88X7+EgEHtwByT73nXbc0iQuFeOr/TtTPWtO5cNMyWqhjU19U2c90HbmXmQoopPHc88xoycs2MstqwDjZRpa+NCr9qVrmgFpq/gsC4iRwXO/sDpD3Qu5KCEFp6W9V3Kh2o6vgVxfwTQ5IL5hlvsmBNQXo8ET8ngUAAAAAAAAAAAAAAAAAAAAAAEA2P6GMRX2+srbhAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTE1VDE2OjMzOjM2KzAwOjAwMCHG4AAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0xNVQxNjozMzozNiswMDowMEF8flwAAAAASUVORK5CYII=';
+
+// 本地图片资源的占位图（64×64 浅灰，先生成占位保证工程能编译，用户按导入说明替换成原图）
+const 鸿蒙占位PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABlBMVEXc4+////8hTa/oAAAAAWJLR0QB/wIt3gAAAAd0SU1FB+oMDxEHBypZpTAAAAAPSURBVCjPY2AYBaOAfAAAAkAAAYzFq3cAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTItMTVUMTc6MDc6MDcrMDA6MDBVRtVJAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEyLTE1VDE3OjA3OjA3KzAwOjAwJBtt9QAAAABJRU5ErkJggg==';
 
 /* ---------- 7.1 鸿蒙小工具 ---------- */
 
@@ -1848,6 +1643,19 @@ function 元素样式值(元素, 上下文, css名) {
   return 结果;
 }
 
+// 改样式 用：颜色类属性统一转成可被 ArkUI 字符串颜色接受的写法（#RRGGBB / #AARRGGBB）
+const 鸿蒙颜色属性 = new Set(['color', 'background-color', 'border-color',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color']);
+function 鸿蒙状态值(css, 值) {
+  const t = String(值 == null ? '' : 值);
+  if (!鸿蒙颜色属性.has(css)) return t;
+  if (t.trim() === 'transparent') return '#00000000';
+  const c = 鸿蒙颜色(t);
+  if (!c) return t;
+  if (c === 'Color.Transparent') return '#00000000';
+  return c.replace(/^'|'$/g, '');
+}
+
 /* ---------- 7.2 交互状态预扫描（改文字 / 显示隐藏 / 改样式） ---------- */
 
 function 收集鸿蒙状态(列表, 上下文, 信息) {
@@ -1900,7 +1708,7 @@ function 收集鸿蒙状态(列表, 上下文, 信息) {
             const 原元素 = 索引[目标];
             const 初值 = 原元素 ? 元素样式值(原元素, 上下文, css) : '';
             if (!信息.样式状态[键]) 信息.样式状态[键] = Object.create(null);
-            信息.样式状态[键][css] = 初值 || 值2;
+            信息.样式状态[键][css] = (初值 && 鸿蒙状态值(css, 初值)) || 鸿蒙状态值(css, 值2);
           }
         }
       }
@@ -1948,7 +1756,7 @@ function 生成鸿蒙事件(块值, 上下文) {
       const 属性名 = 取块字段(项.值, '属性', 上下文);
       const 值2 = 取块字段(项.值, '值', 上下文);
       const css = 样式映射[属性名] || 属性名;
-      语句.push('this.样式_' + 鸿蒙标识(目标) + '_' + 鸿蒙标识(css) + ' = ' + js字符串(值2));
+      语句.push('this.样式_' + 鸿蒙标识(目标) + '_' + 鸿蒙标识(css) + ' = ' + js字符串(鸿蒙状态值(css, 值2)));
     } else if (名 === '存储' || 名 === '存') {
       const 存储键 = 取块字段(项.值, '键', 上下文);
       const 存储值 = 取块字段(项.值, '值', 上下文);
@@ -2415,13 +2223,13 @@ function 鸿蒙导入说明(选项, 信息) {
 - 模块配置：\`entry/src/main/module.json5\`
 - 图标：\`entry/src/main/resources/base/media/icon.png\`、\`startIcon.png\`（已内置，能直接编译）
 
-## 三、本地图片要手动拷一次
+## 三、本地图片（已自动放占位图，换成原图即可）
 
-鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。对应关系：
+鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。工程里已经为每张本地图放了一张**占位图**（保证工程能直接编译通过），你只要把原图按下面的名字放进去覆盖掉占位图就行：
 
 ${媒体行}
 
-拷进去的时候**文件名必须和上面写的一模一样**，代码里是 \`$r('app.media.名字')\`。网络图（http/https）不用拷，直接联网加载。
+覆盖时**文件名必须和上面写的一模一样**（小写、扩展名可保留原样但建议统一 png），代码里是 \`$r('app.media.名字')\`。网络图（http/https）不用拷，直接联网加载；工程已在 module.json5 里声明 \`ohos.permission.INTERNET\` 权限。
 
 ## 四、没转过去的属性 / 需要注意的点
 
@@ -2536,8 +2344,7 @@ export default {
     }
   ],
   "targets": [
-    { "name": "default" },
-    { "name": "ohosTest" }
+    { "name": "default" }
   ]
 }
 `);
@@ -2584,9 +2391,14 @@ export default {
         "skills": [
           {
             "entities": ["entity.system.home"],
-            "actions": ["action.system.home"]
+            "actions": ["ohos.want.action.home"]
           }
         ]
+      }
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
       }
     ]
   }
@@ -2611,6 +2423,11 @@ export default {
 
   加图('entry/src/main/resources/base/media/icon.png');
   加图('entry/src/main/resources/base/media/startIcon.png');
+  // 本地图片占位：$r('app.media.xxx') 必须有同名资源才能编译通过，先放占位图，用户按说明替换成原图
+  信息.媒体.forEach(function (m) {
+    const 已加 = 文件.some(function (f) { return f.路径 === 'entry/src/main/resources/base/media/' + m.资源名 + '.png'; });
+    if (!已加) 文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.png', base64: 鸿蒙占位PNG });
+  });
 
   加('entry/src/main/ets/pages/' + 选项.页面名 + '.ets', 页面代码);
 
@@ -2661,21 +2478,13 @@ function 编译鸿蒙(源码, 选项) {
 
   const 服务节点 = 语法树.内容.find(function (n) { return n.类型 === '服务'; });
   if (服务节点) {
-    throw new 编译错误('鸿蒙目标只编译界面。文件里不要写 服务 { }，后端请单独放一个 Web 目标的 .lnye', 服务节点.行 || 1, 1);
+    throw new 编译错误('LNYE 鸿蒙编译器只编译界面，不支持 服务 { }（那是已移除的旧网页后端写法）', 服务节点.行 || 1, 1);
   }
 
-  // 预览用的近似 HTML（复用 Web 后端，用独立上下文避免互相污染）
+  // 预览（近似）：用同一棵语法树渲染一份界面示意，仅用于编辑器内 iframe 显示，不是编译产物
   const 预览上下文 = { 作用域: Object.create(null), 样式表: Object.create(null) };
-  const 原生CSS = [];
-  const 原生JS = [];
-  for (const 节点 of 语法树.内容) {
-    if (节点.类型 === '原生块') {
-      if (节点.语言 === 'css') 原生CSS.push(节点.原文);
-      else 原生JS.push(节点.原文);
-    }
-  }
-  const 预览正文 = 生成语句列表(语法树.内容, 预览上下文);
-  const 预览html = 生成HTML文档(预览正文, 选项.标题 || 'LNYE 鸿蒙页', 原生CSS, 原生JS);
+  const 预览正文 = 生成预览语句列表(语法树.内容, 预览上下文);
+  const 预览html = 生成预览文档(预览正文, 选项.标题 || 'LNYE 鸿蒙页', [], []);
 
   // ArkTS 上下文
   const 上下文 = { 作用域: Object.create(null), 样式表: Object.create(null) };
@@ -2789,8 +2598,8 @@ ${根代码}
   };
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { 编译, 编译鸿蒙, 词法分析, 解析器, 编译错误 };
+  module.exports = { 编译鸿蒙, 词法分析, 解析器, 编译错误 };
 }
 if (typeof window !== 'undefined') {
-  window.LNYE = { 编译, 编译鸿蒙, 词法分析, 解析器, 编译错误, 样式映射, 值翻译表, 标签映射, 自闭合标签, 原生HTML属性, 布尔HTML属性, 长度属性, 鸿蒙组件表 };
+  window.LNYE = { 编译鸿蒙, 词法分析, 解析器, 编译错误, 样式映射, 值翻译表, 标签映射, 自闭合标签, 原生HTML属性, 布尔HTML属性, 长度属性, 鸿蒙组件表 };
 }

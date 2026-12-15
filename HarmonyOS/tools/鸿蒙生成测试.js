@@ -1,10 +1,11 @@
 /**
  * LNYE 鸿蒙后端测试（Node，无浏览器）
- * 运行（仓库根目录）：node HarmonyOS/tools/鸿蒙生成测试.js
+ * 运行：cd 02 && node 鸿蒙/测试.js
  */
 const fs = require('fs');
 const path = require('path');
-const { 编译鸿蒙, 编译 } = require(path.join(__dirname, '..', '..', '核心.js'));
+const 核心 = require(path.join(__dirname, '..', '..', '核心.js'));
+const { 编译鸿蒙 } = 核心;
 
 let 通过 = 0;
 let 失败 = 0;
@@ -34,7 +35,7 @@ const 源 = fs.readFileSync(path.join(__dirname, '示例.lnye'), 'utf8');
   断言(r.ets.indexOf('Column() {') >= 0, '应生成 Column');
   断言(r.ets.indexOf('Row({ space: 12 })') >= 0, '行 + 间隔 应生成 Row({space})');
   断言(r.ets.indexOf("Image($r('app.media.tou'))") >= 0, '本地图应转 $r(app.media.tou)');
-  断言(r.ets.indexOf("Image('https://aka.doubaocdn.com/s/7nR84WQ9mD')") >= 0, '网络图应保留 URL');
+  断言(r.ets.indexOf("Image('https://aka.doubaocdn.com/s/1kNiresmCa')") >= 0, '网络图应保留 URL');
   断言(r.ets.indexOf('TextInput({ placeholder: "输入昵称" })') >= 0, '输入框应生成 TextInput + 占位');
   断言(r.ets.indexOf('List() {') >= 0 && r.ets.indexOf('ListItem() {') >= 0, '列表应生成 List/ListItem');
   断言(r.ets.indexOf('promptAction.showToast({ message: "你好，鸿蒙" })') >= 0, '提示应转 Toast');
@@ -187,14 +188,55 @@ const 源 = fs.readFileSync(path.join(__dirname, '示例.lnye'), 'utf8');
   断言(r.ets.indexOf('条件成立') >= 0, '条件为真应输出内容');
 });
 
-// ---------- 8. Web 后端回归 ----------
-组('8. Web 后端不受影响', () => {
-  const r = 编译(源, { 标题: '回归' });
-  断言(r.类型 === '前端', 'Web 编译类型仍为 前端');
-  断言(r.html.indexOf('<!DOCTYPE html>') >= 0, 'Web 仍输出 HTML 文档');
-  断言(r.html.indexOf('@Entry') < 0 && r.html.indexOf('struct ') < 0 && r.html.indexOf("$r('app.media") < 0, 'Web 输出不应混入 ArkTS 代码');
-  断言(r.html.indexOf('<img') >= 0, 'Web 仍输出 img 标签');
-  断言(r.html.indexOf('margin-top:6px') >= 0 || r.html.indexOf('margin-top:6') >= 0, '上=6 应变成 margin-top，和鸿蒙一致');
+// ---------- 8. 只保留鸿蒙目标 / 工程可编译性 ----------
+组('8. 仅鸿蒙目标 + DevEco 可编译性', () => {
+  // 网页后端已移除：核心只暴露 编译鸿蒙
+  断言(typeof 核心.编译 === 'undefined', '不应再导出 Web 的 编译()');
+  断言(typeof 核心.编译鸿蒙 === 'function', '应导出 编译鸿蒙');
+  断言(Object.keys(核心).indexOf('编译鸿蒙') >= 0, '核心导出列表含 编译鸿蒙');
+
+  const r = 编译鸿蒙(源, { 应用名: '测试应用', 包名: 'com.lain.demo', 页面名: 'Index' });
+
+  // module.json5：联网权限 + 桌面入口 action
+  const mod文件 = r.文件.find((f) => f.路径 === 'entry/src/main/module.json5');
+  const mod = JSON.parse(mod文件.文本);
+  断言(Array.isArray(mod.module.requestPermissions) && mod.module.requestPermissions.some((p) => p.name === 'ohos.permission.INTERNET'),
+    'module.json5 必须声明 ohos.permission.INTERNET（网络图/请求需要）');
+  断言(mod.module.abilities[0].skills[0].actions[0] === 'ohos.want.action.home',
+    'skills.actions 应为 ohos.want.action.home（否则桌面不显示入口）');
+  断言(mod.module.abilities[0].skills[0].entities[0] === 'entity.system.home', 'entities 应为 entity.system.home');
+
+  // build-profile：不引用不存在的 ohosTest target
+  const bp = JSON.parse(r.文件.find((f) => f.路径 === 'entry/build-profile.json5').文本);
+  断言(!bp.targets.some((t) => t.name === 'ohosTest'), 'entry/build-profile.json5 不应包含 ohosTest target');
+
+  // 本地图占位：$r('app.media.tou') 必须有同名资源文件，否则 DevEco 编译报 resource not found
+  const 图 = r.文件.find((f) => f.路径 === 'entry/src/main/resources/base/media/tou.png');
+  断言(!!图 && !!图.base64, '本地图 tou 应有占位资源文件 media/tou.png');
+  断言(!!图 && Buffer.from(图.base64, 'base64').slice(0, 8).toString('hex') === '89504e470d0a1a0a', '占位图应是标准 PNG');
+  断言(r.文件.some((f) => f.路径 === 'entry/src/main/resources/base/media/icon.png'), 'icon.png 必须在');
+  断言(r.文件.some((f) => f.路径 === 'entry/src/main/resources/base/media/startIcon.png'), 'startIcon.png 必须在');
+
+  // 导入说明提到占位图与权限
+  const 说明 = r.文件.find((f) => f.路径 === '鸿蒙导入说明.md').文本;
+  断言(说明.indexOf('占位图') >= 0, '导入说明应说明占位图替换');
+  断言(说明.indexOf('ohos.permission.INTERNET') >= 0, '导入说明应提到联网权限');
+
+  // 预览（内部近似渲染）仍应存在且包含内容
+  断言(typeof r.预览html === 'string' && r.预览html.indexOf('玲语言') >= 0, '应产出近似预览供编辑器显示');
+  断言(r.预览html.indexOf('@Entry') < 0, '预览不应混入 ArkTS 代码');
+});
+
+// ---------- 9. 改样式 @State ----------
+组('9. 改样式状态', () => {
+  const src = `<页面> {
+  <文字> { 名称 = "标题"; 文字 = "旧"; 颜色 = "#111111" }
+  <按钮> { 文字 = "改"; 点击 = { 改样式 = { 目标 = "标题"; 属性 = "颜色"; 值 = "red" } } }
+}</页面>`;
+  const r = 编译鸿蒙(src, {});
+  断言(r.ets.indexOf('@State 样式_标题_color: string = "#111111"') >= 0, '样式状态初值应取原颜色');
+  断言(r.ets.indexOf('.fontColor(this.样式_标题_color)') >= 0, '目标应绑定样式状态');
+  断言(r.ets.indexOf('this.样式_标题_color = "#FF0000"') >= 0, '改样式的颜色值应转成 ArkUI 认识的十六进制');
 });
 
 console.log('\n========== 结果 ==========');

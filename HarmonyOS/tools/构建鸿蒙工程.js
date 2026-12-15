@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * 构建鸿蒙工程
- * 用法（在仓库根目录执行）：
- *   node HarmonyOS/tools/构建鸿蒙工程.js HarmonyOS/tools/示例.lnye ./生成工程 "我的鸿蒙应用"
- * 也可在 HarmonyOS/tools/ 目录内：node 构建鸿蒙工程.js 示例.lnye ./生成工程 "我的鸿蒙应用"
+ * 用法：node 构建鸿蒙工程.js <输入.lnye> [输出目录] [应用名] [页面名]
+ * 例：  node 构建鸿蒙工程.js ../示例.lnye ./生成工程 "我的鸿蒙应用"
  *
  * 输出：一个可以直接用 DevEco Studio 打开的完整工程目录。
  */
@@ -43,7 +42,7 @@ console.log('  ✅ 鸿蒙工程已生成');
 console.log('  目录：' + 输出目录);
 console.log('  文件：' + 结果.文件.length + ' 个，节点 ' + 结果.node数 + '，耗时 ' + 结果.耗时 + 'ms');
 if (结果.媒体.length) {
-  console.log('  本地图片（记得拷进 entry/src/main/resources/base/media）：');
+  console.log('  本地图片（已放占位图，按下面名字用原图覆盖 entry/src/main/resources/base/media/ 里的文件）：');
   结果.媒体.forEach(function (m) { console.log('    ' + m.原路径 + ' → ' + m.资源名 + '.png'); });
 }
 if (结果.警告.length) {

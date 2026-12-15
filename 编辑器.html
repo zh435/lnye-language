@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>LNYE 编译器</title>
+<title>LNYE 鸿蒙编译器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%233b6ef6%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%237c3aed%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2745%27%20font-size%3D%2736%27%20text-anchor%3D%27middle%27%20fill%3D%27white%27%20font-family%3D%27sans-serif%27%20font-weight%3D%27bold%27%3E%E7%8E%B2%3C%2Ftext%3E%3C%2Fsvg%3E">
 <style>
   :root {
@@ -289,8 +289,6 @@
     .topbar { flex-wrap: wrap; height: auto; row-gap: 4px; padding-bottom: 6px; }
     .crumb { flex: 1 1 120px; }
     .top-actions { gap: 3px; }
-    .p-target { order: 9; flex-basis: 100%; justify-content: flex-start; padding: 2px; }
-    .p-tg { padding: 5px 12px; font-size: 12px; }
     .tbtn { padding: 6px 7px; }
     .tbtn.icon { padding: 6px; }
     #sb-保存文字 { display: none; }
@@ -330,9 +328,6 @@
     background: transparent; color: var(--次要);
   }
   .p-tab.active { background: var(--主色浅); color: var(--主色); border-color: #d3e0ff; font-weight: 600; }
-  .p-target { display: flex; gap: 2px; padding: 2px; background: #eef2f9; border-radius: 9px; flex: none; }
-  .p-tg { border: 0; background: transparent; font-family: inherit; font-size: 12px; color: #64748b; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
-  .p-tg.active { background: #fff; color: var(--主色); font-weight: 600; box-shadow: 0 1px 3px rgba(31,36,48,.12); }
   #鸿蒙条 { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; color: #7c4a03; background: #fff8e6; border-bottom: 1px solid #ffe2a8; }
   #鸿蒙条[hidden] { display: none; }
   .preview-status { flex: 1; min-width: 0; font-size: 11.5px; color: var(--次要); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
@@ -558,13 +553,9 @@
     <header class="topbar">
       <button class="tbtn icon" id="项目按钮" title="切换项目"><span data-ico="menu" class="ic-slot"></span></button>
       <div class="crumb">
-        <span class="crumb-root" id="面包屑根">LNYE 编译器</span>
+        <span class="crumb-root" id="面包屑根">LNYE 鸿蒙编译器</span>
         <span class="crumb-sep" id="面包屑分隔" hidden>/</span>
         <span class="crumb-file" id="面包屑文件" hidden>未命名.lnye</span>
-      </div>
-      <div class="p-target" title="编译目标：网页 HTML / 鸿蒙 ArkTS">
-        <button class="p-tg active" data-目标="web">网页</button>
-        <button class="p-tg" data-目标="harmony">鸿蒙</button>
       </div>
       <div class="top-actions">
         <label class="switch" title="输入后自动编译">
@@ -597,7 +588,7 @@
           <div class="code-scroll" id="代码滚动">
             <div class="current-line" id="当前行高亮"></div>
             <pre class="code-highlight" id="高亮层" aria-hidden="true"></pre>
-            <textarea id="代码" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="在这里写 LNYE 代码，例如：&#10;<div>{ 宽=300px; 背景=palegreen; 文字=&quot;你好&quot; }</div>"></textarea>
+            <textarea id="代码" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="在这里写 LNYE 代码，例如：&#10;<页面> { <文字> { 文字 = &quot;你好，鸿蒙&quot; } } </页面>"></textarea>
             <div id="联想层" class="联想层" hidden></div>
             <div id="联想镜像" class="联想镜像" aria-hidden="true"></div>
           </div>
@@ -617,11 +608,10 @@
             <button class="p-tab active" data-面板="预览">预览</button>
             <button class="p-tab" data-面板="代码">生成代码</button>
           </div>
-          <button class="tbtn" id="导出HTML" title="导出图片全部内联的单文件 HTML（离线可看）"><span data-ico="download" class="ic-slot"></span>HTML</button>
-          <button class="tbtn" id="导出鸿蒙" hidden title="导出 DevEco Studio 工程（zip）"><span data-ico="download" class="ic-slot"></span>鸿蒙工程</button>
+          <button class="tbtn" id="导出鸿蒙" title="导出 DevEco Studio 工程（zip）"><span data-ico="download" class="ic-slot"></span>鸿蒙工程</button>
           <div class="preview-status" id="状态">就绪</div>
         </div>
-        <div id="鸿蒙条" hidden><span data-ico="code" class="ic-slot"></span><span id="鸿蒙条文字">鸿蒙预览（近似）：界面按 ArkUI 规则排的，真正效果要用 DevEco 跑。点右上「鸿蒙工程」导出 .ets 工程。</span></div>
+        <div id="鸿蒙条"><span data-ico="code" class="ic-slot"></span><span id="鸿蒙条文字">鸿蒙预览（近似）：界面按 ArkUI 规则排的，真正效果要用 DevEco Studio 跑。点右上「鸿蒙工程」导出 .ets 工程 zip。</span></div>
         <div class="preview-body">
           <iframe id="预览" title="预览"></iframe>
           <pre id="代码输出" hidden></pre>
@@ -629,9 +619,9 @@
             <div class="提示卡">
               <h3>还没有可预览的内容</h3>
               <p>在「代码」页写好 LNYE 代码后，点底部 <code>▶ 编译预览</code>，或按 <code>Ctrl + Enter</code>。</p>
-              <p>支持两种写法，可混用：</p>
-              <p><code>&lt;div&gt;{ 宽=300px; 文字="你好" }&lt;/div&gt;</code><br>（中文块写法）</p>
-              <p><code>&lt;div class="box" style="color:red"&gt;你好&lt;/div&gt;</code><br>（标准 HTML 写法）</p>
+              <p>写一个页面：</p>
+              <p><code>&lt;页面&gt; { &lt;文字&gt; { 文字 = "你好，鸿蒙"; 字号 = 20 } }&lt;/页面&gt;</code></p>
+              <p>编译产物是 ArkTS / ArkUI（.ets），点预览条 <b>鸿蒙工程</b> 导出 DevEco 工程 zip。</p>
             </div>
           </div>
         </div>
@@ -686,7 +676,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v1.0.0</span>
+        <span class="sb-item" id="sb-版本">v1.0.3</span>
       </div>
     </footer>
   </div>
@@ -702,7 +692,7 @@
     <div class="p-head">
       <div>
         <div class="p-title">项目资源管理器</div>
-        <div class="p-sub">LAIN 玲音 · 领樾科技 · LNYE 编译器</div>
+        <div class="p-sub">LAIN 玲音 · 领樾科技 · LNYE 鸿蒙编译器</div>
       </div>
       <button class="p-close" id="项目关闭" data-pclose title="关闭"><span data-ico="close" class="ic-slot"></span></button>
     </div>
@@ -726,113 +716,92 @@
 
 <script type="text/plain" id="默认源码">
 // ============================================
-// LNYE 示例源码 v0.6
-// 在「代码」页写代码，切到「预览」页看效果
-// 中文语法 + 原生 HTML/CSS/JS 可以混用
-// 点右上角「📖 手册」看全部属性清单
+// LNYE 鸿蒙示例 v1.0.3
+// 在「代码」页写代码，切到「预览」页看近似效果
+// 编译产物：ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
+// 属性写进 { } 里；<标签 属性="值"> 后面不能再跟 { }
 // ============================================
+让 主色 = "#2F6BFF"
 
-让 主色 = "#3B6EF6"
-
-// 原生 CSS 块：标准 CSS 原样塞进 <style>
-css {
-  .发光 { box-shadow: 0 0 22px rgba(59,110,246,.45); }
-  .渐变底 { background: linear-gradient(135deg,#3b6ef6,#7c3aed); }
-}
-
-// 原生 JS 块：标准 JS 原样塞进页面脚本标签
-js {
-  function 打招呼() { alert("来自 js 块的问候！"); }
-}
-
-样式 卡片 {
-  背景 = "#FFFFFF";
+样式 白卡 {
+  背景色 = "#FFFFFF";
   圆角 = 16;
-  内边距 = 20;
-  阴影 = "0 8px 24px rgba(27,45,94,.08)";
+  内边距 = 16;
+  边框 = "1px solid #E6EAF2";
+  阴影 = "0 6px 18px rgba(31,36,48,0.08)";
 }
 
 <页面> {
-  最大宽 = 560;
+  宽 = "100%";
+  背景色 = "#F4F6FA";
+  内边距 = 20;
 
-  // ① 标题：中文居中 + 中文变量
-  <卡片> {
-    用 = 卡片;
-    文字对齐 = 居中;
-    <标题1> { 文字 = "LNYE 玲语言 v0.6"; 字号 = 26; 颜色 = "$主色"; }
-    <段落> { 文字 = "中文语法和原生 HTML/CSS/JS 现在能完整混用"; 颜色 = "#6B7280"; }
-  }
+  <行> {
+    宽 = "100%";
+    间隔 = 12;
+    交叉轴对齐 = "center";
 
-  // ② 弹性居中 + 长=高度 + 英文原生 CSS
-  <卡片> {
-    用 = 卡片;
-    弹性 = 居中;
-    长 = 120;
-    背景 = "lightgreen";
-    圆角 = 16;
-    <文字> { 文字 = "弹性 = 居中，长 = 高度"; 字号 = 19; }
-  }
-
-  // ③ 网格布局：英文 CSS 直通
-  <卡片> {
-    用 = 卡片;
-    文字 = "网格布局（英文 CSS 直接写）";
-    显示 = 网格;
-    grid-template-columns = "1fr 1fr 1fr";
-    间隔 = 10;
-    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "1" }
-    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "2" }
-    <卡片> { 背景 = "#EEF2FF"; 圆角 = 10; 内边距 = 14; 文字对齐 = 居中; 文字 = "3" }
-  }
-
-  // ④ 原生 HTML 属性 + 新事件动作
-  <卡片> {
-    用 = 卡片;
-    类名 = "发光";
-    id = "主卡片";
-    name = "main-card";
-    data-id = "card-1";
-    aria-label = "演示卡片";
-    文字对齐 = 居中;
-
-    <段落> { id = "状态文字"; 文字 = "点下面按钮试试"; 颜色 = "#334155"; }
-
-    <按钮> {
-      文字 = "改文字";
-      背景 = "$主色"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
-      点击 = { 改文字 = { 目标 = "状态文字"; 内容 = "文字被改了！" } };
-    }
-    <按钮> {
-      文字 = "变红";
-      背景 = "#EF4444"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
-      点击 = { 改样式 = { 目标 = "状态文字"; 属性 = "color"; 值 = "red" } };
-    }
-    <按钮> {
-      文字 = "调用 js 块";
-      背景 = "#7C3AED"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
-      点击 = { 执行 = "打招呼()" };
+    <列> {
+      <文字> { 文字 = "玲语言 · 鸿蒙版"; 字号 = 22; 字重 = "bold"; 颜色 = "#1F2430" }
+      <文字> { 文字 = "同一份代码，编译成 ArkTS"; 字号 = 13; 颜色 = "#7A8494"; 上 = 6 }
     }
   }
 
-  // ⑤ 表单：原生 HTML 属性（布尔属性裸写）
   <卡片> {
-    用 = 卡片;
-    文字 = "表单元素";
-    <输入框> {
-      类型 = "text";
-      name = "昵称";
-      placeholder = "输入你的名字";
-      maxlength = 12;
-      内边距 = 12;
-      圆角 = 10;
-      边框 = "1px solid #D8DEE9";
+    用 = "白卡";
+    上 = 18;
+
+    <标题2> { 文字 = "今天做了什么"; 字号 = 17; 下 = 10 }
+    <文字> { 文字 = "中文属性直接映射成 ArkUI 属性"; 字号 = 14; 行高 = 22; 颜色 = "#4A5568" }
+    <图片> {
+      地址 = "https://aka.doubaocdn.com/s/1kNiresmCa";
       宽 = "100%";
+      高 = 160;
+      圆角 = 12;
+      上 = 12;
     }
-    <按钮> {
-      文字 = "保存到本地";
-      背景 = "#16A34A"; 颜色 = "#FFFFFF"; 圆角 = 10; 内边距 = 12;
-      点击 = { 存储 = { 键 = "昵称"; 值 = "LNYE用户" }; 提示 = "已保存" };
-    }
+  }
+
+  <列表> {
+    宽 = "100%";
+    上 = 14;
+    <项> { <文字> { 文字 = "第一项"; 字号 = 15; 内边距 = 10 } }
+    <项> { <文字> { 文字 = "第二项"; 字号 = 15; 内边距 = 10 } }
+  }
+
+  <输入框> {
+    占位 = "输入昵称";
+    宽 = "100%";
+    上 = 14;
+    高 = 44;
+    圆角 = 10;
+    背景色 = "#FFFFFF";
+  }
+
+  <按钮> {
+    文字 = "点我打招呼";
+    背景色 = $主色;
+    颜色 = "white";
+    字号 = 16;
+    高 = 46;
+    宽 = "100%";
+    圆角 = 12;
+    上 = 14;
+    点击 = { 提示 = "你好，鸿蒙" }
+  }
+
+  <行> {
+    间隔 = 10;
+    上 = 10;
+    <按钮> { 文字 = "显示/隐藏"; 点击 = { 切换显示 = "面板" } }
+    <按钮> { 文字 = "改标题"; 点击 = { 改文字 = { 目标 = "标题"; 内容 = "标题被改掉了" } } }
+  }
+
+  <卡片> {
+    用 = "白卡";
+    名称 = "面板";
+    上 = 12;
+    <文字> { 名称 = "标题"; 文字 = "我是可以切换的面板"; 字号 = 15 }
   }
 }
 </script>
@@ -922,7 +891,6 @@ js {
   const 错误条 = $('错误条');
   const 预览 = $('预览');
   const 代码输出 = $('代码输出');
-  let 上次编译HTML = ''; // v0.9：最近一次编译的原始 HTML（导出全内联时用）
   const 状态 = $('状态');
   const 提示 = $('提示');
   const 自动编译 = $('自动编译');
@@ -963,7 +931,7 @@ js {
     if (sb圆点) sb圆点.className = 'sb-dot' + (类型 === 'err' ? ' err' : (类型 === 'dirty' ? ' dirty' : ''));
   }
   function 设面包屑(项目名, 文件名) {
-    if (面包屑根) 面包屑根.textContent = 项目名 || 'LNYE 编译器';
+    if (面包屑根) 面包屑根.textContent = 项目名 || 'LNYE 鸿蒙编译器';
     if (面包屑分隔) 面包屑分隔.hidden = !文件名;
     if (面包屑文件) { 面包屑文件.hidden = !文件名; 面包屑文件.textContent = 文件名 || ''; }
   }
@@ -1015,7 +983,7 @@ js {
   }
 
   // ---------- 语法高亮（单次扫描，占位保护） ----------
-  const 高亮词 = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[a-zA-Z][\w-]*|\/?>)|(\b(?:让|如果|否则|重复|次|用|服务|css|js|脚本|样式|返回|方法|接口|点击|单击|点击动作|提示|弹窗|消息|打开|跳转|请求|切换显示|切换|显示|隐藏|执行|调用|脚本|改文字|设置文字|改样式|设置样式|存储|存|读取存储|读存储|复制|刷新|后退|前进|真|假|是|否|和|或|不|等于|不等于|大于|小于|大于等于|小于等于|加|减|乘|除)\b)|([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?=\s*[:=]))|(-?\d+(?:\.\d+)?(?:px|%|em|rem|vh|vw|deg|s|ms)?)|([a-zA-Z-]+(?=\())/g;
+  const 高亮词 = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[a-zA-Z][\w-]*|\/?>)|(\b(?:让|如果|否则|重复|次|用|样式|点击|单击|点击动作|提示|弹窗|消息|打开|跳转|请求|切换显示|切换|显示|隐藏|改文字|设置文字|改样式|设置样式|存储|存|读取存储|读存储|复制|刷新|后退|前进|真|假|是|否|和|或|不|等于|不等于|大于|小于|大于等于|小于等于|加|减|乘|除)\b)|([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?=\s*[:=]))|(-?\d+(?:\.\d+)?(?:px|%|em|rem|vh|vw|deg|s|ms)?)|([a-zA-Z-]+(?=\())/g;
   function 高亮代码() {
     if (!高亮层) return;
     const 原文 = 代码.value;
@@ -1779,73 +1747,47 @@ js {
     }
   }
 
-  function 编译() {
+  function 编译(主动) {
     const 源码 = 代码.value;
     if (!源码.trim()) {
       显示错误('代码是空的，先写点东西再编译。');
       设状态('代码为空', 'err');
       提示.style.display = 'flex';
       提示.querySelector('.提示卡 h3').textContent = '代码是空的';
-      提示.querySelector('.提示卡 p').textContent = '在代码页写一段 LNYE，例如 <div>{ 文字="你好" }</div>，然后点编译。';
+      提示.querySelector('.提示卡 p').textContent = '在「代码」页写一段 LNYE，例如 <页面> { <文字> { 文字="你好，鸿蒙" } } </页面>，然后点编译。';
       return;
     }
-    let 结果;
+    let 鸿;
     try {
-      结果 = window.LNYE.编译(源码, { 标题: 'LNYE 编辑器' });
+      const 文件名 = (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE';
+      鸿 = window.LNYE.编译鸿蒙(源码, { 标题: 'LNYE 编辑器', 应用名: 文件名 + ' · 鸿蒙' });
     } catch (err) {
       上次成功 = false;
       显示错误(err.信息 ? ('第 ' + err.行 + ' 行第 ' + err.列 + ' 列：' + err.信息) : (err.message || String(err)));
-      设状态('编译失败', 'err');
+      设状态('鸿蒙编译失败', 'err');
       if (window.LNYE项目回调 && window.LNYE项目回调.onError) window.LNYE项目回调.onError(err.message || String(err));
       return;
     }
     显示错误('');
     上次成功 = true;
-
-    // ---- 鸿蒙目标：编译成 ArkTS / ArkUI 工程 ----
-    if (当前目标 === '鸿蒙') {
-      let 鸿;
-      try {
-        const 文件名 = (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE';
-        鸿 = window.LNYE.编译鸿蒙(源码, { 标题: 'LNYE 编辑器', 应用名: 文件名 + ' · 鸿蒙' });
-      } catch (err) {
-        上次成功 = false;
-        显示错误(err.信息 ? ('第 ' + err.行 + ' 行第 ' + err.列 + ' 列：' + err.信息) : (err.message || String(err)));
-        设状态('鸿蒙编译失败', 'err');
-        return;
-      }
-      上次鸿蒙工程 = 鸿;
-      设状态('鸿蒙编译成功', 'ok', 鸿.文件.length + ' 个文件 · ' + 鸿.node数 + ' 个节点 · ' + 鸿.耗时 + 'ms');
-      提示.style.display = 'none';
-      鸿蒙提示条.hidden = false;
-      导出鸿蒙按钮.hidden = false;
-      导出HTML.hidden = true;
-      显示预览html(鸿.预览html, 鸿.ets);
+    上次鸿蒙工程 = 鸿;
+    设状态('编译成功', 'ok', 鸿.文件.length + ' 个文件 · ' + 鸿.node数 + ' 个节点 · ' + 鸿.耗时 + 'ms');
+    提示.style.display = 'none';
+    导出鸿蒙按钮.hidden = false;
+    显示预览html(鸿.预览html, 鸿.ets);
+    // 只有用户主动编译（点「编译」按钮 / Ctrl+Enter）才切到预览页；
+    // 输入停顿触发的自动编译只在后台刷新预览内容，不打断编辑（修复：自动保存/自动编译后页面跳到预览）
+    if (主动 === true || (主动 && 主动.type === 'click')) {
       切面板('预览');
       切页('预览');
-      if (鸿.警告 && 鸿.警告.length) {
-        window.LNYE提示(鸿.警告.length + ' 条属性没映射到 ArkUI（已忽略，不影响编译）：' + 鸿.警告.slice(0, 2).join('；'), 6500);
-      }
-      if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
-      return;
     }
-
-    if (结果.类型 === '后端') {
-      设状态('后端服务已生成', 'back', '手机端不能运行 Node，请到电脑端 node 服务.js');
-      代码输出.textContent = 结果.代码;
-      预览.srcdoc = '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px;line-height:1.9;color:#334155"><h2>这是后端服务</h2><p>已生成零依赖 Node.js 服务代码，请到电脑端用 <code>node 服务.js</code> 运行。</p><p>接口数：' + (结果.接口数 || '?') + '</p></body>';
-      切面板('代码');
-    } else {
-      上次编译HTML = 结果.html; // 保留原始（含相对路径），导出单文件时再做全内联
-      显示预览html(结果.html);
-      设状态('编译成功', 'ok', 结果.node数 + ' 个节点 · ' + 结果.耗时 + 'ms');
-      提示.style.display = 'none';
+    if (鸿.警告 && 鸿.警告.length) {
+      window.LNYE提示(鸿.警告.length + ' 条属性没映射到 ArkUI（已忽略，不影响编译）：' + 鸿.警告.slice(0, 2).join('；'), 6500);
     }
     if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
   }
+
   // ===================== 鸿蒙目标（v1.0.0） =====================
-  let 当前目标 = '网页';
-  try { if (localStorage.getItem('lnye.target.v1') === 'harmony') 当前目标 = '鸿蒙'; } catch (e) {}
   let 上次鸿蒙工程 = null;
   const 导出鸿蒙按钮 = $('导出鸿蒙');
   const 鸿蒙提示条 = $('鸿蒙条');
@@ -1984,34 +1926,6 @@ js {
     window.LNYE提示('已下载 ' + 名 + '（' + 上次鸿蒙工程.文件.length + ' 个文件），解压后用 DevEco 打开', 7000);
   }
 
-  function 切换目标(目标) {
-    当前目标 = 目标 === 'harmony' ? '鸿蒙' : '网页';
-    try { localStorage.setItem('lnye.target.v1', 当前目标 === '鸿蒙' ? 'harmony' : 'web'); } catch (e) {}
-    document.querySelectorAll('.p-tg').forEach(function (b) {
-      b.classList.toggle('active', (当前目标 === '鸿蒙') === (b.getAttribute('data-目标') === 'harmony'));
-    });
-    if (当前目标 === '鸿蒙') {
-      导出HTML.hidden = true;
-      鸿蒙提示条.hidden = !上次鸿蒙工程;
-      导出鸿蒙按钮.hidden = !上次鸿蒙工程;
-    } else {
-      导出HTML.hidden = false;
-      导出鸿蒙按钮.hidden = true;
-      鸿蒙提示条.hidden = true;
-    }
-    if (代码.value.trim()) 编译();
-    else 设状态('已切到' + 当前目标 + '目标', 'ok');
-  }
-
-  document.querySelectorAll('.p-tg').forEach(function (b) {
-    b.addEventListener('click', function () { 切换目标(b.getAttribute('data-目标')); });
-  });
-  (function 恢复目标UI() {
-    document.querySelectorAll('.p-tg').forEach(function (b) {
-      b.classList.toggle('active', (当前目标 === '鸿蒙') === (b.getAttribute('data-目标') === 'harmony'));
-    });
-    if (当前目标 === '鸿蒙') { 导出HTML.hidden = true; }
-  })();
   if (导出鸿蒙按钮) 导出鸿蒙按钮.addEventListener('click', 导出鸿蒙工程);
 
   function 调度编译() {
@@ -2138,26 +2052,6 @@ js {
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
   }
 
-  // v0.9：导出图片全部内联的单文件 HTML（本地 base64 + 网络下载内联）
-  async function 导出内联HTML() {
-    if (!上次编译HTML) { window.LNYE提示('请先点「编译」生成页面'); return; }
-    window.LNYE提示('正在打包图片，请稍候…');
-    let html = 上次编译HTML;
-    const 本 = v9内联本地(html);
-    html = 本.html;
-    let 网 = { html: html, 失败: [] };
-    try { 网 = await v9内联网络(html); html = 网.html; } catch (e) {}
-    const 名 = ((当前标签().项目文件 || 当前标签().名 || '页面').replace(/\.lnye$/i, '') || '页面') + '.html';
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 名;
-    document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    const 失败 = (本.失败 || []).concat(网.失败 || []);
-    if (失败.length) window.LNYE提示('已导出，但 ' + 失败.length + ' 张图未内联（保留原链接）：' + 失败.slice(0, 2).join('、'));
-    else window.LNYE提示('已导出单文件 HTML，图片全部内嵌，离线可看');
-  }
   function 保存() {
     const t = 当前标签();
     if (!t) return;
@@ -2210,7 +2104,7 @@ js {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); 智能回车(); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); 编译(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); 编译(true); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); 保存(); return; }
     // 智能标签闭合：输入 > 自动补 </tag>
     if (e.key === '>' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2229,8 +2123,6 @@ js {
   document.getElementById('打开').addEventListener('click', 打开本地文件);
   document.getElementById('导出').addEventListener('click', 下载);
   // 顶栏按钮在脚本之前，可直接绑定
-  const 导出HTML按钮 = document.getElementById('导出HTML');
-  if (导出HTML按钮) 导出HTML按钮.addEventListener('click', 导出内联HTML);
   const 选图按钮 = document.getElementById('选图');
   if (选图按钮) 选图按钮.addEventListener('click', v9相册选图);
   const 图片设置按钮 = document.getElementById('图片设置');
@@ -2454,24 +2346,18 @@ js {
     if (v8词库) return v8词库;
     const L = (window.LNYE || {});
     const 属性 = [], 标签 = [], 值 = [];
-    const 收键值 = function (arr, obj) {
-      if (!obj) return;
-      Object.keys(obj).forEach(function (k) {
-        if (arr.indexOf(k) < 0) arr.push(k);
-        const v = obj[k];
-        if (typeof v === 'string') { if (arr.indexOf(v) < 0) arr.push(v); }
-        else if (Array.isArray(v)) v.forEach(function (x) { if (typeof x === 'string' && arr.indexOf(x) < 0) arr.push(x); });
-      });
-    };
-    const 收集合 = function (arr, set) { if (set && set.forEach) set.forEach(function (x) { if (arr.indexOf(x) < 0) arr.push(x); }); };
-    收键值(属性, L.样式映射);
-    收集合(属性, L.原生HTML属性);
-    收集合(属性, L.布尔HTML属性);
-    ['内容','文字','源','地址','链接','标题','提示','占位','点击','点击动作','单击','事件','脚本','样式','css','js','图片','视频','音频','按钮','输入框','跳转','打开','请求','接口','方法','返回','服务','背景图','背景大小','背景位置','背景重复','圆角','边框','颜色','字号','字重','对齐','弹性','位置','上','下','左','右','层级','阴影','变换','过渡','动画','透明度','溢出','光标','显示','排列','内边距','外边距','间隔','主轴对齐','交叉轴对齐','弹性方向','背景','背景色','字体','行高','字间距','边框颜色','边框样式','边框宽','轮廓','浮动','可见性','对象适配','滤镜','混合模式','用户选择','指针事件','滚动行为','列数','网格列','网格行','网格间隔','折行','弹性增长','弹性收缩','弹性基准','自身对齐','对齐内容','对齐项目','顶部距离','底部距离','左侧距离','右侧距离','偏移','内阴影','溢出x','溢出y','背景附着','背景原点','背景裁剪','文字装饰','文字缩进','文字溢出','换行方式','垂直对齐','斜体','字体变体','字体拉伸','文字转换','文字阴影','断字','溢出换行','制表位','最小宽','最大宽','最小高','最大高','宽高比','行间隔','列间隔','网格列间隔','网格行间隔','网格区域','放置项','放置内容','网格列起点','网格列终点','网格行起点','网格行终点','动画名','动画时长','动画延迟','动画次数','动画方向','动画填充','动画速度','滚动边距','列宽','列规则','书写模式','排版方向','字体平滑','背景混合','隔离','缩放'].forEach(function (k) { if (属性.indexOf(k) < 0) 属性.push(k); });
-    收键值(标签, L.标签映射);
-    ['div','span','p','a','img','input','button','h1','h2','h3','h4','h5','h6','ul','ol','li','table','tr','td','th','thead','tbody','tfoot','form','label','select','option','textarea','br','hr','section','header','footer','nav','main','article','aside','iframe','video','audio','canvas','svg','picture','source','track','details','summary','dialog','blockquote','code','pre','strong','em','b','i','u','small','mark','del','ins','sub','sup','time','abbr','kbd','samp','var','dfn','progress','meter','output','datalist','fieldset','legend','optgroup','map','area','embed','object','figcaption','colgroup','col'].forEach(function (k) { if (标签.indexOf(k) < 0) 标签.push(k); });
-    收键值(值, L.值翻译表);
-    ['center','left','right','top','bottom','justify','flex-start','flex-end','stretch','space-around','space-between','space-evenly','block','inline','inline-block','flex','inline-flex','grid','inline-grid','none','static','relative','absolute','fixed','sticky','row','column','row-reverse','column-reverse','normal','bold','bolder','lighter','italic','underline','line-through','overline','visible','hidden','scroll','auto','nowrap','wrap','wrap-reverse','pointer','default','text','wait','crosshair','move','not-allowed','help','progress','solid','dashed','dotted','double','repeat','no-repeat','repeat-x','repeat-y','reverse','alternate','forwards','backwards','both','uppercase','lowercase','capitalize','pre','pre-wrap','pre-line','middle','baseline','super','sub','contain','cover','fill','scale-down','multiply','screen','overlay','darken','lighten','smooth','all','1','0','px','%','em','rem','vh','vw','#fff','#000','red','blue','green','black','white','palegreen','lightgreen','transparent'].forEach(function (k) { if (值.indexOf(k) < 0) 值.push(k); });
+    const 收 = function (arr, k) { if (k && arr.indexOf(k) < 0) arr.push(k); };
+    // 组件：只收鸿蒙组件表里的中文组件名（<页面>、<卡片>、<行>、<文字> …）
+    if (L.鸿蒙组件表) {
+      Object.keys(L.鸿蒙组件表).forEach(function (k) { if (/[\u4e00-\u9fa5]/.test(k)) 收(标签, k); });
+    }
+    ['页面', '卡片', '行', '列', '文字', '按钮', '图片', '输入框', '列表', '项', '分割线', '换行', '复选框', '单选框', '滑块', '进度条', '视频', '标题', '标题2'].forEach(function (k) { 收(标签, k); });
+    // 属性：中文属性名（核心的样式映射表）+ 鸿蒙常用交互属性
+    if (L.样式映射) Object.keys(L.样式映射).forEach(function (k) { 收(属性, k); });
+    ['文字', '内容', '名称', '标识', '占位', '地址', '链接', '点击', '用', '类型', '选中', '居中', '弹性', '间隔', '主轴对齐', '交叉轴对齐', '自身对齐', '宽', '高', '背景色', '颜色', '字号', '字重', '圆角', '内边距', '外边距', '下', '左', '右', '上', '边框', '阴影', '透明度', '层级', '行高', '文字对齐', '文字溢出', '位置', '折行', '弹性增长', '对象适配'].forEach(function (k) { 收(属性, k); });
+    // 取值：中文值优先
+    if (L.值翻译表) Object.keys(L.值翻译表).forEach(function (k) { 收(值, k); });
+    ['居中', '左对齐', '右对齐', '两端对齐', '横排', '竖排', '加粗', '正常', '绝对', '相对', '固定', '换行', '不换行', '隐藏', '可见', '是', '否', '真', '假', '密码', '数字', '邮箱', '电话'].forEach(function (k) { 收(值, k); });
     v8词库 = { 属性: 属性, 标签: 标签, 值: 值 };
     return v8词库;
   }
@@ -2479,15 +2365,16 @@ js {
   function v8片段库() {
     if (v8片段缓存) return v8片段缓存;
     const 片段 = [
-      { 触发: ['居中容器', '居中', 'flex居中', '居中盒子'], 名: '居中容器', 代码: '<div>{ 显示=flex; 主轴对齐=居中; 交叉轴对齐=居中; 宽=100%; 高=100vh; 文字="居中内容" }</div>', 光标: '居中内容' },
-      { 触发: ['卡片', 'card'], 名: '卡片', 代码: '<div>{ 背景=white; 圆角=16px; 内边距=20px; 阴影=0 4px 16px rgba(0,0,0,0.1); 宽=300px; 文字="卡片标题" }</div>', 光标: '卡片标题' },
-      { 触发: ['按钮', 'button'], 名: '按钮', 代码: '<button>{ 背景=#4a90e2; 颜色=white; 圆角=10px; 内边距=12px 24px; 字号=16px; 文字="按钮" }</button>', 光标: '按钮' },
-      { 触发: ['输入框', '输入', 'input'], 名: '输入框', 代码: '<input>{ 宽=100%; 内边距=12px; 圆角=10px; 边框=1px solid #ddd; 占位="请输入" }', 光标: '请输入' },
-      { 触发: ['导航栏', '导航', 'navbar'], 名: '导航栏', 代码: '<div>{ 显示=flex; 主轴对齐=space-between; 交叉轴对齐=居中; 背景=#ffffff; 内边距=14px 20px; 文字="Logo" }</div>', 光标: 'Logo' },
-      { 触发: ['图片', 'img'], 名: '图片', 代码: '<img>{ 宽=100%; 圆角=12px; 源="https://" }', 光标: 'https://' },
-      { 触发: ['背景图', '背景', 'bg'], 名: '背景图', 代码: '<div>{ 宽=100%; 高=100vh; 背景图="https://"; 背景大小=cover; 背景位置=center; 文字="" }</div>', 光标: 'https://' },
-      { 触发: ['链接', 'a', '超链接'], 名: '链接', 代码: '<a>{ 链接="https://"; 文字="点我跳转" }</a>', 光标: '点我跳转' },
-      { 触发: ['列表', 'ul', '无序列表'], 名: '列表', 代码: '<ul>{ 内边距=20px; <li>列表项一</li><li>列表项二</li><li>列表项三</li> }</ul>', 光标: '列表项一' }
+      { 触发: ['页面', '骨架', 'page'], 名: '页面骨架', 代码: '<页面> {\n  宽 = "100%";\n  背景色 = "#F4F6FA";\n  内边距 = 20;\n\n  <文字> { 文字 = "标题"; 字号 = 22; 字重 = "bold" }\n}</页面>', 光标: '标题' },
+      { 触发: ['卡片', 'card'], 名: '卡片', 代码: '<卡片> {\n  背景色 = "#FFFFFF";\n  圆角 = 16;\n  内边距 = 16;\n  边框 = "1px solid #E6EAF2";\n  上 = 12;\n  <文字> { 文字 = "卡片标题"; 字号 = 16; 字重 = "bold" }\n}</卡片>', 光标: '卡片标题' },
+      { 触发: ['按钮', 'button'], 名: '按钮', 代码: '<按钮> {\n  文字 = "点我";\n  背景色 = "#2F6BFF";\n  颜色 = "white";\n  字号 = 15;\n  高 = 44;\n  圆角 = 10;\n  点击 = { 提示 = "你好，鸿蒙" }\n}</按钮>', 光标: '点我' },
+      { 触发: ['输入框', '输入', 'input'], 名: '输入框', 代码: '<输入框> {\n  占位 = "请输入";\n  宽 = "100%";\n  高 = 44;\n  圆角 = 10;\n  背景色 = "#FFFFFF";\n  上 = 12;\n}', 光标: '请输入' },
+      { 触发: ['行', '横排', 'row'], 名: '横排行', 代码: '<行> {\n  间隔 = 10;\n  交叉轴对齐 = "center";\n  <文字> { 文字 = "左"; 字号 = 15 }\n  <文字> { 文字 = "右"; 字号 = 15 }\n}</行>', 光标: '左' },
+      { 触发: ['列', '竖排', 'column'], 名: '竖排列', 代码: '<列> {\n  间隔 = 10;\n  <文字> { 文字 = "第一行"; 字号 = 15 }\n  <文字> { 文字 = "第二行"; 字号 = 15 }\n}</列>', 光标: '第一行' },
+      { 触发: ['图片', 'img', 'image'], 名: '图片', 代码: '<图片> {\n  地址 = "https://";\n  宽 = "100%";\n  高 = 160;\n  圆角 = 12;\n  对象适配 = "cover";\n}', 光标: 'https://' },
+      { 触发: ['列表', 'list', '项'], 名: '列表', 代码: '<列表> {\n  宽 = "100%";\n  <项> { <文字> { 文字 = "第一项"; 字号 = 15; 内边距 = 10 } }\n  <项> { <文字> { 文字 = "第二项"; 字号 = 15; 内边距 = 10 } }\n}</列表>', 光标: '第一项' },
+      { 触发: ['点击', '交互', '改文字', '切换显示'], 名: '点击交互', 代码: '<按钮> {\n  文字 = "切换显示";\n  点击 = { 切换显示 = "面板" }\n}\n<卡片> {\n  名称 = "面板";\n  <文字> { 文字 = "我是可以切换的面板"; 字号 = 15 }\n}</卡片>', 光标: '切换显示' },
+      { 触发: ['改文字', '状态', 'state'], 名: '点击改文字', 代码: '<按钮> {\n  文字 = "改标题";\n  点击 = { 改文字 = { 目标 = "标题"; 内容 = "被改掉了" } }\n}\n<文字> { 名称 = "标题"; 文字 = "原标题"; 字号 = 16 }', 光标: '被改掉了' }
     ];
     v8片段缓存 = 片段;
     return 片段;
@@ -2980,523 +2867,265 @@ js {
 
 <div id="手册层" hidden>
   <div class="m-mask" data-close></div>
-  <div class="m-panel" role="dialog" aria-label="LNYE 手册">
+  <div class="m-panel" role="dialog" aria-label="LNYE 鸿蒙手册">
     <div class="m-head">
       <div>
-        <div class="m-title">LNYE 玲语言 · 完整手册<span>v1.0.0</span></div>
-        <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文块 + 标准 HTML 双语法，可混用</div>
+        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.3</span></div>
+        <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文写界面 → 编译成鸿蒙原生 ArkTS / ArkUI</div>
       </div>
       <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
     </div>
     <nav class="m-nav">
       <a href="#m-start">上手</a>
-      <a href="#m-dual">双语法</a>
-      <a href="#m-syntax">核心语法</a>
-      <a href="#m-layout">居中布局</a>
-      <a href="#m-cncss">中文属性</a>
-      <a href="#m-value">中文值</a>
-      <a href="#m-tags">标签属性</a>
-      <a href="#m-css">CSS/JS</a>
-      <a href="#m-event">事件</a>
+      <a href="#m-syntax">语法</a>
+      <a href="#m-tags">组件</a>
+      <a href="#m-attr">属性</a>
+      <a href="#m-value">取值</a>
+      <a href="#m-event">交互</a>
+      <a href="#m-image">图片</a>
+      <a href="#m-export">导出</a>
       <a href="#m-editor">编辑器</a>
-      <a href="#m-backend">后端</a>
       <a href="#m-err">报错</a>
-      <a href="#m-harmony">鸿蒙</a>
+      <a href="#m-limit">边界</a>
     </nav>
 
     <div class="m-body">
 
       <h2 id="m-start">一、五分钟上手</h2>
-      <p>LNYE 是你自己的中文前端语言，最终编译成普通 HTML/CSS/JS，手机 App、电脑网页、命令行都能跑。一个元素有两种写法，<b>可以混用</b>：</p>
-      <div class="m-grid2">
-        <div>
-          <h3>写法 A：中文块（老写法，推荐新手）</h3>
-<pre>&lt;卡片&gt; {
-  宽 = 300px
-  高 = 200px
-  背景 = palegreen
-  圆角 = 20px
-  文字对齐 = 居中
-  文字 = "你好，玲音"
-}</pre>
-        </div>
-        <div>
-          <h3>写法 B：标准 HTML 尖括号（v0.7 新增）</h3>
-<pre>&lt;div class="卡片" style="width:300px;height:200px;background:palegreen;border-radius:20px;text-align:center"&gt;
-  你好，玲音
-&lt;/div&gt;</pre>
-        </div>
-      </div>
-      <div class="m-note">
-        三条铁律：① 中文块写法标签后必须跟 <code>{ }</code>；② 标准 HTML 写法用 <code>&lt;标签 属性="值"&gt;...&lt;/标签&gt;</code>，属性写在尖括号里；③ 两种写法能嵌套混用，编译器都认识。
-      </div>
-
-      <h2 id="m-dual">二、双语法对照（重点）</h2>
-      <p>v0.7 起，<b>同一套语言支持两种书写风格</b>，你可以整段用一种，也可以一个页面里混着写。</p>
+      <p>LNYE 是中文界面语言，编译目标是<b>鸿蒙原生 ArkTS / ArkUI（.ets）</b>：写完点编译，直接得到一整套能用 DevEco Studio 打开的工程。</p>
       <div class="m-table-wrap"><table class="m-table">
-        <tr><th>对比项</th><th>中文块写法 A</th><th>标准 HTML 写法 B</th></tr>
-        <tr><td>标签</td><td><code>&lt;div&gt; { ... }</code> 或中文 <code>&lt;卡片&gt; { ... }</code></td><td><code>&lt;div&gt; ... &lt;/div&gt;</code></td></tr>
-        <tr><td>属性位置</td><td>写在 <code>{ }</code> 里，<code>属性 = 值</code></td><td>写在尖括号里，<code>属性="值"</code></td></tr>
-        <tr><td>子元素</td><td>写在 <code>{ }</code> 里</td><td>写在开始标签和结束标签之间</td></tr>
-        <tr><td>裸文本</td><td>用 <code>文字 = "..."</code> 属性</td><td>直接写在标签中间：<code>&lt;p&gt;你好&lt;/p&gt;</code></td></tr>
-        <tr><td>中文属性</td><td><code>宽=300px 背景=绿色</code></td><td>也能写：<code>&lt;div 宽="300px" 背景="绿色"&gt;</code></td></tr>
-        <tr><td>原生 CSS</td><td><code>style="..."</code> 或英文属性</td><td><code>style="..."</code> 直接写</td></tr>
-        <tr><td>自闭合标签</td><td><code>&lt;图片&gt; { 地址="a.png" }</code></td><td><code>&lt;img src="a.png" /&gt;</code> 或 <code>&lt;img src="a.png"&gt;</code></td></tr>
+        <tr><th>步骤</th><th>做什么</th></tr>
+        <tr><td>1. 写</td><td>在「代码」页用中文写界面（写法见下）</td></tr>
+        <tr><td>2. 编</td><td>点「编译」/ Ctrl+Enter，预览区显示近似效果，切到「生成代码」看产出的 <code>.ets</code></td></tr>
+        <tr><td>3. 导</td><td>点预览条「鸿蒙工程」导出 zip（App 内写进当前项目根目录）</td></tr>
+        <tr><td>4. 跑</td><td>电脑解压 → DevEco Studio → File → Open 选文件夹 → 自动签名 → Run</td></tr>
       </table></div>
+<pre>&lt;页面&gt; {
+  宽 = "100%";
+  背景色 = "#F4F6FA";
+  内边距 = 20;
 
-      <h3>混用示例（已验证可直接复制）</h3>
-<pre>&lt;div&gt; {
-  宽 = 320px
-  背景 = #f4f6fa
-  圆角 = 24px
-  内边距 = 18px
+  &lt;文字&gt; { 文字 = "你好，鸿蒙"; 字号 = 22; 字重 = "bold" }
 
-  &lt;div style="position:absolute;top:14px;left:50%;transform:translateX(-50%);width:96px;height:28px;background:#000;border-radius:15px"&gt;&lt;/div&gt;
-
-  &lt;h2 style="text-align:center;margin:52px 0 6px"&gt;玲音 LNYE&lt;/h2&gt;
-
-  &lt;p style="text-align:center;color:#7a8496"&gt;双语法 · 中文块 + 标准 HTML&lt;/p&gt;
-
-  &lt;div&gt; {
-    宽 = 100%
-    高 = 56px
-    背景 = palegreen
-    圆角 = 12px
-    文字对齐 = 居中
-    行高 = 56px
-    文字 = "你好，玲音"
+  &lt;按钮&gt; {
+    文字 = "点我";
+    背景色 = "#2F6BFF";
+    颜色 = "white";
+    圆角 = 12;
+    高 = 46;
+    点击 = { 提示 = "你好，鸿蒙" }
   }
-
-  &lt;ul&gt;
-    重复 3 次 用 i { &lt;li&gt;循环第 $i 条&lt;/li&gt; }
-  &lt;/ul&gt;
 }</pre>
-      <div class="m-note">标准 HTML 标签里的裸文本支持中文标点：<code>· 、 。 ！ ？ ① ② （）【】《》 — … ～</code> 等都能原样显示；文本里还能用 <code>$变量</code> 插值。</div>
+      <p>注意：属性写进 <code>{ }</code> 里，标签和花括号必须成对出现；<code>&lt;卡片 用="白卡"&gt; { ... }</code> 这种"开标签带属性又跟花括号"的混写是错的，属性一律写在块内。</p>
 
-      <h3>style 字符串：写原生 CSS 最省事</h3>
-      <p>不管哪种写法，都可以用 <code>style="..."</code> 直接写一整段原生 CSS，<b>CSS 函数和负数都支持</b>（v0.7 新增）：</p>
-<pre>&lt;div style="width:300px;background:linear-gradient(135deg,#3b6ef6,#7c3aed);transform:translateX(-50%);box-shadow:0 4px 14px rgba(30,50,90,.08)"&gt;
-  函数、负数、rgba、calc、var 都能写
-&lt;/div&gt;</pre>
-      <p>也可以用中文属性写 <code>变换 = translateX(-50%)</code>、<code>外边距左 = -48px</code>，编译器同样支持一元负号。</p>
-
-      <h2 id="m-syntax">三、核心语法</h2>
+      <h2 id="m-syntax">二、语法与结构</h2>
+      <h3>元素块</h3>
+<pre>&lt;卡片&gt; {
+  用 = "白卡";            <span class="c">// 套用样式</span>
+  上 = 18;               <span class="c">// 无绝对定位时，上/下/左/右 = 外边距</span>
+  &lt;文字&gt; { 文字 = "内容"; 字号 = 15 }
+}</pre>
       <h3>变量、插值、算术</h3>
-<pre>让 主色 = "#3B6EF6"
-让 总数 = 20 + 8            <span class="c">// 支持 + - * /，括号也支持</span>
-&lt;段落&gt; { 文字 = "颜色是 $主色" }
-&lt;段落&gt; { 文字 = "共 ${总数} 个" }</pre>
-      <h3>条件</h3>
-<pre>如果 年龄 大于 17 {
-  &lt;段落&gt; { 文字 = "成年" }
-} 否则 {
-  &lt;段落&gt; { 文字 = "未成年" }
-}
-<span class="c">// 判断词：等于 / 是 / 不等于 / 不是 / 大于 / 小于</span></pre>
-      <h3>循环（i 从 1 开始）</h3>
-<pre>重复 3 次 { &lt;段落&gt; { 文字 = "重复一行" } }
-重复 卡片数 次 用 i {
-  &lt;段落&gt; { 文字 = "第 $i 行" }
-}</pre>
+<pre>让 主色 = "#2F6BFF"
+让 总数 = 20 + 8
+&lt;文字&gt; { 文字 = "主色是 $主色" }
+&lt;文字&gt; { 文字 = "共 ${总数} 个" }</pre>
+      <p>变量在<b>编译期</b>求值，直接写进生成的 ArkTS，运行后不能改（要运行后变，用下面的 <code>@State</code> 交互）。</p>
       <h3>样式复用</h3>
-<pre>样式 主按钮 {
-  背景 = "#3B6EF6"; 颜色 = "#fff"; 圆角 = 10; 内边距 = 12;
+<pre>样式 白卡 {
+  背景色 = "#FFFFFF";
+  圆角 = 16;
+  内边距 = 16;
+  边框 = "1px solid #E6EAF2";
+  阴影 = "0 6px 18px rgba(31,36,48,0.08)";
 }
-&lt;按钮&gt; { 用 = 主按钮; 文字 = "点我" }   <span class="c">// 自己写的属性会覆盖样式</span></pre>
+&lt;卡片&gt; { 用 = "白卡"; 上 = 12; &lt;文字&gt; { 文字 = "套了白卡" } }</pre>
+      <h3>条件与循环（编译期展开）</h3>
+<pre>如果 1 等于 1 {
+  &lt;文字&gt; { 文字 = "条件成立才出现" }
+} 否则 {
+  &lt;文字&gt; { 文字 = "不成立时出现" }
+}
+
+重复 3 次 {
+  &lt;文字&gt; { 文字 = "重复一行" }
+}
+重复 3 次 用 i {
+  &lt;文字&gt; { 文字 = "第 $i 行" }
+}</pre>
+      <p>判断词：等于 / 是 / 不等于 / 不是 / 大于 / 小于。循环索引 <code>i</code> 从 1 开始；次数必须是编译期常量。</p>
       <h3>注释</h3>
 <pre>// 单行注释
-# 井号也是单行注释
-/* 多行注释 */
-&lt;!-- HTML 注释，标准写法里也能用 --&gt;</pre>
-      <h3>原生块（完整 CSS / JS 通道）</h3>
-<pre>css {
-  .发光 { box-shadow: 0 0 18px rgba(59,110,246,.45); }
-}
-js {
-  function 打招呼() { alert("来自 js 块"); }
-}</pre>
-      <p><code>css { }</code> 里写标准 CSS，原样进 <code>&lt;style&gt;</code>；<code>js { }</code> 里写标准 JS，原样进 <code>&lt;script&gt;</code>。两个块都写在顶层（不要嵌进元素大括号里）。</p>
+# 井号也可以
+/* 多行注释 */</pre>
+      <div class="m-note">LNYE 鸿蒙没有 <code>css { }</code> / <code>js { }</code> 这类旧块（写了会提示并忽略）：样式一律写成组件属性，逻辑用中文交互（点击、切换显示、改文字…），编译器直接产出 ArkTS，不接受 eval / DOM 脚本。</div>
 
-      <h2 id="m-layout">四、居中与定位（最常用，含灵动岛）</h2>
-      <h3>1. 文字水平居中</h3>
-<pre>&lt;div&gt; { 文字对齐 = 居中; 文字 = "我在中间" }
-<span class="c">// 或标准写法：&lt;p style="text-align:center"&gt;我在中间&lt;/p&gt;</span></pre>
-      <h3>2. 盒子水平 + 垂直居中（flex）</h3>
-<pre>&lt;div&gt; {
-  宽 = 300px
-  高 = 200px
-  排列 = 弹性
-  主轴对齐 = 居中      <span class="c">// 水平方向居中（justify-content）</span>
-  交叉轴对齐 = 居中    <span class="c">// 垂直方向居中（align-items）</span>
-  文字 = "正中间"
-}</pre>
-      <div class="m-note">别名都能用：<code>主轴对齐 / 对齐内容 / 内容对齐 / 主轴对齐方式</code> 都是 justify-content；<code>交叉轴对齐 / 对齐项目 / 项目对齐 / 交叉对齐 / 项目对齐方式</code> 都是 align-items。</div>
-      <h3>3. 两个盒子上下/左右排列与间距</h3>
-<pre>&lt;div&gt; {
-  排列 = 弹性
-  弹性方向 = 竖排        <span class="c">// 上下排；横排 = 左右排</span>
-  间隔 = 16px            <span class="c">// 盒子之间的间距（gap）</span>
-  &lt;div&gt; { 宽 = 100%; 高 = 60px; 背景 = palegreen }
-  &lt;div&gt; { 宽 = 100%; 高 = 60px; 背景 = lightblue }
-}</pre>
-      <p>两个单独的盒子要在同一行，父盒子设 <code>排列 = 弹性</code>（默认横排）；上下间隔用父盒子的 <code>间隔</code>，或给子盒子写 <code>外边距下 = 16px</code>。</p>
-      <h3>4. 绝对定位：灵动岛放到卡片顶部居中（已验证）</h3>
-<pre>&lt;div&gt; {
-  宽 = 300px
-  高 = 600px
-  背景 = Palegreen
-  圆角 = 50px
-  位置 = 相对            <span class="c">// 外层必须是相对定位，作为参照</span>
-  内边距上 = 72px
-  文字对齐 = 居中
-
-  &lt;div&gt; {
-    style = "position:absolute;top:12px;left:50%;transform:translateX(-50%);width:96px;height:28px;background:#000;border-radius:15px"
-  }
-
-  &lt;div&gt; {
-    内容 = "This is a file created on 2026/12/15."
-  }
-}</pre>
-      <div class="m-note">
-        定位三件套：外层 <code>位置 = 相对</code>；内层 <code>位置 = 绝对</code> + <code>顶部距离 = 12px</code> + <code>左侧距离 = 50%</code>；再用 <code>变换 = translateX(-50%)</code> 把自己往左挪一半，就精确居中了。<br>
-        也可以全用中文：<code>位置=绝对 顶部距离=12px 左侧距离=50% 变换=translateX(-50%)</code>。注意单独的 <code>上=10</code> 不会自动补 px，要写 <code>上=10px</code> 或用 <code>顶部距离=10px</code>。
-      </div>
-
-      <h2 id="m-cncss">五、LNYE 中文属性完整对照表</h2>
-      <p>写中文属性会自动翻译成 CSS；没列到的中文属性会报错，这时直接写英文原生 CSS 即可（所有标准 CSS 都支持）。</p>
-
-      <h3>尺寸与盒模型</h3>
+      <h2 id="m-tags">三、组件对照（中文标签 → ArkUI 组件）</h2>
       <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE 写法（含别名）</th><th>输出 CSS</th></tr>
-        <tr><td>宽 / 宽度</td><td>width</td></tr>
-        <tr><td>长 / 高 / 高度</td><td>height（长=高度）</td></tr>
-        <tr><td>最小宽 / 最小宽度 / 最大宽 / 最大宽度</td><td>min-width / max-width</td></tr>
-        <tr><td>最小高 / 最小高度 / 最大高 / 最大高度</td><td>min-height / max-height</td></tr>
-        <tr><td>宽高比</td><td>aspect-ratio</td></tr>
-        <tr><td>内边距 / 外边距</td><td>padding / margin（数字自动补 px）</td></tr>
-        <tr><td>内边距上/下/左/右</td><td>padding-top/bottom/left/right</td></tr>
-        <tr><td>外边距上/下/左/右</td><td>margin-top/bottom/left/right</td></tr>
+        <tr><th>你写的</th><th>生成的 ArkUI</th><th>说明</th></tr>
+        <tr><td>页面 / 容器 / 分区 / 卡片 / 列 / 区块 / 表单</td><td>Column</td><td>纵向排列；默认撑满宽</td></tr>
+        <tr><td>行 / 头部 / 页脚 / 导航 / 表格行</td><td>Row</td><td>横向排列；<code>间隔</code> → Row({ space })</td></tr>
+        <tr><td>文字 / 段落 / 标题 / 标题1~6 / 加粗 / 代码 / 引用 / 单元格</td><td>Text</td><td>字号、颜色、字重、行高、对齐、省略号都能挂</td></tr>
+        <tr><td>图片</td><td>Image</td><td>本地图 → <code>$r('app.media.xxx')</code>；网络图 → 原样 URL</td></tr>
+        <tr><td>按钮</td><td>Button</td><td>写了圆角自动 ButtonType.Normal（否则鸿蒙默认胶囊形）</td></tr>
+        <tr><td>输入框 / 文本域</td><td>TextInput / TextArea</td><td><code>占位</code> → placeholder；<code>类型</code> → InputType</td></tr>
+        <tr><td>列表 / 有序列表 / 项</td><td>List / ListItem</td><td>子元素自动包一层 ListItem</td></tr>
+        <tr><td>复选框 / 单选框 / 滑块 / 进度条 / 计量器</td><td>Checkbox / Radio / Slider / Progress / Progress</td><td>直接对应</td></tr>
+        <tr><td>分割线 / 换行</td><td>Divider / Blank</td><td>直接对应</td></tr>
+        <tr><td>表格</td><td>Column</td><td>鸿蒙没有 table，按「表格=Column、表格行=Row、单元格=Text」拍平</td></tr>
+        <tr><td>视频</td><td>Video({ src })</td><td>需要网络视频时在 module.json5 里保留联网权限（已默认带上）</td></tr>
+        <tr><td>链接</td><td>Text</td><td>写 <code>地址</code> 会自动挂 onClick 打开系统浏览器</td></tr>
       </table></div>
 
-      <h3>背景与文字</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
-        <tr><td>背景 / 背景色 / 背景颜色</td><td>background / background-color</td></tr>
-        <tr><td>背景图 / 背景大小 / 背景位置</td><td>background-image / size / position</td></tr>
-        <tr><td>背景重复 / 背景附着 / 背景原点 / 背景裁剪</td><td>repeat / attachment / origin / clip</td></tr>
-        <tr><td>颜色 / 文字颜色 / 字体颜色</td><td>color</td></tr>
-        <tr><td>字号 / 字体大小</td><td>font-size</td></tr>
-        <tr><td>字重 / 字体 / 字体族</td><td>font-weight / font-family</td></tr>
-        <tr><td>字间距 / 词间距 / 行高</td><td>letter-spacing / word-spacing / line-height</td></tr>
-        <tr><td>文字对齐 / 对齐</td><td>text-align（值：居中/左对齐/右对齐/两端对齐）</td></tr>
-        <tr><td>文字装饰 / 文字缩进 / 文字溢出</td><td>text-decoration / text-indent / text-overflow</td></tr>
-        <tr><td>换行方式 / 垂直对齐 / 斜体 / 字体变体 / 字体拉伸</td><td>white-space / vertical-align / font-style / font-variant / font-stretch</td></tr>
-        <tr><td>文字转换 / 文字阴影 / 断字 / 溢出换行 / 制表位</td><td>text-transform / text-shadow / word-break / overflow-wrap / tab-size</td></tr>
-      </table></div>
-
-      <h3>边框、圆角、轮廓</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
-        <tr><td>边框 / 边框宽 / 边框样式 / 边框颜色</td><td>border / width / style / color</td></tr>
-        <tr><td>圆角</td><td>border-radius（数字补 px）</td></tr>
-        <tr><td>圆角左上/右上/左下/右下</td><td>border-top-left-radius 等</td></tr>
-        <tr><td>边框上/下/左/右</td><td>border-top/bottom/left/right</td></tr>
-        <tr><td>轮廓 / 轮廓宽 / 轮廓样式 / 轮廓颜色</td><td>outline 系列</td></tr>
-      </table></div>
-
-      <h3>布局：弹性 / 网格 / 定位</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE 写法（含别名）</th><th>输出 CSS</th></tr>
-        <tr><td>排列 / 显示 / 横排 / 竖排</td><td>display（值：块/行内/行内块/弹性/网格/无）</td></tr>
-        <tr><td>弹性方向</td><td>flex-direction（横排=row，竖排=column）</td></tr>
-        <tr><td>主轴对齐 / 对齐内容 / 内容对齐 / 主轴对齐方式</td><td>justify-content</td></tr>
-        <tr><td>交叉轴对齐 / 对齐项目 / 项目对齐 / 交叉对齐 / 项目对齐方式</td><td>align-items</td></tr>
-        <tr><td>自身对齐 / 弹性增长 / 弹性收缩 / 弹性基准 / 折行</td><td>align-self / flex-grow / shrink / basis / wrap</td></tr>
-        <tr><td>间隔 / 行间隔 / 列间隔</td><td>gap / row-gap / column-gap</td></tr>
-        <tr><td>网格列 / 网格行 / 网格间隔 / 网格列间隔 / 网格行间隔</td><td>grid-template-columns/rows、gap 等</td></tr>
-        <tr><td>网格区域 / 放置项 / 放置内容</td><td>grid-area / place-items / place-content</td></tr>
-        <tr><td>网格列起点/终点、网格行起点/终点</td><td>grid-column/row-start/end</td></tr>
-        <tr><td>位置 / 定位 / 定位方式</td><td>position（值：相对/绝对/固定/粘性/静态）</td></tr>
-        <tr><td>上 / 下 / 左 / 右</td><td>top / bottom / left / right（数字不补 px，要带单位）</td></tr>
-        <tr><td>顶部距离 / 底部距离 / 左侧距离 / 右侧距离</td><td>top / bottom / left / right（长度属性，数字补 px）</td></tr>
-        <tr><td>层级 / 偏移</td><td>z-index / inset</td></tr>
-      </table></div>
-
-      <h3>视觉、交互、动画</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE 写法</th><th>输出 CSS</th></tr>
-        <tr><td>透明度 / 阴影 / 内阴影</td><td>opacity / box-shadow</td></tr>
-        <tr><td>溢出 / 溢出x / 溢出y</td><td>overflow / overflow-x / overflow-y</td></tr>
-        <tr><td>光标 / 浮动 / 清除浮动 / 可见性</td><td>cursor / float / clear / visibility</td></tr>
-        <tr><td>对象适配 / 对象位置</td><td>object-fit / object-position</td></tr>
-        <tr><td>混合模式 / 滤镜 / 裁剪</td><td>mix-blend-mode / filter / clip-path</td></tr>
-        <tr><td>变换 / 变换原点 / 过渡</td><td>transform / transform-origin / transition</td></tr>
-        <tr><td>动画 / 动画名/时长/延迟/次数/方向/填充/速度</td><td>animation 系列</td></tr>
-        <tr><td>用户选择 / 指针事件 / 滚动行为 / 滚动边距</td><td>user-select / pointer-events / scroll-behavior / scroll-margin</td></tr>
-        <tr><td>列数 / 列宽 / 列间距 / 列规则</td><td>columns / column-width / column-gap / column-rule</td></tr>
-        <tr><td>书写模式 / 排版方向 / 字体平滑 / 背景混合 / 隔离 / 缩放</td><td>writing-mode / direction / -webkit-font-smoothing / background-blend-mode / isolation / zoom</td></tr>
-      </table></div>
-
-      <h2 id="m-value">六、中文值翻译表</h2>
-      <p>这些中文值写在属性后面会自动变成 CSS 英文值：</p>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>中文值</th><th>CSS 值</th><th>中文值</th><th>CSS 值</th></tr>
-        <tr><td>居中 / 居中对齐 / 中间</td><td>center</td><td>左对齐 / 靠左</td><td>left</td></tr>
-        <tr><td>右对齐 / 靠右</td><td>right</td><td>两端对齐</td><td>justify</td></tr>
-        <tr><td>顶部 / 上</td><td>top</td><td>底部 / 下</td><td>bottom</td></tr>
-        <tr><td>左上/右上/左下/右下</td><td>left top 等</td><td>拉伸 / 填满</td><td>stretch</td></tr>
-        <tr><td>起点 / 终点</td><td>flex-start / flex-end</td><td>环绕 / 均匀 / 两端分布</td><td>space-around / space-evenly / space-between</td></tr>
-        <tr><td>块</td><td>block</td><td>行内 / 行内块</td><td>inline / inline-block</td></tr>
-        <tr><td>弹性 / 行内弹性</td><td>flex / inline-flex</td><td>网格 / 行内网格</td><td>grid / inline-grid</td></tr>
-        <tr><td>表格</td><td>table</td><td>无 / 隐藏</td><td>none</td></tr>
-        <tr><td>静态 / 相对 / 绝对 / 固定 / 粘性</td><td>static/relative/absolute/fixed/sticky</td><td>横排 / 行</td><td>row</td></tr>
-        <tr><td>竖排 / 列</td><td>column</td><td>反向行 / 反向列</td><td>row-reverse / column-reverse</td></tr>
-        <tr><td>正常 / 常规</td><td>normal</td><td>粗体 / 加粗</td><td>bold</td></tr>
-        <tr><td>更粗 / 更细</td><td>bolder / lighter</td><td>斜体 / 倾斜</td><td>italic / oblique</td></tr>
-        <tr><td>下划线 / 删除线 / 上划线</td><td>underline / line-through / overline</td><td>可见 / 滚动 / 自动</td><td>visible / scroll / auto</td></tr>
-        <tr><td>不换行 / 换行 / 反向换行</td><td>nowrap / wrap / wrap-reverse</td><td>指针 / 手型</td><td>pointer</td></tr>
-        <tr><td>默认 / 文本光标 / 等待 / 十字 / 移动 / 禁止 / 帮助 / 进度</td><td>default/text/wait/crosshair/move/not-allowed/help/progress</td><td>实线 / 虚线 / 点线 / 双线</td><td>solid/dashed/dotted/double</td></tr>
-        <tr><td>重复 / 不重复 / 横向重复 / 纵向重复</td><td>repeat/no-repeat/repeat-x/repeat-y</td><td>反向 / 交替 / 交替反向</td><td>reverse/alternate/alternate-reverse</td></tr>
-        <tr><td>向前 / 向后 / 双向</td><td>forwards/backwards/both</td><td>大写 / 小写 / 首字母大写</td><td>uppercase/lowercase/capitalize</td></tr>
-        <tr><td>预格式化 / 预换行 / 预空格</td><td>pre / pre-wrap / pre-line</td><td>中部 / 基线 / 上标 / 下标</td><td>middle/baseline/super/sub</td></tr>
-        <tr><td>包含 / 覆盖 / 填充 / 缩放</td><td>contain/cover/fill/scale-down</td><td>平滑</td><td>smooth</td></tr>
-        <tr><td>是 / 开 / 真</td><td>1</td><td>否 / 关 / 假</td><td>0</td></tr>
-      </table></div>
-      <div class="m-note">混合模式（正片叠底/滤色/叠加/变暗/变亮/颜色减淡/颜色加深/强光/柔光/差值/排除/色相/饱和度/颜色/亮度）也都支持，值分别对应 multiply/screen/overlay/darken/lighten/color-dodge/color-burn/hard-light/soft-light/difference/exclusion/hue/saturation/color/luminosity。</div>
-
-      <h2 id="m-tags">七、HTML 标签与属性</h2>
-      <p>下面是中文别名；<b>所有标准 HTML 标签都能直接写英文原名</b>（如 <code>&lt;article&gt;</code>、<code>&lt;canvas&gt;</code>、<code>&lt;svg&gt;</code>），不用记中文。标准写法 <code>&lt;div&gt;</code> 和中文块 <code>&lt;div&gt;{}</code> 都支持。</p>
-
-      <h3>结构布局</h3>
-      <p>
-        <span class="m-tag">页面/容器/分区/卡片/行/列 → div</span>
-        <span class="m-tag">主区域 → main</span><span class="m-tag">头部 → header</span>
-        <span class="m-tag">页脚 → footer</span><span class="m-tag">导航 → nav</span>
-        <span class="m-tag">侧边栏 → aside</span><span class="m-tag">文章 → article</span>
-        <span class="m-tag">区块 → section</span><span class="m-tag">细节 → details</span>
-        <span class="m-tag">摘要 → summary</span><span class="m-tag">对话框 → dialog</span>
-      </p>
-      <h3>文本</h3>
-      <p>
-        <span class="m-tag">段落 → p</span><span class="m-tag">文字 → span</span>
-        <span class="m-tag">标题1~6 → h1~h6</span><span class="m-tag">加粗/粗体 → strong/b</span>
-        <span class="m-tag">斜体/强调 → em/i</span><span class="m-tag">下划线 → u</span>
-        <span class="m-tag">删除线 → s</span><span class="m-tag">删除/插入 → del/ins</span>
-        <span class="m-tag">小字 → small</span><span class="m-tag">标记 → mark</span>
-        <span class="m-tag">引用 → blockquote</span><span class="m-tag">行内引用 → q</span>
-        <span class="m-tag">代码 → code</span><span class="m-tag">预格式 → pre</span>
-        <span class="m-tag">上标/下标 → sup/sub</span><span class="m-tag">时间 → time</span>
-        <span class="m-tag">缩写 → abbr</span><span class="m-tag">键盘 → kbd</span>
-        <span class="m-tag">样本 → samp</span><span class="m-tag">变量 → var</span>
-        <span class="m-tag">定义 → dfn</span><span class="m-tag">换行 → br</span>
-        <span class="m-tag">分割线 → hr</span>
-      </p>
-      <h3>链接、按钮、媒体</h3>
-      <p>
-        <span class="m-tag">链接 → a</span><span class="m-tag">按钮 → button</span>
-        <span class="m-tag">图片 → img</span><span class="m-tag">图片组 → picture</span>
-        <span class="m-tag">图注 → figcaption</span><span class="m-tag">视频 → video</span>
-        <span class="m-tag">音频 → audio</span><span class="m-tag">源 → source</span>
-        <span class="m-tag">轨道 → track</span><span class="m-tag">画布 → canvas</span>
-        <span class="m-tag">嵌入 → embed</span><span class="m-tag">对象 → object</span>
-        <span class="m-tag">框架 → iframe</span><span class="m-tag">地图 → map</span>
-        <span class="m-tag">区域 → area</span>
-      </p>
-      <h3>列表、表格</h3>
-      <p>
-        <span class="m-tag">列表 → ul</span><span class="m-tag">有序列表 → ol</span>
-        <span class="m-tag">项 → li</span><span class="m-tag">定义列表 → dl</span>
-        <span class="m-tag">术语 → dt</span><span class="m-tag">描述 → dd</span>
-        <span class="m-tag">表格 → table</span><span class="m-tag">表格行 → tr</span>
-        <span class="m-tag">单元格 → td</span><span class="m-tag">表头格 → th</span>
-        <span class="m-tag">表头行 → thead</span><span class="m-tag">表体 → tbody</span>
-        <span class="m-tag">表脚 → tfoot</span><span class="m-tag">表格标题 → caption</span>
-        <span class="m-tag">列组 → colgroup</span><span class="m-tag">列 → col</span>
-      </p>
-      <h3>表单</h3>
-      <p>
-        <span class="m-tag">表单 → form</span><span class="m-tag">输入框 → input</span>
-        <span class="m-tag">文本域 → textarea</span><span class="m-tag">下拉框 → select</span>
-        <span class="m-tag">选项 → option</span><span class="m-tag">选项组 → optgroup</span>
-        <span class="m-tag">标签 → label</span><span class="m-tag">进度条 → progress</span>
-        <span class="m-tag">计量器 → meter</span><span class="m-tag">输出 → output</span>
-        <span class="m-tag">数据列表 → datalist</span><span class="m-tag">字段集 → fieldset</span>
-        <span class="m-tag">图例 → legend</span>
-      </p>
-      <div class="m-note">自闭合标签（img/input/hr/br/meta/link/source/track/area/base/col/embed/param/wbr）不用写结束标签，标准写法 <code>&lt;img src="a.png" /&gt;</code> 或 <code>&lt;img src="a.png"&gt;</code> 都行，编译器自动处理。</div>
-
-      <h3>HTML 属性（英文直通）</h3>
-      <p>英文属性直接写就会输出到 HTML 标签上；布尔属性（disabled、checked、controls、selected、autoplay、loop、muted、open、required、readonly、multiple、autofocus、hidden、async、defer 等）可以裸写，也可以写 <code>= 是</code>。标准写法里直接 <code>&lt;input disabled&gt;</code> 即可。</p>
-      <p>
-        <span class="m-tag">id</span><span class="m-tag">class</span><span class="m-tag">style</span>
-        <span class="m-tag">title</span><span class="m-tag">lang</span><span class="m-tag">dir</span>
-        <span class="m-tag">hidden</span><span class="m-tag">tabindex</span><span class="m-tag">contenteditable</span>
-        <span class="m-tag">draggable</span><span class="m-tag">spellcheck</span><span class="m-tag">role</span>
-        <span class="m-tag">name</span><span class="m-tag">value</span><span class="m-tag">placeholder</span>
-        <span class="m-tag">type</span><span class="m-tag">disabled</span><span class="m-tag">checked</span>
-        <span class="m-tag">readonly</span><span class="m-tag">required</span><span class="m-tag">multiple</span>
-        <span class="m-tag">autocomplete</span><span class="m-tag">maxlength</span><span class="m-tag">minlength</span>
-        <span class="m-tag">min</span><span class="m-tag">max</span><span class="m-tag">step</span><span class="m-tag">pattern</span>
-        <span class="m-tag">size</span><span class="m-tag">action</span><span class="m-tag">method</span>
-        <span class="m-tag">target</span><span class="m-tag">for</span><span class="m-tag">cols</span><span class="m-tag">rows</span>
-        <span class="m-tag">href</span><span class="m-tag">src</span><span class="m-tag">srcset</span><span class="m-tag">alt</span>
-        <span class="m-tag">download</span><span class="m-tag">rel</span><span class="m-tag">loading</span>
-        <span class="m-tag">controls</span><span class="m-tag">autoplay</span><span class="m-tag">loop</span><span class="m-tag">muted</span>
-        <span class="m-tag">poster</span><span class="m-tag">preload</span><span class="m-tag">playsinline</span>
-        <span class="m-tag">colspan</span><span class="m-tag">rowspan</span><span class="m-tag">headers</span>
-        <span class="m-tag">scope</span><span class="m-tag">start</span><span class="m-tag">reversed</span>
-        <span class="m-tag">open</span><span class="m-tag">async</span><span class="m-tag">defer</span><span class="m-tag">charset</span>
-        <span class="m-tag">data-xxx（自定义数据）</span><span class="m-tag">aria-xxx（无障碍）</span>
-      </p>
-      <div class="m-note">带 <code>on</code> 开头的事件属性（onclick、oninput、onchange、onmouseover、onload……）全部直通，值就是 JS 代码字符串。</div>
-
-      <h2 id="m-css">八、原生 CSS / JS 完整能力</h2>
-      <h3>所有标准 CSS 属性都能直接写英文原名</h3>
-      <p>编译器原样输出到 <code>style</code>，不受白名单限制；带连字符的属性名（text-align、flex-direction、backdrop-filter……）也能正确识别。</p>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>分类</th><th>常用属性（直接写英文即可）</th></tr>
-        <tr><td>盒模型</td><td>width height min-width max-width min-height max-height margin padding box-sizing display aspect-ratio</td></tr>
-        <tr><td>背景</td><td>background background-color/image/size/position/repeat/attachment/origin/clip blend-mode</td></tr>
-        <tr><td>文字</td><td>color font font-family/size/weight/style/variant/stretch line-height letter-spacing word-spacing text-align/decoration/indent/overflow/transform/shadow white-space word-break overflow-wrap vertical-align tab-size</td></tr>
-        <tr><td>边框</td><td>border border-width/style/color/radius border-top/right/bottom/left-radius outline outline-width/style/color</td></tr>
-        <tr><td>弹性布局</td><td>flex flex-direction/wrap/grow/shrink/basis justify-content align-items/self content gap row-gap column-gap order</td></tr>
-        <tr><td>网格布局</td><td>grid grid-template-columns/rows/areas grid-column/row-start/end gap place-items/content</td></tr>
-        <tr><td>定位</td><td>position top right bottom left inset z-index float clear</td></tr>
-        <tr><td>视觉效果</td><td>opacity box-shadow text-shadow overflow overflow-x/y visibility cursor object-fit/position mix-blend-mode filter clip-path transform transform-origin transition animation 及各子属性</td></tr>
-        <tr><td>交互</td><td>user-select pointer-events scroll-behavior scroll-margin scroll-snap-* resize caret-color touch-action appearance</td></tr>
-        <tr><td>多列/书写</td><td>columns column-width/gap/rule fill writing-mode direction unicode-bidi text-orientation</td></tr>
-        <tr><td>SVG</td><td>fill stroke stroke-width stroke-linecap/linejoin stroke-dasharray/offset opacity transform 等</td></tr>
-      </table></div>
-      <div class="m-note">
-        长度单位：数字不写单位时，宽/高/边距/圆角/字号等自动补 <code>px</code>；写 <code>%</code>、<code>em</code>、<code>rem</code>、<code>vw/vh</code>、<code>fr</code> 原样保留；<code>style="..."</code> 字符串里的单位完全按原生 CSS 写，不做自动补全。<br>
-        CSS 函数（<code>rgb()/rgba()/calc()/var()/translateX()/linear-gradient()</code> 等）和一元负号（<code>-50%</code>、<code>-48px</code>）v0.7 起原生支持。
-      </div>
-
-      <h3>原生 js 块（完整 JS）</h3>
-<pre>js {
-  function 算总和(a, b) { return a + b; }
-  document.getElementById("btn").onclick = function () {
-    alert(算总和(1, 2));
-  };
-}</pre>
-
-      <h2 id="m-event">九、事件与交互</h2>
-      <p>在元素里写 <code>点击 = { ... }</code>（也支持 <code>点击动作</code>、<code>单击</code>），块里可以写多个动作，用分号隔开，按顺序执行。</p>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>写法</th><th>作用</th></tr>
-        <tr><td>点击 = { 提示 = "文本" }</td><td>alert 弹窗（也可写 弹窗 / 消息）</td></tr>
-        <tr><td>点击 = { 打开 = "https://..." }</td><td>跳转页面（也可写 跳转）</td></tr>
-        <tr><td>点击 = { 请求 = "/api/hello" }</td><td>fetch 请求并弹出结果</td></tr>
-        <tr><td>点击 = { 显示 = "元素id" }</td><td>显示元素（按 id 或 data-id 找）</td></tr>
-        <tr><td>点击 = { 隐藏 = "元素id" }</td><td>隐藏元素</td></tr>
-        <tr><td>点击 = { 切换显示 = "元素id" }</td><td>显示/隐藏切换（也可写 切换）</td></tr>
-        <tr><td>点击 = { 改文字 = { 目标 = "id"; 内容 = "新文字" } }</td><td>改某个元素的文字（也可写 设置文字）</td></tr>
-        <tr><td>点击 = { 改样式 = { 目标 = "id"; 属性 = "color"; 值 = "red" } }</td><td>改某个元素的样式（属性用英文 CSS 名，也可写 设置样式）</td></tr>
-        <tr><td>点击 = { 存储 = { 键 = "k"; 值 = "v" } }</td><td>存到 localStorage（也可写 存）</td></tr>
-        <tr><td>点击 = { 读取存储 = "k" }</td><td>读出并弹窗（也可写 读存储）</td></tr>
-        <tr><td>点击 = { 复制 = "文本" }</td><td>复制到剪贴板</td></tr>
-        <tr><td>点击 = { 刷新 = 是 }</td><td>刷新页面</td></tr>
-        <tr><td>点击 = { 后退 = 是 } / { 前进 = 是 }</td><td>浏览器前进/后退</td></tr>
-        <tr><td>点击 = { 执行 = "任意JS代码" }</td><td>直接跑原生 JS（可调用 js 块里的函数，也可写 调用 / 脚本）</td></tr>
-      </table></div>
-      <p>一个点击块里可以写多个动作，用分号隔开，按顺序执行。也可以直接写原生事件属性 <code>onclick="..."</code>。</p>
-
-      <h2 id="m-editor">十、编辑器界面与操作（v0.7 新）</h2>
-      <p>界面参考 VSCode，手机和电脑都自适应。</p>
-      <h3>布局分区</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>区域</th><th>作用</th></tr>
-        <tr><td>最左活动栏</td><td>玲 logo、文件（项目）、代码、预览、手册 五个入口，点图标切换</td></tr>
-        <tr><td>顶部栏</td><td>☰ 打开项目抽屉；中间面包屑显示当前项目/文件名；右侧自动编译开关、打开、导出、编译按钮</td></tr>
-        <tr><td>标签栏</td><td>像浏览器/VSCode 一样同时开多个文件，点 ＋ 新建，点 × 关闭；橙点表示有未保存修改</td></tr>
-        <tr><td>代码区</td><td>左侧行号栏，当前行高亮，语法高亮；底部有 整理缩进 / 保存 / 编译预览</td></tr>
-        <tr><td>预览页</td><td>「预览」看渲染效果，「生成代码」看编译出的 HTML 源码；右上角显示节点数和耗时</td></tr>
-        <tr><td>底部蓝色状态栏</td><td>左：当前项目；中：编译状态（成功/失败、节点数、耗时）；右：光标行列、语言、版本</td></tr>
-        <tr><td>项目抽屉</td><td>点 ☰ 或状态栏项目名打开，可添加/切换/删除多个手机文件夹项目，文件树里新建、重命名、删除、保存到手机</td></tr>
-      </table></div>
-      <h3>编辑技巧</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>操作</th><th>效果</th></tr>
-        <tr><td>回车</td><td>自动继承上一行缩进；行尾是 <code>{</code> 或 <code>&gt;</code> 会自动多缩进一级；下一行是 <code>}</code> 或 <code>&lt;/</code> 会自动少一级</td></tr>
-        <tr><td>Tab / Shift+Tab</td><td>选中多行时整体缩进 / 反缩进；不选中时插入缩进</td></tr>
-        <tr><td>整理缩进</td><td>按大括号层级一键重排整个文件的行首空白（不改动代码内容）</td></tr>
-        <tr><td>括号/引号自动补全</td><td>输入 <code>{</code>、<code>(</code>、<code>"</code> 等自动补另一半；选中一段文字再输入括号会把选中内容包起来</td></tr>
-        <tr><td>行号 / 行列</td><td>左侧实时行号；状态栏实时显示光标所在「行, 列」</td></tr>
-        <tr><td>自动编译</td><td>勾选后停止输入约 0.45 秒自动编译；取消勾选则只在点「编译」时编译</td></tr>
-        <tr><td>保存</td><td>在项目里编辑的文件点保存会写回手机文件夹；未关联项目的新标签走浏览器下载</td></tr>
-        <tr><td>草稿自动存</td><td>代码每 2 秒自动存到本机，误关 App 再打开会恢复</td></tr>
-      </table></div>
-      <div class="m-note">手机端通过「文件」页或 ☰ 抽屉授权一个手机文件夹作为项目根目录，之后新建/保存的文件都在里面，可像 VSCode 一样切换多个项目。纯血鸿蒙 HarmonyOS NEXT 不能安装 APK，需用 HAP 版本。</div>
-
-      <h2 id="m-backend">十一、后端（Node 服务）</h2>
-      <p>写 <code>服务 { 端口 = 3000; 静态 = "生成结果.html"; 接口 "/api/hello" { 方法 = "GET"; 返回 = "你好" } }</code>，编译成零依赖 <code>服务.js</code>，电脑上 <code>node 服务.js</code> 启动。手机 App 只能编译前端，不能在手机里跑 Node。</p>
-
-      <h2 id="m-err">十二、常见报错</h2>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>报错</th><th>原因 / 解决</th></tr>
-        <tr><td>标签名后漏了 <code>{ }</code></td><td>中文块写法标签后必须跟大括号；想用尖括号标准写法就写成 <code>&lt;div&gt;...&lt;/div&gt;</code>，两种别混在一个标签头上</td></tr>
-        <tr><td>标签里的属性写法不对，看到「xxx」</td><td>标准 HTML 标签的属性要写在尖括号内、用 <code>名="值"</code>；中文块属性要写在 <code>{ }</code> 内</td></tr>
-        <tr><td>内容块没有闭合（缺少 }）</td><td>大括号少写了一个，或字符串里有未闭合引号</td></tr>
-        <tr><td>标签和结束标签对不上</td><td><code>&lt;div&gt;</code> 配了 <code>&lt;/span&gt;</code>，检查闭合标签；标准写法的结束标签名要和开始标签一致</td></tr>
-        <tr><td>不认识的属性「xxx」</td><td>中文属性名不在第五节对照表：换别名（如「定位」「对齐项目」），或直接写英文原生 CSS/HTML 属性</td></tr>
-        <tr><td>不认识的语句开头「xxx」</td><td>顶层只能写 &lt;标签&gt;、让、如果、重复、样式、服务、css、js</td></tr>
-        <tr><td>无法识别的字符「.」/「(」/「-」</td><td>v0.7 已支持 CSS 函数括号、一元负号和中文标点；若仍报错，检查是否写在了不该出现的位置（如无引号的属性值里），给值加上引号最稳妥</td></tr>
-        <tr><td>编译成功但页面没效果</td><td>① 英文带连字符的属性默认当 CSS；② 检查值是否要加引号、数字是否要带 px；③ 预览页切到「生成代码」看编译出的 HTML；④ 确认外层定位是「相对」、内层是「绝对」</td></tr>
-        <tr><td>手机上点保存没写进文件夹</td><td>先在「文件」页或 ☰ 抽屉添加并选中一个项目文件夹；未关联项目的标签会走下载，需在文件管理里把下载的文件移回项目目录</td></tr>
-      </table></div>
-
-      <h2 id="m-harmony">十三、鸿蒙原生（ArkTS）目标 · v1.0.0 新增</h2>
-      <p>同一个「编译」按钮，目标切到<b>鸿蒙</b>，产出的就不是 HTML，而是<b>ArkTS + ArkUI 声明式页面（.ets）</b>，外加一整套 DevEco Studio 工程。点「鸿蒙工程」导出 zip，传到电脑解压 → DevEco Studio 里 <b>File → Open</b> 选这个文件夹 → 自动签名 → Run，就能装到华为手机上。</p>
-
-      <h3>1. 组件对照（中文标签 → ArkUI）</h3>
-      <div class="m-table-wrap"><table class="m-table">
-        <tr><th>你写的</th><th>鸿蒙产物</th><th>说明</th></tr>
-        <tr><td>页面 / 容器 / 卡片 / 列 / div</td><td>Column</td><td>纵向排列</td></tr>
-        <tr><td>行 / 头部 / 页脚 / 导航 / header</td><td>Row</td><td>横向排列，支持 <code>间隔</code> → Row({ space })</td></tr>
-        <tr><td>文字 / 段落 / 标题 / h1~h6</td><td>Text</td><td>字号、颜色、字重、行高、对齐全部映射</td></tr>
-        <tr><td>图片</td><td>Image</td><td>本地图 → <code>$r('app.media.xxx')</code>，网络图原样 URL 直连</td></tr>
-        <tr><td>按钮</td><td>Button</td><td>有圆角时自动 ButtonType.Normal（否则鸿蒙按钮是胶囊形）</td></tr>
-        <tr><td>输入框 / 文本域</td><td>TextInput / TextArea</td><td><code>占位</code> → placeholder，<code>类型</code> → InputType</td></tr>
-        <tr><td>列表 / 项</td><td>List / ListItem</td><td>子元素自动包一层 ListItem</td></tr>
-        <tr><td>分割线 / 复选框 / 单选框 / 滑块 / 进度条</td><td>Divider / Checkbox / Radio / Slider / Progress</td><td>直接对应</td></tr>
-        <tr><td>表格 / 表格行 / 单元格</td><td>Column / Row / Text</td><td>鸿蒙没有 table，按行列拍平</td></tr>
-        <tr><td>视频</td><td>Video({ src })</td><td>需在 module.json5 申请网络权限</td></tr>
-      </table></div>
-
-      <h3>2. 属性怎么变</h3>
+      <h2 id="m-attr">四、属性对照（中文属性 → ArkUI 修饰符）</h2>
+      <p>属性一律写中文名（如 <code>字号</code>、<code>背景色</code>、<code>圆角</code>），核心会把它翻成对应的 ArkUI 修饰符；写错的属性名会直接报错，暂时没有对应修饰符的会在编译后提示「未映射」并被忽略，不会中断编译。下面是常用的：</p>
+      <h3>尺寸与间距</h3>
       <div class="m-table-wrap"><table class="m-table">
         <tr><th>LNYE</th><th>ArkUI</th></tr>
-        <tr><td>宽 / 高（数字）</td><td><code>.width(200)</code>（vp，不用写单位）</td></tr>
-        <tr><td>宽 = "100%"</td><td><code>.width('100%')</code></td></tr>
-        <tr><td>背景色 / 颜色 / 边框色</td><td>颜色名自动转十六进制，<code>.backgroundColor('#2F6BFF')</code></td></tr>
-        <tr><td>圆角 / 内边距 / 外边距</td><td><code>.borderRadius()</code> / <code>.padding()</code> / <code>.margin()</code>（支持四边不同）</td></tr>
-        <tr><td>边框 = "1px solid #ccc"</td><td><code>.border({ width: 1, color: '#cccccc', style: BorderStyle.Solid })</code></td></tr>
-        <tr><td>阴影 = "0 6px 18px rgba(...)"</td><td><code>.shadow({ radius, color, offsetX, offsetY })</code></td></tr>
-        <tr><td>居中 / 弹性 / 主轴对齐 / 交叉轴对齐</td><td><code>.justifyContent()</code> / <code>.alignItems()</code>，自动判断 Row 还是 Column</td></tr>
-        <tr><td>上 / 下 / 左 / 右（无绝对定位）</td><td>转成 <code>.margin({ top/bottom/left/right })</code>；只有写了 <code>位置="绝对"</code> 才用 position</td></tr>
-        <tr><td>透明度 / 层级 / 可见</td><td><code>.opacity()</code> / <code>.zIndex()</code> / <code>.visibility()</code></td></tr>
+        <tr><td>宽 / 宽度 / 高 / 高度 / 长</td><td><code>.width()</code> / <code>.height()</code>：数字按 vp（不用写单位），字符串如 <code>"100%"</code> 原样</td></tr>
+        <tr><td>最小宽 / 最大宽 / 最小高 / 最大高</td><td><code>.constraintSize({ minWidth, maxWidth, ... })</code></td></tr>
+        <tr><td>宽高比</td><td><code>.aspectRatio()</code></td></tr>
+        <tr><td>内边距 / 内边距上·下·左·右</td><td><code>.padding()</code>，支持 <code>"10 12 14 16"</code> 四值简写与单边覆盖</td></tr>
+        <tr><td>外边距 / 外边距上·下·左·右</td><td><code>.margin()</code></td></tr>
+        <tr><td>上 / 下 / 左 / 右</td><td>无绝对定位时 → <code>.margin({ top, bottom, left, right })</code>；写了 <code>位置 = "绝对"</code> 才走 <code>.position()</code></td></tr>
+        <tr><td>间隔</td><td>Row/Column 构造参数 <code>{ space: n }</code></td></tr>
+        <tr><td>弹性增长（flex-grow）</td><td><code>.layoutWeight(n)</code></td></tr>
+        <tr><td>折行 = "wrap"</td><td><code>.flexWrap(FlexWrap.Wrap)</code></td></tr>
       </table></div>
-
-      <h3>3. 交互：鸿蒙没有 DOM，所以编成 @State</h3>
-      <p><code>点击</code> 里写 <code>改文字</code> / <code>显示</code> / <code>隐藏</code> / <code>切换显示</code> / <code>改样式</code>，编译器会先在 <code>struct</code> 顶部生成 <code>@State 文字_xxx</code>、<code>@State 显示_xxx</code>，再把按钮的 <code>onClick</code> 改成给状态赋值 —— 点一下界面真的会变，不是假效果。其他事件：</p>
+      <h3>颜色、文字、边框</h3>
       <div class="m-table-wrap"><table class="m-table">
-        <tr><th>LNYE</th><th>鸿蒙</th></tr>
-        <tr><td>提示 = "内容"</td><td><code>promptAction.showToast({ message })</code></td></tr>
-        <tr><td>打开 / 跳转 = "网址"</td><td><code>this.打开网址(url)</code>（Want 拉起系统浏览器）</td></tr>
-        <tr><td>请求 = "接口"</td><td><code>this.发请求(url)</code>（@kit.NetworkKit + Toast 回显）</td></tr>
-        <tr><td>执行 / 脚本</td><td>无法直译，生成注释提示你改写（鸿蒙不接受 eval）</td></tr>
+        <tr><th>LNYE</th><th>ArkUI</th></tr>
+        <tr><td>背景 / 背景色 / 背景颜色</td><td><code>.backgroundColor()</code>，支持 <code>#hex</code>、<code>rgb()/rgba()</code> 和常用颜色名（自动转十六进制）</td></tr>
+        <tr><td>背景图</td><td><code>.backgroundImage()</code>（本地图 → 资源，网络图 → URL）</td></tr>
+        <tr><td>颜色 / 文字颜色 / 字体颜色</td><td>文字类组件 <code>.fontColor()</code></td></tr>
+        <tr><td>字号 / 字体大小</td><td><code>.fontSize()</code></td></tr>
+        <tr><td>字重</td><td><code>.fontWeight(FontWeight.Bold/Normal/...)</code>，也支持 600 这类数字</td></tr>
+        <tr><td>字体 / 字体族</td><td><code>.fontFamily()</code></td></tr>
+        <tr><td>行高 / 字间距 / 文字间距</td><td><code>.lineHeight()</code> / <code>.letterSpacing()</code></td></tr>
+        <tr><td>文字对齐 / 对齐</td><td><code>.textAlign(TextAlign.Start/Center/End)</code></td></tr>
+        <tr><td>文字装饰（underline / line-through）</td><td><code>.decoration({ type: TextDecorationType... })</code></td></tr>
+        <tr><td>文字溢出 = "ellipsis"</td><td><code>.maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })</code></td></tr>
+        <tr><td>圆角 / 圆角左上·右上·左下·右下</td><td><code>.borderRadius()</code>，四角不同自动变对象写法</td></tr>
+        <tr><td>边框 = "1px solid #ccc"</td><td><code>.border({ width, color, style: BorderStyle.Solid })</code></td></tr>
+        <tr><td>阴影 = "0 6px 18px rgba(...)"</td><td><code>.shadow({ radius, color, offsetX, offsetY })</code></td></tr>
+      </table></div>
+      <h3>布局对齐与视觉</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>LNYE</th><th>ArkUI</th></tr>
+        <tr><td>主轴对齐 / 对齐内容</td><td><code>.justifyContent(FlexAlign.Start/Center/End/SpaceBetween/...)</code></td></tr>
+        <tr><td>交叉轴对齐 / 对齐项目</td><td><code>.alignItems()</code>：Row 用 VerticalAlign，Column 用 HorizontalAlign</td></tr>
+        <tr><td>自身对齐</td><td><code>.alignSelf()</code></td></tr>
+        <tr><td>弹性方向（row / column）</td><td>决定生成 Row 还是 Column</td></tr>
+        <tr><td>透明度</td><td><code>.opacity()</code></td></tr>
+        <tr><td>层级 / z-index</td><td><code>.zIndex()</code></td></tr>
+        <tr><td>溢出 = "hidden"</td><td><code>.clip(true)</code></td></tr>
+        <tr><td>显示 = "none" / visibility: hidden</td><td><code>.visibility(Visibility.None / Hidden)</code></td></tr>
+        <tr><td>对象适应（object-fit：cover / contain / fill ...）</td><td><code>.objectFit(ImageFit.*)</code>，图片默认 Cover</td></tr>
+        <tr><td>位置 = "绝对" + 上/左</td><td><code>.position({ x, y })</code></td></tr>
+      </table></div>
+      <div class="m-note">属性名写中文即可（如 <code>字号</code>、<code>背景色</code>）；也兼容一部分英文别名（如 <code>font-size</code>、<code>background-color</code>），效果一样。子组件里写了 <code>名称/标识</code>，才能被 <code>改文字</code> / <code>切换显示</code> 等交互按名字找到。</div>
+
+      <h2 id="m-value">五、常用取值</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>类别</th><th>能写什么</th></tr>
+        <tr><td>长度</td><td>数字 = vp（<code>宽 = 56</code>）；字符串带单位：<code>"100%"</code>、<code>"50%"</code></td></tr>
+        <tr><td>颜色</td><td><code>#2F6BFF</code> / <code>#fff</code> / <code>rgb(0,0,0)</code> / <code>rgba(31,36,48,0.08)</code> / 英文名（white、red、palegreen…）/ 中文名（白、黑、红、蓝、绿、灰…）</td></tr>
+        <tr><td>对齐</td><td>start / center / end；居中、左对齐、右对齐、两端对齐</td></tr>
+        <tr><td>方向</td><td>row / column；横排、竖排</td></tr>
+        <tr><td>字重</td><td>bold、normal、100~900；加粗、粗体</td></tr>
+        <tr><td>定位</td><td>relative / absolute / fixed；相对、绝对、固定</td></tr>
+        <tr><td>折行</td><td>wrap / nowrap；换行、不换行</td></tr>
       </table></div>
 
-      <h3>4. 图片：本地图要拷一次</h3>
-      <p>网络图（http/https）在鸿蒙里<b>直接能用</b>，和网页一样。本地图因为要打进 HAP 资源，导出包里会生成一张清单：<code>images/tou.jpg → tou.png</code>，把原图改好名字放进 <code>entry/src/main/resources/base/media/</code> 即可。清单也在 zip 里的「鸿蒙导入说明.md」。</p>
+      <h2 id="m-event">六、交互与状态（@State）</h2>
+      <p>鸿蒙没有 DOM，不能直接改元素。LNYE 的做法是：编译时先扫描 <code>点击</code> 里对谁做了什么，在 <code>struct</code> 顶部生成 <code>@State</code> 状态变量，再把对应组件的文字 / 显示 / 样式绑到状态上，<code>onClick</code> 改成给状态赋值——点一下界面真的会变。</p>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>你在点击里写的</th><th>编译结果</th></tr>
+        <tr><td><code>改文字 = { 目标 = "标题"; 内容 = "新文字" }</code></td><td>生成 <code>@State 文字_标题</code>，目标 <code>Text(this.文字_标题)</code>，点击时赋值</td></tr>
+        <tr><td><code>显示 = "面板"</code> / <code>隐藏 = "面板"</code></td><td><code>@State 显示_面板</code> + <code>.visibility(...)</code></td></tr>
+        <tr><td><code>切换显示 = "面板"</code></td><td>点击时 <code>this.显示_面板 = !this.显示_面板</code></td></tr>
+        <tr><td><code>改样式 = { 目标 = "标题"; 属性 = "颜色"; 值 = "red" }</code></td><td>生成 <code>@State 样式_标题_颜色</code> 并绑定到对应修饰符；颜色值自动转成 <code>#FF0000</code> 这类 ArkUI 认识的写法</td></tr>
+        <tr><td><code>提示 = "内容"</code> / 弹窗</td><td><code>promptAction.showToast({ message })</code></td></tr>
+        <tr><td><code>打开 = "网址"</code> / 跳转</td><td><code>this.打开网址(url)</code>：Want 拉起系统浏览器</td></tr>
+        <tr><td><code>请求 = "接口"</code></td><td><code>this.发请求(url)</code>：@kit.NetworkKit http + Toast 回显</td></tr>
+        <tr><td><code>存储 = { 键 = "k"; 值 = "v" }</code></td><td><code>AppStorage.setOrCreate("k", "v")</code></td></tr>
+        <tr><td><code>执行 = "..."</code> / 脚本</td><td>不能直译，生成注释提醒改写成 ArkTS</td></tr>
+      </table></div>
+      <p>被交互指向的元素要写 <code>名称</code>（或 <code>标识</code>）：</p>
+<pre>&lt;按钮&gt; { 文字 = "改标题"; 点击 = { 改文字 = { 目标 = "标题"; 内容 = "被改掉了" } } }
+&lt;文字&gt; { 名称 = "标题"; 文字 = "我是可以变的标题" }</pre>
+      <p>输入的两种写法：<code>点击 = { 提示 = "你好" }</code>（单个动作），或 <code>点击 = { 改文字 = {...}; 提示 = "已改" }</code>（多个动作用分号隔开）。</p>
 
-      <h3>5. 命令行 / 批量生成</h3>
-      <pre>node 构建鸿蒙工程.js 示例.lnye ./我的工程 "应用名"</pre>
-      <p>不用打开编辑器也能出工程；生成的目录直接用 DevEco 打开。</p>
-      <div class="m-note">能力边界：手机 App 和网页里只能生成工程 + 做网页近似预览（云主机跑不了 DevEco）。真机效果以你在 DevEco 里 Run 的结果为准。老项目不受影响：目标切回<b>网页</b>，产出还是原来的 HTML/CSS/JS。</div>
+      <h2 id="m-image">七、图片</h2>
+      <h3>网络图：直接写 URL</h3>
+<pre>&lt;图片&gt; {
+  地址 = "https://example.com/a.jpg";
+  宽 = "100%";
+  高 = 160;
+  圆角 = 12;
+}</pre>
+      <p>生成 <code>Image('https://...')</code>，由鸿蒙系统联网加载，不需要下载、不需要拷文件。</p>
+      <h3>本地图：转成工程资源（已自动放占位图）</h3>
+<pre>&lt;图片&gt; { 地址 = "images/tou.jpg"; 宽 = 56; 高 = 56; 圆角 = 28 }</pre>
+      <p>生成 <code>Image($r('app.media.tou'))</code>；资源名会清洗成小写、非法字符转下划线、重名自动加序号。导出包里的「鸿蒙导入说明.md」和命令行输出会列出拷贝清单：</p>
+<pre>images/tou.jpg → entry/src/main/resources/base/media/tou.png</pre>
+      <p>导出时工程里已经为每张本地图放了一张<b>占位图</b>（浅灰方块），所以解压就能直接编译通过；把原图改成清单里的名字，覆盖掉 <code>entry/src/main/resources/base/media/</code> 里的占位图，重新 Run 就显示原图。网络图不用占位，直接联网加载（工程已在 module.json5 里声明 <code>ohos.permission.INTERNET</code>）。</p>
+      <p>背景图同理：<code>背景图 = url("images/bg.jpg")</code> → <code>.backgroundImage($r('app.media.bg'))</code>。</p>
 
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 玲语言 v1.0.0 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js，App / 网页 / 命令行三端同时生效</p>
+      <h2 id="m-export">八、导出与 DevEco 导入</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>产物 / 操作</th><th>说明</th></tr>
+        <tr><td>「生成代码」页</td><td>直接看生成的 <code>Index.ets</code> 全文</td></tr>
+        <tr><td>「鸿蒙工程」按钮</td><td>把 18 个文件打成 zip。电脑版直接下载；手机 App 内经原生桥写进<b>当前项目根目录</b>（文件名 = 应用名.zip）</td></tr>
+        <tr><td>工程里有什么</td><td>AppScope（app.json5、名称、图标）、build-profile.json5、hvigorfile.ts、oh-package.json5、entry 模块（module.json5、EntryAbility.ets、pages/Index.ets、资源）、鸿蒙导入说明.md</td></tr>
+        <tr><td>命令行</td><td><code>node 构建鸿蒙工程.js 示例.lnye ./我的工程 "应用名"</code></td></tr>
+      </table></div>
+      <h3>导入 DevEco Studio</h3>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>步骤</th><th>怎么做</th></tr>
+        <tr><td>1</td><td>电脑装 DevEco Studio 5.0（HarmonyOS NEXT SDK，API 12 及以上），把 zip 解压到一个空文件夹</td></tr>
+        <tr><td>2</td><td>DevEco → File → Open → 选<b>解压出来的工程文件夹</b>（不是里面的 entry）</td></tr>
+        <tr><td>3</td><td>等 hvigor 同步（第一次要下依赖，几分钟）</td></tr>
+        <tr><td>4</td><td>File → Project Structure → Signing Configs → 勾上 Automatically generate signature，登录华为账号</td></tr>
+        <tr><td>5</td><td>连上真机（或开模拟器），点 Run ▶，装好就能看</td></tr>
+      </table></div>
+      <div class="m-note">工程里 <code>compatibleSdkVersion</code> 默认写 5.0.0(12)。如果你的 DevEco 版本不同、同步报 SDK 不匹配，打开 <code>build-profile.json5</code> 把这一行改成你本地有的版本即可。包名默认 <code>com.lain.lnye.demo</code>，在同一文件里改 <code>bundleName</code>。</div>
+
+      <h2 id="m-editor">九、编辑器操作</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>操作</th><th>效果</th></tr>
+        <tr><td>编译 / Ctrl+Enter</td><td>编译成 ArkTS 工程，预览区显示近似效果，状态栏显示文件数 / 节点数 / 耗时</td></tr>
+        <tr><td>自动</td><td>勾选后停止输入约 0.45 秒自动编译</td></tr>
+        <tr><td>生成代码</td><td>预览区切到 <code>.ets</code> 全文</td></tr>
+        <tr><td>鸿蒙工程</td><td>导出工程 zip</td></tr>
+        <tr><td>整理缩进</td><td>一键按大括号层级重排缩进；换行自动继承上一行缩进</td></tr>
+        <tr><td>行号 / 行列</td><td>左侧行号；状态栏实时显示光标行列</td></tr>
+        <tr><td>自动保存 / 草稿</td><td>停顿约 1.2 秒写回项目文件；未关联项目的标签自动存本地草稿</td></tr>
+        <tr><td>文件页</td><td>授权手机文件夹当项目，新建 / 打开 / 保存 / 重命名 / 删除 <code>.lnye</code></td></tr>
+      </table></div>
+
+      <h2 id="m-err">十、常见报错</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>报错 / 提示</th><th>原因与解决</th></tr>
+        <tr><td>标签名后漏了 <code>{ }</code></td><td>LNYE 元素必须写成 <code>&lt;标签&gt; { 属性... }</code>；属性写在开标签里（<code>&lt;卡片 用="白卡"&gt; { }</code>）是混写，会被当成文字</td></tr>
+        <tr><td>有标签把属性写在开标签里又跟了 { }</td><td>同上，把 <code>用="白卡"</code> 移进 <code>{ }</code> 里</td></tr>
+        <tr><td>不认识的属性「xxx」</td><td>检查属性名拼写（中文属性名见第四章）；写错的中文属性会直接报错</td></tr>
+        <tr><td>没有定义过样式「白卡」</td><td>先写 <code>样式 白卡 { ... }</code>，再在元素里 <code>用 = "白卡"</code></td></tr>
+        <tr><td>服务 { } 不支持</td><td>LNYE 鸿蒙只编译界面（ArkTS/ArkUI），没有服务端代码生成</td></tr>
+        <tr><td>n 条属性没映射到 ArkUI</td><td>这些属性在 ArkUI 里暂时没有对应修饰符，被忽略了；不影响工程生成。要完全干净就把它们去掉</td></tr>
+        <tr><td>标签和结束标签对不上 / 内容块没有闭合</td><td>检查 <code>&lt;标签&gt;</code> 配的 <code>&lt;/标签&gt;</code>、<code>{ }</code> 是否成对</td></tr>
+        <tr><td>图片没显示</td><td>本地图：按「鸿蒙导入说明.md」把原图覆盖进 <code>resources/base/media</code>（同名，替换占位图）；网络图：检查网址能否在手机浏览器打开，并确认用的是 http/https 完整地址</td></tr>
+      </table></div>
+
+      <h2 id="m-limit">十一、能力边界</h2>
+      <div class="m-table-wrap"><table class="m-table">
+        <tr><th>能做</th><th>做不到 / 注意</th></tr>
+        <tr><td>单页面 ArkUI 界面、静态布局、样式、@State 驱动的文字 / 显隐 / 样式切换、Toast、打开网址、GET 请求、AppStorage 存储</td><td>多页面路由（router.pushUrl）、自定义组件、列表数据源（ForEach）、动画、手势：要手写 ArkTS</td></tr>
+        <tr><td>生成完整可编译的 DevEco 工程</td><td>手机 App / 电脑版里<b>不能真编译 HAP</b>（没装 DevEco），编辑器里的预览是近似渲染的，真机效果以 DevEco Run 为准</td></tr>
+        <tr><td>同一份 <code>.lnye</code> 随时重新编译、重新导出</td><td>生成的 <code>.ets</code> 不要手改，改了下次编译会被覆盖；要改就改 <code>.lnye</code></td></tr>
+      </table></div>
+
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 鸿蒙编译器 v1.0.3 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
     </div>
   </div>
 </div>

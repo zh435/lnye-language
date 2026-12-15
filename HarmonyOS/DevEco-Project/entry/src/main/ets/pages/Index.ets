@@ -42,7 +42,7 @@ struct Index {
             .fontColor('#4A5568')
             .fontSize(14)
             .lineHeight(22)
-          Image('https://aka.doubaocdn.com/s/7nR84WQ9mD')
+          Image('https://aka.doubaocdn.com/s/1kNiresmCa')
             .width('100%')
             .height(160)
             .margin({ top: 12, right: 0, bottom: 0, left: 0 })
