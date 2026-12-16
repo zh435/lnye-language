@@ -246,9 +246,11 @@
   }
   .code-highlight {
     z-index: 0; pointer-events: none; color: #242b38; background: transparent;
-    overflow: auto; scrollbar-width: none;
+    overflow: hidden; scrollbar-width: none;
   }
   .code-highlight::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  /* 高亮文字用内层平移跟随，只有一个滚动容器（textarea），彻底避免两层滚动错位 */
+  #高亮内 { display: inline-block; min-width: 100%; will-change: transform; }
   #代码 {
     z-index: 1; resize: none; background: transparent; color: transparent;
     caret-color: #1f2430; -webkit-text-fill-color: transparent;
@@ -483,9 +485,14 @@
   .m-title span { font-size: 12px; background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 20px; margin-left: 6px; }
   .m-sub { font-size: 11.5px; opacity: .85; margin-top: 2px; }
   .m-close {
-    background: rgba(255,255,255,.18); color: #fff; border: 0; width: 34px; height: 34px;
+    background: rgba(255,255,255,.18); color: #fff; border: 0; width: 40px; height: 40px;
     border-radius: 50%; font-size: 16px; cursor: pointer; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    user-select: none; -webkit-user-select: none;
   }
+  .m-close > * { pointer-events: none; }
+  .m-close:active { background: rgba(255,255,255,.34); transform: scale(.94); }
   .m-nav {
     display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; background: #fff;
     border-bottom: 1px solid #e4e8ef; flex: none; -webkit-overflow-scrolling: touch;
@@ -676,7 +683,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v1.0.3</span>
+        <span class="sb-item" id="sb-版本">v1.0.12</span>
       </div>
     </footer>
   </div>
@@ -716,7 +723,7 @@
 
 <script type="text/plain" id="默认源码">
 // ============================================
-// LNYE 鸿蒙示例 v1.0.3
+// LNYE 鸿蒙示例 v1.0.12
 // 在「代码」页写代码，切到「预览」页看近似效果
 // 编译产物：ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
 // 属性写进 { } 里；<标签 属性="值"> 后面不能再跟 { }
@@ -841,7 +848,7 @@ const 标签映射 = {
   主区域: 'main', 头部: 'header', 页脚: 'footer', 导航: 'nav', 侧边栏: 'aside',
   文章: 'article', 区块: 'section', 细节: 'details', 摘要: 'summary', 对话框: 'dialog',
   // 文本
-  段落: 'p', 文字: 'span', 标题1: 'h1', 标题2: 'h2', 标题3: 'h3',
+  段落: 'p', 文字: 'span', 空心文字: 'span', 描边文字: 'span', 标题1: 'h1', 标题2: 'h2', 标题3: 'h3',
   标题4: 'h4', 标题5: 'h5', 标题6: 'h6', 标题: 'h1',
   加粗: 'strong', 粗体: 'b', 斜体: 'em', 强调: 'em', 下划线: 'u',
   删除线: 's', 删除: 'del', 插入: 'ins', 小字: 'small', 标记: 'mark',
@@ -938,6 +945,9 @@ const 样式映射 = {
   顶部距离: 'top', 底部距离: 'bottom', 左侧距离: 'left', 右侧距离: 'right',
   // 视觉
   透明度: 'opacity', 阴影: 'box-shadow', 内阴影: 'box-shadow',
+  背景模糊半径: 'backdrop-filter', 模糊半径: 'backdrop-filter',
+  背景模糊样式: 'background-blur-style', 模糊样式: 'background-blur-style',
+  沉浸光感: 'background-effect',
   溢出: 'overflow', 溢出x: 'overflow-x', 溢出y: 'overflow-y',
   光标: 'cursor', 浮动: 'float', 清除浮动: 'clear', 可见性: 'visibility',
   对象适配: 'object-fit', 对象位置: 'object-position',
@@ -1957,6 +1967,7 @@ function 生成预览元素(节点, 上下文) {
   let 原生style = '';
 
   const 属性列表 = 展开属性(节点.属性, 上下文);
+  const 横排容器 = 是否横排容器(节点.名, 属性列表, 上下文);
 
   // 先看有没有绝对定位：没有的话，上/下/左/右按外边距算（否则 position:static 下等于白写）
   let 绝对定位 = false;
@@ -2021,9 +2032,12 @@ function 生成预览元素(节点, 上下文) {
       continue;
     }
 
-    // ---- 快捷居中 ----
+    // ---- 快捷居中（支持 居中=左上/左/右上/下 等方位，按视觉方位落到主轴/交叉轴）----
     if (名 === '居中' || 名 === '弹性居中') {
-      样式.push('display:flex;align-items:center;justify-content:center');
+      const 方 = 居中方位(文本值);
+      const 主轴 = 横排容器 ? 方.水平 : 方.垂直;
+      const 交叉 = 横排容器 ? 方.垂直 : 方.水平;
+      样式.push('display:flex;justify-content:' + 主轴 + ';align-items:' + 交叉);
       continue;
     }
     if (名 === '弹性' || 名 === '布局') {
@@ -2053,6 +2067,32 @@ function 生成预览元素(节点, 上下文) {
         if (文本值 === '') continue;
         附加属性.push(`${名}=${js字符串(文本值)}`);
       }
+      continue;
+    }
+
+    // ---- 空心/描边文字：先跳过，循环结束后统一用 -webkit-text-stroke 输出 ----
+    if (名 === '描边宽度' || 名 === '空心宽度' || 名 === 'stroke-width'
+      || 名 === '描边颜色' || 名 === '描边色' || 名 === 'stroke-color'
+      || 名 === '描边' || 名 === '空心' || 名 === '文字描边') {
+      continue;
+    }
+
+    // ---- 液态玻璃：预览用 backdrop-filter 近似（Chromium 内核支持，带 -webkit 前缀兜底） ----
+    if (名 === '背景模糊半径' || 名 === '模糊半径' || 名 === 'backdrop-filter') {
+      const 数 = parseFloat(样式文本(名, 实际));
+      if (!isNaN(数) && 数 > 0) {
+        样式.push('backdrop-filter:blur(' + 数 + 'px)', '-webkit-backdrop-filter:blur(' + 数 + 'px)');
+      }
+      continue;
+    }
+    if (名 === '背景模糊样式' || 名 === '模糊样式' || 名 === 'background-blur-style') {
+      const v = 文本值.trim().toLowerCase();
+      const 档 = /厚|粗|ultra/.test(v) ? 24 : (/薄|细|thin/.test(v) ? 10 : 16);
+      样式.push('backdrop-filter:blur(' + 档 + 'px) saturate(1.6)', '-webkit-backdrop-filter:blur(' + 档 + 'px) saturate(1.6)');
+      continue;
+    }
+    if (名 === '沉浸光感' || 名 === 'background-effect') {
+      样式.push('backdrop-filter:blur(20px) saturate(1.8) brightness(1.08)', '-webkit-backdrop-filter:blur(20px) saturate(1.8) brightness(1.08)');
       continue;
     }
 
@@ -2091,9 +2131,34 @@ function 生成预览元素(节点, 上下文) {
 
   if (原生style) 样式.push(原生style.replace(/;?\s*$/, ''));
 
+  // 空心/描边文字：预览用 -webkit-text-stroke 还原；没给填充色时文字透明（真空心，透出背景）
+  const 描边 = 读取描边(属性列表, 上下文.作用域);
+  if (描边.有) {
+    样式.push('-webkit-text-stroke:' + 描边.宽 + 'px ' + (描边.色 || '#FFFFFF'));
+    样式.push('paint-order:stroke fill');
+    const 有填充色 = 属性列表.some(function (p) { return ['颜色', '文字颜色', 'color'].indexOf(p.名) >= 0; })
+      || /(^|;)\s*color\s*:/i.test(原生style);
+    if (!有填充色) 样式.push('color:transparent');
+  }
+
+  // 超长截图保护：<img> 没写高度时，预览里最多占 60vh，避免一张长图把页面拉到几万像素导致卡顿
+  if (html标签 === 'img') {
+    const 有高 = 属性列表.some(function (x) { return ['高', '高度', 'height'].indexOf(x.名) >= 0; })
+      || /(^|;)\s*height\s*:/i.test(原生style);
+    if (!有高) 样式.push('max-height:60vh', 'object-fit:contain');
+  }
+
+  // 背景图在预览里按 cover 铺满（与 ArkUI 的 ImageSize.Cover 对齐），否则 dataURI/网络图按原始尺寸显示会错位
+  if (样式.some(function (x) { return /^background-image\s*:/i.test(x); })) {
+    if (!样式.some(function (x) { return /^background-size\s*:/i.test(x); })) 样式.push('background-size:cover');
+    if (!样式.some(function (x) { return /^background-position\s*:/i.test(x); })) 样式.push('background-position:center');
+  }
+
   子内容 = 生成预览语句列表(节点.子, 上下文);
 
-  const 样式字符串 = 样式.length ? ` style="${样式.join(';')}"` : '';
+  // style 属性用双引号包裹，值里的双引号（如 url("data:...")）必须转义，否则属性被提前截断、背景图直接失效
+  const 样式安全 = 样式.join(';').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const 样式字符串 = 样式.length ? ` style="${样式安全}"` : '';
   const 属性字符串 = 附加属性.length ? ' ' + 附加属性.join(' ') : '';
   const 事件字符串 = 内联事件 ? ` onclick="${内联事件.replace(/"/g, '&quot;')}"` : '';
 
@@ -2182,7 +2247,7 @@ const 鸿蒙组件表 = {
   主区域: 'Column', 定义列表: 'Column', 表格: 'Column', 表头行: 'Column', 表体: 'Column', 表脚: 'Column',
   行: 'Row', 头部: 'Row', 页脚: 'Row', 导航: 'Row', 表格行: 'Row',
   // 文本
-  文字: 'Text', 段落: 'Text', 标题: 'Text', 标题1: 'Text', 标题2: 'Text', 标题3: 'Text',
+  文字: 'Text', 空心文字: 'Text', 描边文字: 'Text', 段落: 'Text', 标题: 'Text', 标题1: 'Text', 标题2: 'Text', 标题3: 'Text',
   标题4: 'Text', 标题5: 'Text', 标题6: 'Text', 摘要: 'Text', 加粗: 'Text', 粗体: 'Text',
   斜体: 'Text', 强调: 'Text', 下划线: 'Text', 删除线: 'Text', 删除: 'Text', 插入: 'Text',
   小字: 'Text', 标记: 'Text', 引用: 'Text', 行内引用: 'Text', 代码: 'Text', 预格式: 'Text',
@@ -2260,7 +2325,9 @@ function 鸿蒙资源名(路径, 信息) {
     序++;
   }
   信息.资源表[原] = 唯一;
-  信息.媒体.push({ 原路径: 原, 资源名: 唯一 });
+  const extM = /\.([a-z0-9]{2,4})$/i.exec(原);
+  const 扩展名 = extM ? extM[1].toLowerCase() : 'png';
+  信息.媒体.push({ 原路径: 原, 资源名: 唯一, 扩展名: 扩展名 });
   return 唯一;
 }
 
@@ -2304,6 +2371,73 @@ function 鸿蒙文本对齐(值) {
   if (t === 'right' || t === 'end' || t === '右' || t === '右对齐') return 'TextAlign.End';
   if (t === 'justify' || t === '两端对齐') return 'TextAlign.Justify';
   return 'TextAlign.Start';
+}
+
+// 「居中=左上/左/右上/下…」按屏幕视觉方位解析：左/右管水平，上/下管垂直
+function 居中方位(值) {
+  const t = String(值 || '').trim().toLowerCase();
+  if (!t || t === '居中' || t === '中间' || t === 'center' || t === '居中对齐') {
+    return { 水平: 'center', 垂直: 'center' };
+  }
+  let 水平 = 'center', 垂直 = 'center';
+  if (t.indexOf('左') >= 0) 水平 = 'start';
+  else if (t.indexOf('右') >= 0) 水平 = 'end';
+  if (t.indexOf('上') >= 0 || t.indexOf('顶') >= 0) 垂直 = 'start';
+  else if (t.indexOf('下') >= 0 || t.indexOf('底') >= 0) 垂直 = 'end';
+  return { 水平: 水平, 垂直: 垂直 };
+}
+
+// 容器是否横排（Row）：节点名是「行/横向」，或显式写了横排方向
+function 是否横排容器(节点名, 属性列表, 上下文) {
+  if (节点名 === '行' || 节点名 === '横向') return true;
+  for (const p of (属性列表 || [])) {
+    let v = '';
+    try { v = 值转文本(解析值(p.值, 上下文 && 上下文.作用域)); } catch (e) { v = String(p.值 == null ? '' : p.值); }
+    if (p.名 === '弹性方向' || p.名 === 'flex-direction') { if (/row/i.test(v)) return true; }
+    if (p.名 === '弹性' || p.名 === '布局' || p.名 === '排列' || p.名 === '显示' || p.名 === '方向') {
+      if (/横排|^行$|row/i.test(v)) return true;
+    }
+  }
+  return false;
+}
+
+// 读取「文字描边 / 空心字」属性：描边宽度 + 描边颜色（预览 CSS 与 ArkTS Canvas 共用）
+function 读取描边(属性列表, 作用域) {
+  let 宽 = 0, 色 = '';
+  for (const p of (属性列表 || [])) {
+    const 名 = p.名;
+    let v = '';
+    try { v = 值转文本(解析值(p.值, 作用域)); } catch (e) { v = String(p.值 == null ? '' : p.值); }
+    v = String(v == null ? '' : v).trim();
+    if (名 === '描边宽度' || 名 === '空心宽度' || 名 === 'stroke-width') {
+      const n = parseFloat(v); if (!isNaN(n) && n > 0) 宽 = n;
+    } else if (名 === '描边颜色' || 名 === '描边色' || 名 === 'stroke-color') {
+      if (v) 色 = v;
+    } else if (名 === '描边' || 名 === '空心' || 名 === '文字描边') {
+      // 快捷写法：纯数字当宽度，否则当颜色
+      if (/^[\d.]+\s*(px|vp)?$/i.test(v)) { const n = parseFloat(v); if (n > 0) 宽 = n; }
+      else if (v) 色 = v;
+    }
+  }
+  return { 宽: 宽, 色: 色, 有: 宽 > 0 };
+}
+
+// LNYE 颜色 → Canvas 2D 可用的颜色字符串（把 ArkUI 的 RRGGBBAA 转成 rgba，颜色名转 hex）
+function 画布颜色(值) {
+  if (值 == null || String(值).trim() === '') return '#FFFFFF';
+  let t = String(值).trim();
+  if (t === 'transparent') return 'rgba(0,0,0,0)';
+  if (鸿蒙颜色名[t.toLowerCase()]) t = 鸿蒙颜色名[t.toLowerCase()];
+  let m = /^#([0-9a-f]{3})$/i.exec(t);
+  if (m) { const h = m[1]; return '#' + h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+  m = /^#([0-9a-f]{8})$/i.exec(t);
+  if (m) {
+    const h = m[1];
+    const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    const a = (parseInt(h.slice(6, 8), 16) / 255).toFixed(3);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
+  return t; // #RRGGBB / rgb() / rgba() / 颜色名 直通
 }
 
 function 鸿蒙主轴(值) {
@@ -2404,11 +2538,28 @@ function 鸿蒙阴影(值) {
 }
 
 // 背景图 / 图片地址 → ArkUI 参数
+// data:image/...;base64 内联图（网页端选图 / 粘贴的图）：直接把字节登记进媒体资源，导出工程时原样打包
+function 鸿蒙内联图参数(dataUri, 信息) {
+  const m = /^data:image\/([a-zA-Z0-9+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUri || '').trim());
+  if (!m) return null;
+  let ext = m[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+  if (['png', 'jpg', 'webp', 'gif', 'bmp', 'svg'].indexOf(ext) < 0) ext = 'png';
+  const b64 = m[2].replace(/\s/g, '');
+  if (b64.length < 32) return null;
+  const 指纹 = b64.length + ':' + b64.slice(0, 48);
+  if (信息.内联表[指纹]) return "$r('app.media." + 信息.内联表[指纹] + "')";
+  const 名 = 鸿蒙资源名('inline_' + 信息.媒体.length + '.' + ext, 信息);
+  信息.内联表[指纹] = 名;
+  const 媒 = 信息.媒体[信息.媒体.length - 1];
+  if (媒) 媒.内联base64 = b64;
+  return "$r('app.media." + 名 + "')";
+}
+
 function 鸿蒙图片参数(路径, 信息) {
   const t = String(路径 || '').trim();
   if (!t) return null;
   if (/^https?:\/\//i.test(t)) return "'" + t.replace(/'/g, '') + "'";
-  if (/^data:/i.test(t)) return null;
+  if (/^data:/i.test(t)) return 鸿蒙内联图参数(t, 信息);
   const 名 = 鸿蒙资源名(t, 信息);
   return "$r('app.media." + 名 + "')";
 }
@@ -2588,6 +2739,125 @@ function 生成鸿蒙事件(块值, 上下文) {
 
 /* ---------- 7.4 元素 → ArkUI ---------- */
 
+// CSS transform 字符串 → ArkUI 修饰符链（支持 translateX/Y、translate、scale/X/Y、rotate）
+function 鸿蒙变换(值) {
+  const 出 = [];
+  const t = String(值 || '');
+  const 取 = function (名) {
+    const m = new RegExp(名 + '\\(\\s*([^,)]+?)(?:\\s*,\\s*([^)]+?))?\\s*\\)', 'i').exec(t);
+    return m ? [m[1].trim(), (m[2] || '').trim()] : null;
+  };
+  const 长 = function (v) { const n = 鸿蒙长度(v); return n === null ? '0' : n; };
+  let x = null, y = null;
+  const tr = 取('translate');
+  if (tr) { x = tr[0]; y = tr[1] || '0'; }
+  const tx = 取('translateX'); if (tx) x = tx[0];
+  const ty = 取('translateY'); if (ty) y = ty[0];
+  if (x !== null || y !== null) 出.push('.translate({ x: ' + 长(x || '0') + ', y: ' + 长(y || '0') + ' })');
+  let sx = null, sy = null;
+  const sc = 取('scale');
+  if (sc) { sx = sc[0]; sy = sc[1] || sc[0]; }
+  const sx2 = 取('scaleX'); if (sx2) sx = sx2[0];
+  const sy2 = 取('scaleY'); if (sy2) sy = sy2[0];
+  if (sx !== null || sy !== null) 出.push('.scale({ x: ' + (sx || '1') + ', y: ' + (sy || '1') + ' })');
+  const rot = 取('rotate');
+  if (rot) { const a = parseFloat(rot[0]); if (!isNaN(a)) 出.push('.rotate({ angle: ' + a + ' })'); }
+  return 出;
+}
+function 鸿蒙变换原点(值) {
+  const t = String(值 || '').trim();
+  const m = /^([^\s]+)(?:\s+([^\s]+))?$/.exec(t);
+  if (!m) return null;
+  const x = 鸿蒙长度(m[1]);
+  const y = 鸿蒙长度(m[2] || m[1]);
+  if (x === null || y === null) return null;
+  return '{ x: ' + x + ', y: ' + y + ' }';
+}
+
+// 空心/描边文字：普通 Text 在 API12 没有描边属性，改用 Canvas 的 strokeText 绘制（API9+ 支持）
+function 生成空心文字(节点, 上下文, 层, 信息, 属性列表) {
+  const 缩进 = '  '.repeat(层);
+  属性列表 = 属性列表 || 展开属性(节点.属性, 上下文);
+  const 取 = function (名们) {
+    for (const p of 属性列表) {
+      if (名们.indexOf(p.名) >= 0) return 值转文本(解析值(p.值, 上下文.作用域));
+    }
+    return '';
+  };
+
+  const 描边 = 读取描边(属性列表, 上下文.作用域);
+  const 文字 = 取(['文字', '内容']) || '';
+  const 字号 = parseFloat(取(['字号', '字体大小', 'font-size'])) || 88;
+  const 线宽 = 描边.宽 || 2;
+  const 描边色 = 描边.色 || '#FFFFFF';
+  const 填充色 = 取(['颜色', '文字颜色', 'color']); // 给了填充色 = 实心字+描边；不给 = 纯空心
+  const 字重原文 = 取(['字重', '粗细', 'font-weight']);
+  const 加粗 = /bold|700|800|900|粗/i.test(字重原文) || !字重原文;
+  const 对齐原文 = 取(['文字对齐', '对齐', 'text-align']);
+  const 对齐 = /left|左|start/i.test(对齐原文) ? 'left'
+    : /right|右|end/i.test(对齐原文) ? 'right' : 'center';
+
+  // 画布尺寸（vp）：优先显式宽高，否则按字号和字数估算（中文按 1em，英文/数字按 0.62em）
+  let 宽 = parseFloat(取(['宽', '宽度', 'width']));
+  let 高 = parseFloat(取(['高', '高度', 'height']));
+  if (!宽 || isNaN(宽)) {
+    let 字宽 = 0;
+    for (const ch of String(文字)) 字宽 += /[\u4e00-\u9fa5]/.test(ch) ? 1 : 0.62;
+    宽 = Math.ceil(字号 * 字宽) + 线宽 * 2 + 12;
+  }
+  if (!高 || isNaN(高)) 高 = Math.ceil(字号 * 1.35) + 线宽 * 2;
+
+  const 绝对 = ['位置', '定位', 'position'].some(function (n) {
+    return /绝对|absolute|fixed/i.test(取([n]));
+  });
+  const 左值 = 取(['左', 'left']);
+  const 上值 = 取(['上', 'top']);
+  const 变换值 = 取(['变换', 'transform']);
+  const 透明值 = 取(['透明度', 'opacity']);
+
+  const idx = 信息.画布.length;
+  const cv = 'cv' + idx;
+  信息.画布.push({ id: cv, 文字: 文字, 字号: 字号, 线宽: 线宽, 描边色: 描边色, 填充色: 填充色, 对齐: 对齐, 宽: 宽, 高: 高 });
+
+  const 链 = [];
+  链.push('.width(' + 宽 + ')');
+  链.push('.height(' + 高 + ')');
+  if (绝对) {
+    const x = 鸿蒙长度(左值) || '0';
+    const y = 鸿蒙长度(上值) || '0';
+    链.push('.position({ x: ' + x + ', y: ' + y + ' })');
+  }
+  if (变换值) 鸿蒙变换(变换值).forEach(function (t) { 链.push(t); });
+  if (透明值) {
+    const op = parseFloat(透明值);
+    if (!isNaN(op)) 链.push('.opacity(' + op + ')');
+  }
+
+  const 绘制x = 对齐 === 'left' ? 线宽 + 1 : 对齐 === 'right' ? 宽 - 线宽 - 1 : 宽 / 2;
+  const 绘制y = 高 / 2;
+  const font = (加粗 ? 'bold ' : 'normal ') + 字号 + 'vp sans-serif';
+  const 身 = [];
+  身.push('const c = this.' + cv + 'Ctx;');
+  身.push('c.clearRect(0, 0, ' + 宽 + ', ' + 高 + ');');
+  身.push('c.font = ' + js字符串(font) + ';');
+  身.push('c.textAlign = ' + js字符串(对齐) + ';');
+  身.push("c.textBaseline = 'middle';");
+  身.push('c.lineWidth = ' + 线宽 + ';');
+  身.push('c.strokeStyle = ' + js字符串(画布颜色(描边色)) + ';');
+  if (填充色) {
+    身.push('c.fillStyle = ' + js字符串(画布颜色(填充色)) + ';');
+    身.push('c.fillText(' + js字符串(文字) + ', ' + 绘制x + ', ' + 绘制y + ');');
+  }
+  身.push('c.strokeText(' + js字符串(文字) + ', ' + 绘制x + ', ' + 绘制y + ');');
+  链.push({ 头: '.onReady(() => {', 身: 身, 尾: '})' });
+
+  const 链文本 = 链.map(function (项) {
+    if (typeof 项 === 'string') return 缩进 + '  ' + 项;
+    return 缩进 + '  ' + 项.头 + '\n' + 项.身.map(function (s) { return 缩进 + '    ' + s; }).join('\n') + '\n' + 缩进 + '  ' + 项.尾;
+  }).join('\n');
+  return 缩进 + 'Canvas(this.' + cv + 'Ctx)' + '\n' + 链文本;
+}
+
 function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
   const 缩进 = '  '.repeat(层);
   let 组件 = 鸿蒙组件表[节点.名] || 鸿蒙组件表[标签映射[节点.名]] || '';
@@ -2607,6 +2877,14 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
   const 已处理 = new Set();
 
   const 属性列表 = 展开属性(节点.属性, 上下文);
+  const 横排容器 = 是否横排容器(节点.名, 属性列表, 上下文);
+
+  // 空心/描边文字：普通 Text 不支持描边，改走 Canvas strokeText（API12 可用）
+  const 描边信息 = 读取描边(属性列表, 上下文.作用域);
+  const 空心标签 = 节点.名 === '空心文字' || 节点.名 === '描边文字';
+  if (空心标签 || (组件 === 'Text' && 描边信息.有)) {
+    return 生成空心文字(节点, 上下文, 层, 信息, 属性列表);
+  }
 
   for (const 属性 of 属性列表) {
     const 名 = 属性.名;
@@ -2620,6 +2898,11 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
       else if (组件 === 'Text' && /^https?:\/\//i.test(文本值)) 媒体地址 = 文本值;
       continue;
     }
+    // 兼容老式 <img src="...">：鸿蒙目标里 Image/Video 同样吃 src
+    if (名 === 'src' && (组件 === 'Image' || 组件 === 'Video')) {
+      媒体地址 = 文本值;
+      continue;
+    }
     if (名 === '名称' || 名 === '标识') { 标识 = 文本值; continue; }
     if (名 === '说明' || 名 === '提示文字' || 名 === '占位') { 占位 = 文本值; continue; }
     if (名 === '类名') continue;
@@ -2631,7 +2914,13 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
     if (名 === '用' || 名 === '样式') continue;
     if (名 === 'style') { 合并内联样式(声明, 文本值); ['width','height','padding','margin','border','background','background-color','color','font-size','border-radius','opacity','box-shadow','display','flex-direction','justify-content','align-items','gap','overflow','object-fit'].forEach(function (k) { 已处理.add(k); }); continue; }
     if (名 === '居中' || 名 === '弹性居中') {
-      声明['display'] = 'flex'; 声明['justify-content'] = 'center'; 声明['align-items'] = 'center'; continue;
+      const 方 = 居中方位(文本值);
+      const 主轴 = 横排容器 ? 方.水平 : 方.垂直;
+      const 交叉 = 横排容器 ? 方.垂直 : 方.水平;
+      声明['display'] = 'flex';
+      声明['justify-content'] = 主轴;
+      声明['align-items'] = 交叉;
+      continue;
     }
     if (名 === '弹性' || 名 === '布局') {
       const v = 文本值.trim();
@@ -2803,6 +3092,39 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
 
   const 透明度 = 取值('opacity');
   if (透明度 !== null) 链.push('.opacity(' + (String(透明度).indexOf('this.') === 0 ? 透明度 : (parseFloat(透明度) || 1)) + ')');
+
+  // 变换 transform（translateX(-50%) 居中、scale、rotate 等）→ ArkUI 修饰符
+  if (声明['transform']) {
+    鸿蒙变换(声明['transform']).forEach(function (项) { 链.push(项); });
+    已处理.add('transform');
+  }
+  if (声明['transform-origin']) {
+    const 原点 = 鸿蒙变换原点(声明['transform-origin']);
+    if (原点) 链.push('.transformOrigin(' + 原点 + ')');
+    已处理.add('transform-origin');
+  }
+
+  // 液态玻璃：背景模糊半径 → .backdropBlur(半径)
+  if (声明['backdrop-filter']) {
+    const bm = /blur\(\s*([\d.]+)/i.exec(声明['backdrop-filter']);
+    const 半径 = bm ? parseFloat(bm[1]) : parseFloat(声明['backdrop-filter']);
+    if (!isNaN(半径) && 半径 > 0) 链.push('.backdropBlur(' + 半径 + ')');
+    已处理.add('backdrop-filter');
+  }
+  // 系统材质：背景模糊样式 → .backgroundBlurStyle(BlurStyle.*)
+  if (声明['background-blur-style']) {
+    const v = String(声明['background-blur-style']).trim().toLowerCase();
+    const 表 = { thin: 'Thin', 细: 'Thin', 薄: 'Thin', regular: 'Regular', 常规: 'Regular', 普通: 'Regular', 默认: 'Regular', thick: 'Thick', 厚: 'Thick', 粗: 'Thick', ultra: 'UltraThick', 'ultra-thick': 'UltraThick' };
+    let bs = 表[v];
+    if (!bs) bs = /thin/.test(v) ? 'Thin' : (/thick/.test(v) ? 'Thick' : 'Regular');
+    链.push('.backgroundBlurStyle(BlurStyle.' + bs + ')');
+    已处理.add('background-blur-style');
+  }
+  // 沉浸光感（API 12）：.backgroundEffect 带光感参数
+  if (声明['background-effect']) {
+    链.push('.backgroundEffect({ radius: 20, saturation: 1.6, brightness: 1.08 })');
+    已处理.add('background-effect');
+  }
 
   if (声明['overflow'] === 'hidden' || 声明['overflow-x'] === 'hidden') 链.push('.clip(true)');
   已处理.add('overflow'); 已处理.add('overflow-x');
@@ -3005,8 +3327,15 @@ function 生成鸿蒙语句列表(语句列表, 上下文, 层, 信息) {
 /* ---------- 7.6 工程脚手架 ---------- */
 
 function 鸿蒙导入说明(选项, 信息) {
+  const 图片数据 = 选项.图片数据 || {};
   const 媒体行 = 信息.媒体.length
-    ? 信息.媒体.map(function (m) { return '- `' + m.原路径 + '` → `entry/src/main/resources/base/media/' + m.资源名 + '.png`（重命名成同名，扩展名跟着原图）'; }).join('\n')
+    ? 信息.媒体.map(function (m) {
+        const 有真图 = !!(m.内联base64 || 图片数据[m.原路径] || 图片数据[m.资源名]);
+        const ext = (m.扩展名 || 'png').toLowerCase();
+        const 目标 = 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext;
+        if (有真图) return '- ✅ 已把原图打包进工程：`' + m.原路径 + '` → `' + 目标 + '`（不用再手动拷）';
+        return '- ⚠️ 占位图：`' + m.原路径 + '` → `entry/src/main/resources/base/media/' + m.资源名 + '.png`（工程里现在是 64×64 灰块）。替换方法二选一：① 把原图转成 PNG 后命名为 `' + m.资源名 + '.png` 覆盖；② 删掉这个占位 .png，再把原图以 `' + m.资源名 + '.' + ext + '` 放进去（同名资源只能留一个，否则 DevEco 报重复资源）。';
+      }).join('\n')
     : '- 这个页面没有用到本地图片，不用拷。';
 
   const 警告行 = 信息.警告.length
@@ -3033,13 +3362,16 @@ function 鸿蒙导入说明(选项, 信息) {
 - 模块配置：\`entry/src/main/module.json5\`
 - 图标：\`entry/src/main/resources/base/media/icon.png\`、\`startIcon.png\`（已内置，能直接编译）
 
-## 三、本地图片（已自动放占位图，换成原图即可）
+## 三、本地图片
 
-鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。工程里已经为每张本地图放了一张**占位图**（保证工程能直接编译通过），你只要把原图按下面的名字放进去覆盖掉占位图就行：
+鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。
 
 ${媒体行}
 
-覆盖时**文件名必须和上面写的一模一样**（小写、扩展名可保留原样但建议统一 png），代码里是 \`$r('app.media.名字')\`。网络图（http/https）不用拷，直接联网加载；工程已在 module.json5 里声明 \`ohos.permission.INTERNET\` 权限。
+- 标 ✅ 的：编辑器已经把你项目里的**原图字节**打进工程，直接 Run 就能显示，不用再拷。
+- 标 ⚠️ 的：编辑器当时没读到原图（比如没打开项目文件夹、图片在别的目录、或图片损坏），工程里放的是一张 64×64 灰色**占位图**保证能编译；把原图按上面的目标文件名覆盖进去即可。
+- 代码里统一用 \`$r('app.media.名字')\` 引用（不带扩展名），所以 jpg/png/webp 都可以。
+- 网络图（http/https）不用拷，直接联网加载；工程已在 module.json5 里声明 \`ohos.permission.INTERNET\` 权限。
 
 ## 四、没转过去的属性 / 需要注意的点
 
@@ -3233,10 +3565,34 @@ export default {
 
   加图('entry/src/main/resources/base/media/icon.png');
   加图('entry/src/main/resources/base/media/startIcon.png');
-  // 本地图片占位：$r('app.media.xxx') 必须有同名资源才能编译通过，先放占位图，用户按说明替换成原图
+  // 本地图片：编辑器能读到原图就把真图字节打进工程；读不到才放 64×64 占位图保证可编译
+  const 图片数据 = 选项.图片数据 || {};
   信息.媒体.forEach(function (m) {
-    const 已加 = 文件.some(function (f) { return f.路径 === 'entry/src/main/resources/base/media/' + m.资源名 + '.png'; });
-    if (!已加) 文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.png', base64: 鸿蒙占位PNG });
+    let ext = (m.扩展名 || 'png').toLowerCase();
+    // 1) 代码里直接写的 dataURI 内联图
+    if (m.内联base64) {
+      文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext, base64: m.内联base64 });
+      return;
+    }
+    // 2) 编辑器从项目文件夹读到的真实图（可能是 dataURI 字符串或 {base64,mime}）
+    const 真 = 图片数据[m.原路径] || 图片数据[m.资源名];
+    if (真) {
+      let b64 = typeof 真 === 'string' ? 真 : (真.base64 || '');
+      let mime = typeof 真 === 'string' ? '' : (真.mime || '');
+      const dm = /^data:([^;,]+);base64,/.exec(String(b64));
+      if (dm && !mime) mime = dm[1];
+      b64 = String(b64).replace(/^data:[^;,]+;base64,/, '');
+      if (b64) {
+        // 实际编码格式可能与扩展名不同（如带透明通道的 jpg 被重编码成 PNG），以真实 mime 为准，避免资源编译器报错
+        const mm = /image\/([a-z0-9+]+)/i.exec(mime || '');
+        if (mm) ext = mm[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+        m.扩展名 = ext;
+        文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext, base64: b64 });
+        return;
+      }
+    }
+    // 3) 都没有：64×64 占位灰块，保证工程能编译
+    文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.png', base64: 鸿蒙占位PNG });
   });
 
   加('entry/src/main/ets/pages/' + 选项.页面名 + '.ets', 页面代码);
@@ -3308,7 +3664,9 @@ function 编译鸿蒙(源码, 选项) {
     显示状态: Object.create(null),
     样式状态: Object.create(null),
     媒体: [],
+    画布: [],
     资源表: Object.create(null),
+    内联表: Object.create(null),
     警告: [],
   };
   收集鸿蒙状态(语法树.内容, 上下文, 信息);
@@ -3318,7 +3676,11 @@ function 编译鸿蒙(源码, 选项) {
   if (顶层.length === 1) {
     根代码 = 生成鸿蒙元素(顶层[0], 上下文, 3, 信息);
     if (根代码.indexOf('.width(') < 0) 根代码 += '\n        .width(\'100%\')';
-    if (根代码.indexOf('.padding(') < 0) 根代码 += '\n        .padding(16)';
+    // 根节点自己写了宽+高（如 300×600 的手机外壳/卡片）时，不再强加 16vp 内边距，避免坐标整体偏移
+    const 根属性 = 展开属性(顶层[0].属性, 上下文);
+    const 根有宽 = 根属性.some(function (p) { return ['宽', '宽度', 'width'].indexOf(p.名) >= 0; });
+    const 根有高 = 根属性.some(function (p) { return ['高', '高度', 'height'].indexOf(p.名) >= 0; });
+    if (根代码.indexOf('.padding(') < 0 && !(根有宽 && 根有高)) 根代码 += '\n        .padding(16)';
   } else {
     const 内部 = 生成鸿蒙语句列表(语法树.内容, 上下文, 4, 信息);
     根代码 = '      Column({ space: 12 }) {\n' + 内部 + '\n      }\n      .width(\'100%\')\n      .padding(16)';
@@ -3344,6 +3706,13 @@ function 编译鸿蒙(源码, 选项) {
   });
   const 状态块 = 声明行.length ? 声明行.join('\n') + '\n\n' : '';
 
+  // 空心文字（Canvas strokeText）需要的 context 成员，每个画布一对
+  const 画布块 = (信息.画布 || []).map(function (c) {
+    return '  private ' + c.id + 'Settings: RenderingContextSettings = new RenderingContextSettings(true);\n'
+      + '  private ' + c.id + 'Ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.' + c.id + 'Settings);';
+  }).join('\n');
+  const 成员块 = 画布块 ? 画布块 + '\n\n' : '';
+
   const 页面代码 = `/**
  * ${应用名} · 由 LNYE 编译器生成（鸿蒙 ArkTS / ArkUI 目标）
  * 改界面请改对应的 .lnye 源码，不要直接手改这个文件
@@ -3355,7 +3724,7 @@ import { common, Want } from '@kit.AbilityKit';
 @Entry
 @Component
 struct ${页面名} {
-${状态块}  build() {
+${状态块}${成员块}  build() {
     Scroll() {
 ${根代码}
     }
@@ -3390,6 +3759,7 @@ ${根代码}
 
   const 文件 = 组装鸿蒙工程(页面代码, {
     应用名: 应用名, 包名: 包名, 页面名: 页面名, 版本名: 版本名,
+    图片数据: 选项.图片数据 || {},
   }, 信息);
 
   return {
@@ -3576,9 +3946,57 @@ if (typeof window !== 'undefined') {
       当前行高亮.style.top = (12 + (行 - 1) * 行高 - 代码.scrollTop) + 'px';
     }
   }
+  // 取高亮层内层（真正承载文字、跟随平移的节点）
+  function 取高亮内() {
+    if (!高亮层) return null;
+    let 内 = 高亮层.querySelector('#高亮内');
+    if (!内) {
+      内 = document.createElement('div');
+      内.id = '高亮内';
+      高亮层.innerHTML = '';
+      高亮层.appendChild(内);
+    }
+    return 内;
+  }
+
+  // 唯一滚动源是 textarea：高亮内层与行号列都按它的 scrollTop/scrollLeft 平移
   function 同步滚动() {
-    if (高亮层) { 高亮层.scrollTop = 代码.scrollTop; 高亮层.scrollLeft = 代码.scrollLeft; }
-    if (行号内层) 行号内层.style.transform = 'translateY(' + (-代码.scrollTop) + 'px)';
+    const st = 代码.scrollTop || 0;
+    const sl = 代码.scrollLeft || 0;
+    const 内 = 取高亮内();
+    if (内) 内.style.transform = 'translate(' + (-sl) + 'px,' + (-st) + 'px)';
+    if (行号内层) 行号内层.style.transform = 'translateY(' + (-st) + 'px)';
+    if (当前行高亮) 摆当前行();
+  }
+  // 下一帧再同步一次，避免浏览器「把光标滚进视野」发生在我们之后
+  function 同步滚动稍后() {
+    同步滚动();
+    if (window.requestAnimationFrame) requestAnimationFrame(同步滚动);
+  }
+  function 行高() { return 23; }
+  function 光标行号() {
+    const 位置 = 代码.selectionStart || 0;
+    return 代码.value.slice(0, 位置).split('\n').length;
+  }
+  function 摆当前行() {
+    if (!当前行高亮) return;
+    const 行 = 光标行号();
+    当前行高亮.style.display = 'block';
+    当前行高亮.style.top = (12 + (行 - 1) * 行高() - 代码.scrollTop) + 'px';
+  }
+  // 光标行若被挤出可视区（打字到最底部时最常见），把它滚进来，留 1 行余量
+  function 保持光标可见() {
+    const 行 = 光标行号();
+    const 高 = 行高();
+    const 顶 = 12 + (行 - 1) * 高;
+    const 底 = 顶 + 高;
+    const 视高 = 代码.clientHeight;
+    const 余 = 高; // 留一行
+    if (底 + 余 > 代码.scrollTop + 视高) {
+      代码.scrollTop = Math.min(底 + 余 - 视高, 代码.scrollHeight - 视高);
+    } else if (顶 - 余 < 代码.scrollTop) {
+      代码.scrollTop = Math.max(0, 顶 - 余);
+    }
   }
   function 更新行列() {
     const 位置 = 代码.selectionStart || 0;
@@ -3591,15 +4009,53 @@ if (typeof window !== 'undefined') {
 
   // ---------- 语法高亮（单次扫描，占位保护） ----------
   const 高亮词 = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[a-zA-Z][\w-]*|\/?>)|(\b(?:让|如果|否则|重复|次|用|样式|点击|单击|点击动作|提示|弹窗|消息|打开|跳转|请求|切换显示|切换|显示|隐藏|改文字|设置文字|改样式|设置样式|存储|存|读取存储|读存储|复制|刷新|后退|前进|真|假|是|否|和|或|不|等于|不等于|大于|小于|大于等于|小于等于|加|减|乘|除)\b)|([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?=\s*[:=]))|(-?\d+(?:\.\d+)?(?:px|%|em|rem|vh|vw|deg|s|ms)?)|([a-zA-Z-]+(?=\())/g;
+  // v1.0.12：超长引号串（dataURI base64 等）先掩码再高亮。
+  // 高亮正则的字符串分支在百万字符级输入上会让 V8 正则引擎栈溢出/卡死，
+  // 这些串本来也不需要着色，掩码后跑正则，最后按普通文本还原。
+  function v9掩码超长字符串(原文, 长串) {
+    const 块 = [];
+    let i = 0, n = 原文.length;
+    while (i < n) {
+      const ch = 原文[i];
+      if (ch === '"' || ch === "'") {
+        const q = ch;
+        let j = i + 1;
+        while (j < n) {
+          if (原文[j] === '\\') { j += 2; continue; }
+          if (原文[j] === q) break;
+          j++;
+        }
+        const 结束 = j < n ? j + 1 : n;
+        const 全 = 原文.slice(i, 结束);
+        if (全.length > 2000) {
+          长串.push(全);
+          块.push('\u0000LNYELONG' + (长串.length - 1) + '\u0000');
+        } else {
+          块.push(全);
+        }
+        i = 结束;
+      } else {
+        let k = i;
+        while (k < n && 原文[k] !== '"' && 原文[k] !== "'") k++;
+        块.push(原文.slice(i, k));
+        i = k;
+      }
+    }
+    return 块.join('');
+  }
+
   function 高亮代码() {
     if (!高亮层) return;
+    const 高亮内容 = 取高亮内();
     const 原文 = 代码.value;
+    const 长串 = [];
+    const 掩码文 = v9掩码超长字符串(原文, 长串);
     let 出 = '';
     let 最后 = 0;
     let m;
     高亮词.lastIndex = 0;
-    while ((m = 高亮词.exec(原文)) !== null) {
-      出 += 转义Html(原文.slice(最后, m.index));
+    while ((m = 高亮词.exec(掩码文)) !== null) {
+      出 += 转义Html(掩码文.slice(最后, m.index));
       const 全 = m[0];
       let cls = 'tok-val';
       if (m[1]) cls = 'tok-com';
@@ -3613,9 +4069,13 @@ if (typeof window !== 'undefined') {
       最后 = m.index + 全.length;
       if (m.index === 高亮词.lastIndex) 高亮词.lastIndex++;
     }
-    出 += 转义Html(原文.slice(最后));
-    // 末尾补一个零宽空格，保证最后一行高度与 textarea 一致
-    高亮层.innerHTML = 出 + '\n';
+    出 += 转义Html(掩码文.slice(最后));
+    // 还原超长串（占位符里的 \u0000 不会被转义，整体替换为转义后的原文）
+    for (let k = 0; k < 长串.length; k++) {
+      出 = 出.split('\u0000LNYELONG' + k + '\u0000').join(转义Html(长串[k]));
+    }
+    // 末尾补一个换行，保证最后一行高度与 textarea 一致
+    if (高亮内容) 高亮内容.innerHTML = 出 + '\n';
     同步滚动();
   }
 
@@ -3720,7 +4180,8 @@ if (typeof window !== 'undefined') {
     渲染行号();
     高亮代码();
     更新行列();
-    同步滚动();
+    保持光标可见();
+    同步滚动稍后();
   }
   function 标记脏() {
     const t = 当前标签();
@@ -3997,9 +4458,10 @@ if (typeof window !== 'undefined') {
   function v9插入图片(relOrData) {
     const 路径 = String(relOrData || '').trim();
     if (!路径) return;
+    // 光标在某个 { } 块里 → 作为该组件的背景图属性；否则插入完整的鸿蒙 <图片> 块
     const 片段 = v9在样式区()
       ? '背景图=url("' + 路径 + '")'
-      : '<img src="' + 路径 + '" alt="图片">';
+      : '<图片> {\n  地址 = "' + 路径 + '";\n  宽 = "100%";\n  高 = 220;\n  圆角 = 12;\n  对象适配 = "cover"\n}';
     const start = 代码.selectionStart || 0, end = 代码.selectionEnd || 0;
     代码.value = 代码.value.slice(0, start) + 片段 + 代码.value.slice(end);
     const 光标 = start + 片段.length;
@@ -4008,6 +4470,96 @@ if (typeof window !== 'undefined') {
     if (window.LNYE文档 && window.LNYE文档.标记脏) window.LNYE文档.标记脏();
     刷新编辑(); 调度编译();
     if (window.LNYE文档 && window.LNYE文档.保存当前) { try { window.LNYE文档.保存当前(false); } catch (e) {} }
+  }
+
+  // v1.0.12：网页端选图压缩——超长截图/几 MB 的原图直接转 base64 会把编辑器卡死，
+  // 统一用 canvas 压到最长边 maxEdge（默认 1280）、JPEG 质量 0.82；带透明通道的保留 PNG。
+  function v9压缩图片文件(file) {
+    return new Promise(function (resolve) {
+      if (!file || !/^image\//.test(file.type)) { resolve(null); return; }
+      const maxEdge = (v9图设置.maxEdge && v9图设置.maxEdge > 0) ? v9图设置.maxEdge : 1280;
+      const quality = (v9图设置.quality && v9图设置.quality > 0) ? (v9图设置.quality / 100) : 0.82;
+      const 读原文件 = function () {
+        const fr = new FileReader();
+        fr.onload = function () { resolve({ data: fr.result, 压缩: false, 原大小: file.size, 新大小: file.size }); };
+        fr.onerror = function () { resolve(null); };
+        fr.readAsDataURL(file);
+      };
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (e) { 读原文件(); return; }
+      const img = new Image();
+      img.onload = function () {
+        try {
+          let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) { URL.revokeObjectURL(url); 读原文件(); return; }
+          const 长边 = Math.max(w, h);
+          if (长边 > maxEdge) { const k = maxEdge / 长边; w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k)); }
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const ctx = cv.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          let 有透明 = false;
+          try {
+            const d = ctx.getImageData(0, 0, w, h).data;
+            for (let i = 3; i < d.length; i += 4) { if (d[i] < 250) { 有透明 = true; break; } }
+          } catch (e) { /* 跨域或读不到像素时按无透明处理 */ }
+          URL.revokeObjectURL(url);
+          const data = 有透明 ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', quality);
+          resolve({ data: data, 压缩: true, 原大小: file.size, 新大小: Math.round(data.length * 3 / 4), 宽: w, 高: h });
+        } catch (e) { URL.revokeObjectURL(url); 读原文件(); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); 读原文件(); };
+      img.src = url;
+    });
+  }
+
+  // v1.0.12：一键压缩当前代码里所有 dataURI 大图（已经粘进代码的超长截图也能救）
+  async function v9压缩代码内图片() {
+    const 原文 = 代码.value;
+    const 正则 = /data:image\/(?:png|jpe?g|webp|gif|bmp);base64,[A-Za-z0-9+/=]+/g;
+    const 命中 = 原文.match(正则);
+    if (!命中 || !命中.length) { window.LNYE提示('当前代码里没有内嵌的 base64 图片'); return; }
+    const 唯一 = [];
+    命中.forEach(function (d) { if (唯一.indexOf(d) < 0) 唯一.push(d); });
+    window.LNYE提示('正在压缩 ' + 唯一.length + ' 张内嵌图片…', 20000);
+    const maxEdge = (v9图设置.maxEdge && v9图设置.maxEdge > 0) ? v9图设置.maxEdge : 1280;
+    const quality = (v9图设置.quality && v9图设置.quality > 0) ? (v9图设置.quality / 100) : 0.82;
+    let 省了 = 0, 处理 = 0;
+    for (const 旧 of 唯一) {
+      try {
+        const 新 = await new Promise(function (resolve) {
+          const img = new Image();
+          img.onload = function () {
+            try {
+              let w = img.naturalWidth, h = img.naturalHeight;
+              const 长边 = Math.max(w, h);
+              if (长边 > maxEdge) { const k = maxEdge / 长边; w = Math.round(w * k); h = Math.round(h * k); }
+              const cv = document.createElement('canvas');
+              cv.width = w; cv.height = h;
+              const ctx = cv.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              let 有透明 = false;
+              try { const d = ctx.getImageData(0, 0, w, h).data; for (let i = 3; i < d.length; i += 4) { if (d[i] < 250) { 有透明 = true; break; } } } catch (e) {}
+              resolve(有透明 ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', quality));
+            } catch (e) { resolve(null); }
+          };
+          img.onerror = function () { resolve(null); };
+          img.src = 旧;
+        });
+        if (新 && 新.length < 旧.length * 0.9) {
+          省了 += 旧.length - 新.length;
+          处理++;
+          代码.value = 代码.value.split(旧).join(新);
+        }
+      } catch (e) {}
+    }
+    if (处理) {
+      刷新编辑(); 调度编译();
+      if (window.LNYE文档 && window.LNYE文档.保存当前) { try { window.LNYE文档.保存当前(false); } catch (e) {} }
+      window.LNYE提示('已压缩 ' + 处理 + ' 张图，代码体积减少约 ' + v9格式大小(Math.round(省了 * 3 / 4)), 5000);
+    } else {
+      window.LNYE提示('图片已经够小，没有需要压缩的', 4000);
+    }
   }
 
   // v0.9.4 选图入口：有桥有项目 → 直接调起系统相册/文件选择器（不再先弹来源菜单）；
@@ -4292,13 +4844,15 @@ if (typeof window !== 'undefined') {
     }
   }
 
-  // 电脑网页选图：FileReader 转 dataURI 直接插入
-  function v9电脑选图处理(file) {
+  // 电脑网页选图：先 canvas 压缩再插入（防止超长截图/大图把编辑器卡爆）
+  async function v9电脑选图处理(file) {
     if (!file) return;
-    const fr = new FileReader();
-    fr.onload = function () { v9插入图片(fr.result); window.LNYE提示('已插入图片（内嵌 base64）'); };
-    fr.onerror = function () { window.LNYE提示('读取图片失败'); };
-    fr.readAsDataURL(file);
+    window.LNYE提示('正在压缩图片…', 1500);
+    const r = await v9压缩图片文件(file);
+    if (!r) { window.LNYE提示('读取图片失败'); return; }
+    v9插入图片(r.data);
+    if (r.压缩) window.LNYE提示('已插入图片（' + r.宽 + '×' + r.高 + '，约 ' + v9格式大小(r.新大小) + '；原图 ' + v9格式大小(r.原大小) + '）', 4500);
+    else window.LNYE提示('已插入图片（内嵌 base64）');
   }
 
   // 图片设置弹层
@@ -4354,7 +4908,58 @@ if (typeof window !== 'undefined') {
     }
   }
 
-  function 编译(主动) {
+  // v1.0.7：编译鸿蒙工程前，把项目里的真实本地图读出来打进工程（根治“导出的图变成 64×64 占位灰块”）。
+  // 返回 { 数据: {代码里的原路径: dataURI}, 缺失: [rel...] }。读不到不阻塞编译，核心会自动放占位图。
+  async function v9收集工程图片(鸿) {
+    const 数据 = {};
+    const 缺失 = [];
+    if (!鸿 || !鸿.媒体 || !鸿.媒体.length) return { 数据: 数据, 缺失: 缺失 };
+    const P = v9项目();
+    const 项目uri = P && P.当前项目 ? P.当前项目.uri : null;
+    for (const m of 鸿.媒体) {
+      // dataURI 内联图由核心直接打包，不走项目文件读取（内联媒体的原路径是合成名 inline_N.xxx，要按 内联base64 字段判断）
+      if (m.内联base64 || /^data:/i.test(String(m.原路径 || ''))) continue;
+      let rel = '';
+      try { rel = v9解析项目路径(m.原路径); } catch (e) { rel = String(m.原路径 || '').replace(/^\.\//, ''); }
+      if (!rel) continue;
+      // 1) App 原生桥：SAF 项目文件夹里读（走校验/压缩管线，带会话缓存）
+      if (v9桥() && 项目uri) {
+        const 结果 = v9读本地图(项目uri, rel);
+        if (结果.ok && 结果.data) {
+          const dm = /^data:([^;,]+);base64,(.*)$/.exec(结果.data);
+          // 带 mime：核心按真实编码落盘（防止 jpg 扩展名里装 PNG 字节）
+          数据[m.原路径] = dm ? { base64: dm[2], mime: dm[1] } : 结果.data;
+          continue;
+        }
+        缺失.push(rel);
+        continue;
+      }
+      // 2) 电脑网页：尝试按相对路径 fetch（仅当网页和图片在同一可访问目录时成功）
+      try {
+        const resp = await fetch(rel, { cache: 'no-store' });
+        if (resp.ok) {
+          const ct = (resp.headers.get('content-type') || '').toLowerCase();
+          const blob = await resp.blob();
+          if (blob && blob.size > 0 && (ct.indexOf('image/') === 0 || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(rel))) {
+            const dataUrl = await new Promise(function (resolve, reject) {
+              const fr = new FileReader();
+              fr.onload = function () { resolve(fr.result); };
+              fr.onerror = reject;
+              fr.readAsDataURL(blob);
+            });
+            const dm2 = /^data:([^;,]+);base64,(.*)$/.exec(dataUrl);
+            数据[m.原路径] = dm2 ? { base64: dm2[2], mime: dm2[1] } : dataUrl;
+            continue;
+          }
+        }
+      } catch (e) { /* 网页端没有项目文件夹访问权，走占位图 */ }
+      缺失.push(rel);
+    }
+    return { 数据: 数据, 缺失: 缺失 };
+  }
+
+  let 编译序号 = 0;
+  async function 编译(主动) {
     const 源码 = 代码.value;
     if (!源码.trim()) {
       显示错误('代码是空的，先写点东西再编译。');
@@ -4364,6 +4969,7 @@ if (typeof window !== 'undefined') {
       提示.querySelector('.提示卡 p').textContent = '在「代码」页写一段 LNYE，例如 <页面> { <文字> { 文字="你好，鸿蒙" } } </页面>，然后点编译。';
       return;
     }
+    const 本次序号 = ++编译序号;
     let 鸿;
     try {
       const 文件名 = (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE';
@@ -4375,10 +4981,32 @@ if (typeof window !== 'undefined') {
       if (window.LNYE项目回调 && window.LNYE项目回调.onError) window.LNYE项目回调.onError(err.message || String(err));
       return;
     }
+    // 读真实本地图并带图重新编译一次（异步读盘期间用户可能又改了代码，序号过期就丢弃本次结果）
+    let 图片统计 = '';
+    try {
+      const 收集 = await v9收集工程图片(鸿);
+      if (本次序号 !== 编译序号) return;
+      if (鸿.媒体 && 鸿.媒体.length) {
+        鸿 = window.LNYE.编译鸿蒙(源码, {
+          标题: 'LNYE 编辑器',
+          应用名: (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE',
+          图片数据: 收集.数据
+        });
+        // 已打包 = 编辑器从项目读到的 + 代码里 dataURI 内联、核心直接打包的
+        const 已打包 = 鸿.媒体.filter(function (m) {
+          return !!(m.内联base64 || 收集.数据[m.原路径] || 收集.数据[m.资源名]);
+        }).length;
+        图片统计 = ' · 图片 ' + 已打包 + '/' + 鸿.媒体.length + ' 张已打包';
+        if (收集.缺失.length && 已打包 === 0) {
+          window.LNYE提示('有 ' + 收集.缺失.length + ' 张本地图没从项目文件夹读到，工程里先放了占位图：' + 收集.缺失.slice(0, 2).join('；') + '（请确认已打开项目文件夹、图片在 images 目录且未损坏）', 8000);
+        }
+      }
+    } catch (e) { /* 读图失败不影响工程生成，核心会用占位图 */ }
+    if (本次序号 !== 编译序号) return;
     显示错误('');
     上次成功 = true;
     上次鸿蒙工程 = 鸿;
-    设状态('编译成功', 'ok', 鸿.文件.length + ' 个文件 · ' + 鸿.node数 + ' 个节点 · ' + 鸿.耗时 + 'ms');
+    设状态('编译成功', 'ok', 鸿.文件.length + ' 个文件 · ' + 鸿.node数 + ' 个节点 · ' + 鸿.耗时 + 'ms' + 图片统计);
     提示.style.display = 'none';
     导出鸿蒙按钮.hidden = false;
     显示预览html(鸿.预览html, 鸿.ets);
@@ -4499,6 +5127,8 @@ if (typeof window !== 'undefined') {
   }
 
   async function 导出鸿蒙工程() {
+    // v1.0.12：导出前强制按当前代码重新编译一次，避免自动编译还没跑完时导出旧工程
+    try { await 编译(); } catch (e) { window.LNYE提示('编译失败，无法导出：' + (e.message || e), 5000); return; }
     if (!上次鸿蒙工程) { window.LNYE提示('先点「编译」生成鸿蒙工程，再导出', 4000); return; }
     const 名 = String(上次鸿蒙工程.应用名 || 'LNYE鸿蒙工程').replace(/[\\/:*?"<>|]/g, '_') + '.zip';
     let zip;
@@ -4686,15 +5316,15 @@ if (typeof window !== 'undefined') {
   代码.addEventListener('input', function () {
     const t = 当前标签(); if (t) t.内容 = 代码.value;
     if (!window.LNYE正在载入) 标记脏(); // 程序化载入（打开项目文件）不亮脏点
-    刷新编辑(); 调度编译();
+    刷新编辑(); 调度编译(); 同步滚动稍后();
     v8调度自动保存();
     v8调度草稿();
     if (!window.LNYE正在载入) v8显示联想();
     if (t && t.脏) v8更新保存UI('未保存');
   });
   代码.addEventListener('scroll', 同步滚动);
-  代码.addEventListener('keyup', 更新行列);
-  代码.addEventListener('click', 更新行列);
+  代码.addEventListener('keyup', function () { 更新行列(); 保持光标可见(); 同步滚动稍后(); });
+  代码.addEventListener('click', function () { 更新行列(); 同步滚动稍后(); });
   代码.addEventListener('keydown', function (e) {
     // 中文输入法组词期间不拦截
     if (e.isComposing || e.keyCode === 229) return;
@@ -4725,6 +5355,7 @@ if (typeof window !== 'undefined') {
     }
   });
 
+  window.addEventListener('resize', function () { 刷新编辑(); if (window.LNYE切页) {} });
   document.getElementById('编译').addEventListener('click', 编译);
   const 编译2 = document.getElementById('编译2'); if (编译2) 编译2.addEventListener('click', 编译);
   document.getElementById('打开').addEventListener('click', 打开本地文件);
@@ -4743,6 +5374,8 @@ if (typeof window !== 'undefined') {
     if (取消) { e.preventDefault(); v9关闭设置(); return; }
     const 确定 = 目标.closest('#img-set-ok');
     if (确定) { e.preventDefault(); v9保存设置(); return; }
+    const 压缩代码 = 目标.closest('#img-compress-code');
+    if (压缩代码) { e.preventDefault(); v9压缩代码内图片(); return; }
     // v0.9.3 选图双入口 + 项目图片浏览器
     const 入口项目 = 目标.closest('#入口-项目');
     if (入口项目) { e.preventDefault(); v9打开项目浏览器(); return; }
@@ -4974,6 +5607,8 @@ if (typeof window !== 'undefined') {
     const 片段 = [
       { 触发: ['页面', '骨架', 'page'], 名: '页面骨架', 代码: '<页面> {\n  宽 = "100%";\n  背景色 = "#F4F6FA";\n  内边距 = 20;\n\n  <文字> { 文字 = "标题"; 字号 = 22; 字重 = "bold" }\n}</页面>', 光标: '标题' },
       { 触发: ['卡片', 'card'], 名: '卡片', 代码: '<卡片> {\n  背景色 = "#FFFFFF";\n  圆角 = 16;\n  内边距 = 16;\n  边框 = "1px solid #E6EAF2";\n  上 = 12;\n  <文字> { 文字 = "卡片标题"; 字号 = 16; 字重 = "bold" }\n}</卡片>', 光标: '卡片标题' },
+      { 触发: ['玻璃', '毛玻璃', '液态玻璃', 'glass'], 名: '液态玻璃卡片', 代码: '<卡片> {\n  宽 = 220;\n  高 = 55;\n  圆角 = 18;\n  背景 = "#59FFFFFF";\n  背景模糊半径 = 18;\n  边框 = "1px solid #80FFFFFF";\n  阴影 = "0 8px 32px rgba(0,0,0,0.25)";\n  <文字> { 文字 = "液态玻璃"; 颜色 = "white"; 字号 = 15 }\n}</卡片>', 光标: '液态玻璃' },
+      { 触发: ['锁屏', '灵动岛', '锁屏时间', 'lockscreen', 'lock'], 名: '锁屏（空心时间+灵动岛）', 代码: '<div> {\n  宽 = 300px;\n  高 = 600px;\n  圆角 = 40px;\n  位置 = 相对;\n  背景 = "#141826";\n  // 换成你的壁纸：背景图 = url("data:image/jpeg;base64,...")\n\n  <文字> { 文字 = "12月16日 星期三"; 字号 = 15; 颜色 = white; 文字对齐 = 居中; 位置 = 绝对; top = 58px; 左 = 50%; 变换 = translateX(-50%) }\n  <文字> { 文字 = "08:08"; 字号 = 100; 字重 = bold; 描边宽度 = 2.5; 描边颜色 = white; 宽 = 300px; 文字对齐 = 居中; 位置 = 绝对; top = 82px; 左 = 50%; 变换 = translateX(-50%) }\n\n  <div> {\n    宽 = 110px; 高 = 30px; 圆角 = 15px; 背景 = black; 位置 = 绝对; top = 14px; 左 = 50%; 变换 = translateX(-50%);\n    <div> { 宽 = 10px; 高 = 10px; 圆角 = 5px; 背景 = orange; 阴影 = "0 0 10px 3px rgba(255,165,0,0.85)"; 位置 = 绝对; 左 = 28px; top = 10px }\n  }\n\n  <div> { 宽 = 220px; 高 = 55px; 圆角 = 15px; 背景 = white; 位置 = 绝对; top = 530px; 左 = 50%; 变换 = translateX(-50%); 透明度 = 0.4 }\n}</div>', 光标: '08:08' },
       { 触发: ['按钮', 'button'], 名: '按钮', 代码: '<按钮> {\n  文字 = "点我";\n  背景色 = "#2F6BFF";\n  颜色 = "white";\n  字号 = 15;\n  高 = 44;\n  圆角 = 10;\n  点击 = { 提示 = "你好，鸿蒙" }\n}</按钮>', 光标: '点我' },
       { 触发: ['输入框', '输入', 'input'], 名: '输入框', 代码: '<输入框> {\n  占位 = "请输入";\n  宽 = "100%";\n  高 = 44;\n  圆角 = 10;\n  背景色 = "#FFFFFF";\n  上 = 12;\n}', 光标: '请输入' },
       { 触发: ['行', '横排', 'row'], 名: '横排行', 代码: '<行> {\n  间隔 = 10;\n  交叉轴对齐 = "center";\n  <文字> { 文字 = "左"; 字号 = 15 }\n  <文字> { 文字 = "右"; 字号 = 15 }\n}</行>', 光标: '左' },
@@ -5166,7 +5801,7 @@ if (typeof window !== 'undefined') {
         渲染标签栏();
       }
     },
-    取当前: function () { const t = 当前标签(); return t ? { 名: t.名, 项目uri: t.项目uri, rel: t.项目文件, 脏: t.脏 } : null; },
+    取当前: function () { const t = 当前标签(); return t ? { id: t.id, 名: t.名, 项目uri: t.项目uri, rel: t.项目文件, 脏: t.脏 } : null; },
     标记脏: function () { 标记脏(); v8调度自动保存(); v8调度草稿(); }
   };
 
@@ -5430,9 +6065,22 @@ if (typeof window !== 'undefined') {
 .m-title span { font-size: 12px; background: rgba(255,255,255,.22); padding: 2px 8px; border-radius: 20px; margin-left: 6px; }
 .m-sub { font-size: 11.5px; opacity: .85; margin-top: 2px; }
 .m-close {
-  background: rgba(255,255,255,.18); color: #fff; border: 0; width: 34px; height: 34px;
+  background: rgba(255,255,255,.18); color: #fff; border: 0; width: 40px; height: 40px;
   border-radius: 50%; font-size: 16px; cursor: pointer; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
 }
+.m-close > * { pointer-events: none; }
+.m-close:active { background: rgba(255,255,255,.34); transform: scale(.94); }
+/* 手册底部「关闭」大按钮 */
+.m-close-bottom {
+  display: block; width: 100%; margin: 26px 0 6px; padding: 12px 14px;
+  border-radius: 12px; border: 1px solid #dbe2ee; background: #f8fafc; color: #334155;
+  font-size: 14.5px; font-weight: 600; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.m-close-bottom:active { background: #eef2f8; transform: scale(.99); }
 .m-nav {
   display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; background: #fff;
   border-bottom: 1px solid #e4e8ef; flex: none; -webkit-overflow-scrolling: touch;
@@ -5477,7 +6125,7 @@ if (typeof window !== 'undefined') {
   <div class="m-panel" role="dialog" aria-label="LNYE 鸿蒙手册">
     <div class="m-head">
       <div>
-        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.3</span></div>
+        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.12</span></div>
         <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文写界面 → 编译成鸿蒙原生 ArkTS / ArkUI</div>
       </div>
       <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
@@ -5629,8 +6277,16 @@ if (typeof window !== 'undefined') {
         <tr><td>显示 = "none" / visibility: hidden</td><td><code>.visibility(Visibility.None / Hidden)</code></td></tr>
         <tr><td>对象适应（object-fit：cover / contain / fill ...）</td><td><code>.objectFit(ImageFit.*)</code>，图片默认 Cover</td></tr>
         <tr><td>位置 = "绝对" + 上/左</td><td><code>.position({ x, y })</code></td></tr>
+        <tr><td>变换 = translateX(-50%) / scale(1.5) / rotate(45deg)</td><td><code>.translate()</code> / <code>.scale()</code> / <code>.rotate()</code>；居中写法：<code>左 = "50%"</code> + <code>变换 = "translateX(-50%)"</code></td></tr>
+        <tr><td>居中 = "左上" / "左" / "右上" / "下" …</td><td>v1.0.12 起支持方位值：<code>居中=左上</code> 表示靠左上角，<code>居中=左</code> 垂直居中但靠左；按视觉方位自动落到主轴/交叉轴（行容器自动换轴）</td></tr>
+        <tr><td>空心 / 描边文字（锁屏大时间）</td><td>给 <code>&lt;文字&gt;</code> 加 <code>描边宽度=2.5; 描边颜色=white</code> 就是 iOS 锁屏那种空心字（不写 <code>颜色</code> 即内部透明，透出背景；写了 <code>颜色</code> 则是实心字带描边）。预览用 CSS <code>-webkit-text-stroke</code>，鸿蒙工程自动改用 <code>Canvas.strokeText</code> 绘制（API 12 可用，普通 Text 不支持描边）。建议同时给固定 <code>宽</code>（如 <code>宽=300px</code>），画布坐标才准；也可直接写 <code>&lt;空心文字&gt;</code> 标签。输入「锁屏」可插入整套模板。</td></tr>
+        <tr><td>锁屏大时间 / 灵动岛指示灯</td><td>大时间：<code>字号=100; 字重=bold; 描边宽度=2.5; 描边颜色=white; 宽=300px; 左="50%"; 变换="translateX(-50%)"</code>；灵动岛里的橙点用独立 <code>&lt;div&gt;</code> 圆点 + <code>位置=绝对; 左=28; 上=10</code>（<code>左</code> 越小越靠左），别用大号文字“.”硬塞（会溢出胶囊、掉到岛外面）</td></tr>
+        <tr><td>背景模糊半径 = 18</td><td><code>.backdropBlur(18)</code>，毛玻璃半径（vp），预览用 <code>backdrop-filter:blur()</code> 近似</td></tr>
+        <tr><td>背景模糊样式 = "常规" / "薄" / "厚"</td><td><code>.backgroundBlurStyle(BlurStyle.Regular/Thin/Thick)</code>，系统材质；和「背景模糊半径」二选一，别同时写</td></tr>
+        <tr><td>沉浸光感 = true</td><td><code>.backgroundEffect({ radius, saturation, brightness })</code>（API 12+），更强的光感材质</td></tr>
       </table></div>
       <div class="m-note">属性名写中文即可（如 <code>字号</code>、<code>背景色</code>）；也兼容一部分英文别名（如 <code>font-size</code>、<code>background-color</code>），效果一样。子组件里写了 <code>名称/标识</code>，才能被 <code>改文字</code> / <code>切换显示</code> 等交互按名字找到。</div>
+      <div class="m-note"><b>液态玻璃（iOS 毛玻璃）配方</b>：盒子要有<b>半透明底色</b>（如 <code>背景 = "#59FFFFFF"</code>，最后两位是透明度，59≈35%）+ <code>背景模糊半径 = 18</code> + 一圈细描边 <code>边框 = "1px solid #80FFFFFF"</code> + 柔和阴影 <code>阴影 = "0 8px 32px rgba(0,0,0,0.25)"</code>。注意：<code>透明度 = 0.4</code> 会把模糊一起变淡，想要玻璃感优先用带 alpha 的底色，而不是整体透明度。输入「玻璃」可在联想里插入完整片段。</div>
 
       <h2 id="m-value">五、常用取值</h2>
       <div class="m-table-wrap"><table class="m-table">
@@ -5672,12 +6328,14 @@ if (typeof window !== 'undefined') {
   圆角 = 12;
 }</pre>
       <p>生成 <code>Image('https://...')</code>，由鸿蒙系统联网加载，不需要下载、不需要拷文件。</p>
-      <h3>本地图：转成工程资源（已自动放占位图）</h3>
+      <h3>本地图：自动打包原图（v1.0.7 起）</h3>
 <pre>&lt;图片&gt; { 地址 = "images/tou.jpg"; 宽 = 56; 高 = 56; 圆角 = 28 }</pre>
-      <p>生成 <code>Image($r('app.media.tou'))</code>；资源名会清洗成小写、非法字符转下划线、重名自动加序号。导出包里的「鸿蒙导入说明.md」和命令行输出会列出拷贝清单：</p>
-<pre>images/tou.jpg → entry/src/main/resources/base/media/tou.png</pre>
-      <p>导出时工程里已经为每张本地图放了一张<b>占位图</b>（浅灰方块），所以解压就能直接编译通过；把原图改成清单里的名字，覆盖掉 <code>entry/src/main/resources/base/media/</code> 里的占位图，重新 Run 就显示原图。网络图不用占位，直接联网加载（工程已在 module.json5 里声明 <code>ohos.permission.INTERNET</code>）。</p>
-      <p>背景图同理：<code>背景图 = url("images/bg.jpg")</code> → <code>.backgroundImage($r('app.media.bg'))</code>。</p>
+      <p>生成 <code>Image($r('app.media.tou'))</code>；资源名会清洗成小写、非法字符转下划线、重名自动加序号。</p>
+      <p><b>只要当前打开了项目文件夹</b>（App 里「文件」面板能看到 images 目录），点编译时编辑器会自动把项目里的原图字节读出来，原样打进导出工程的 <code>entry/src/main/resources/base/media/</code>，解压后直接 Run 就能显示，<b>不用再手动覆盖</b>。状态栏会显示「图片 n/n 张已打包」，「鸿蒙导入说明.md」里每张图标 ✅。</p>
+      <p>只有读不到原图时（没打开项目文件夹、图片在别的目录、文件损坏），工程里才会放一张 64×64 浅灰<b>占位图</b>保证能编译，说明里标 ⚠️，按清单把原图同名覆盖进去即可。代码里直接粘贴的 <code>data:image/...</code> 内联图也会自动打包。</p>
+      <p>网络图（http/https）不用打包，直接联网加载（工程已在 module.json5 里声明 <code>ohos.permission.INTERNET</code>）。背景图同理：<code>背景图 = url("images/bg.jpg")</code> → <code>.backgroundImage($r('app.media.bg'))</code>，预览和工程里都按 cover 铺满；直接写 <code>url("data:image/jpeg;base64,...")</code> 的内联图也会自动打包。</p>
+      <p><b>图片不显示排查顺序</b>：① 图片要放在当前项目文件夹里（如 <code>images/</code>），代码路径相对当前 .lnye 所在目录，子目录里的文件要用 <code>../images/xxx.jpg</code>；② 用「＋网址下载」或「选图」导入，会自动校验并转成标准 JPEG/PNG，提示成功才是真的存好了；③ 编译后看状态栏「图片 n/n 张已打包」，n 小于总数说明有图没读到，按提示的路径检查；④ 导出工程后看「鸿蒙导入说明.md」，✅ 是已打包、⚠️ 是占位图。</p>
+      <div class="m-note"><b>v1.0.12 选图不卡了</b>：电脑网页点「选图」会先把图压到最长边 1280（JPEG 质量 80，透明图保留 PNG）再插入，超长截图不会再把代码撑成几十 MB；插入的是完整 <code>&lt;图片&gt; { 地址=...; 宽="100%"; 高=220; 对象适配="cover" }</code> 块，导出工程直接是真图。如果代码里已经粘了巨型 base64，点顶部齿轮「图片设置 → 压缩代码里的内嵌大图」一键瘦身。长截图想做手机壁纸效果，优先用固定宽高的盒子 + <code>背景图</code>（自动 cover 铺满），不要直接放无高度的 <code>&lt;图片&gt;</code>，否则预览会被拉得很长。</div>
 
       <h2 id="m-export">八、导出与 DevEco 导入</h2>
       <div class="m-table-wrap"><table class="m-table">
@@ -5721,7 +6379,7 @@ if (typeof window !== 'undefined') {
         <tr><td>服务 { } 不支持</td><td>LNYE 鸿蒙只编译界面（ArkTS/ArkUI），没有服务端代码生成</td></tr>
         <tr><td>n 条属性没映射到 ArkUI</td><td>这些属性在 ArkUI 里暂时没有对应修饰符，被忽略了；不影响工程生成。要完全干净就把它们去掉</td></tr>
         <tr><td>标签和结束标签对不上 / 内容块没有闭合</td><td>检查 <code>&lt;标签&gt;</code> 配的 <code>&lt;/标签&gt;</code>、<code>{ }</code> 是否成对</td></tr>
-        <tr><td>图片没显示</td><td>本地图：按「鸿蒙导入说明.md」把原图覆盖进 <code>resources/base/media</code>（同名，替换占位图）；网络图：检查网址能否在手机浏览器打开，并确认用的是 http/https 完整地址</td></tr>
+        <tr><td>图片没显示 / 导出后是灰块</td><td>v1.0.7 起原图会自动打包：先确认已打开项目文件夹、图片在项目内且路径正确，编译后看状态栏「图片 n/n 张已打包」；若说明里标 ⚠️ 才需要按清单手动覆盖；网络图检查网址能否在手机浏览器打开</td></tr>
       </table></div>
 
       <h2 id="m-limit">十一、能力边界</h2>
@@ -5732,7 +6390,8 @@ if (typeof window !== 'undefined') {
         <tr><td>同一份 <code>.lnye</code> 随时重新编译、重新导出</td><td>生成的 <code>.ets</code> 不要手改，改了下次编译会被覆盖；要改就改 <code>.lnye</code></td></tr>
       </table></div>
 
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:28px;">LNYE 鸿蒙编译器 v1.0.3 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
+      <button type="button" class="m-close-bottom" data-close>关闭手册</button>
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:10px;">LNYE 鸿蒙编译器 v1.0.12 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
     </div>
   </div>
 </div>
@@ -5745,7 +6404,12 @@ if (typeof window !== 'undefined') {
   function 关() { 层.hidden = true; }
   按钮.addEventListener('click', 开);
   层.addEventListener('click', function (e) {
-    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-close')) 关();
+    // 修复：以前只判断 e.target 本身，点在 × 里的 <span>/<svg>/<path> 上就关不掉
+    var t = e.target;
+    while (t && t !== 层) {
+      if (t.hasAttribute && t.hasAttribute('data-close')) { 关(); return; }
+      t = t.parentNode;
+    }
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !层.hidden) 关();
@@ -6239,7 +6903,10 @@ if (typeof window !== 'undefined') {
         <option value="70">70（更小）</option>
       </select>
     </label>
-    <div class="img-tip">本地图片会在编译时自动转成 base64 内嵌进预览和导出的 HTML，单文件离线也能看；PNG 透明图保留透明。网络图预览直接联网加载，导出时才下载内联。</div>
+    <div class="img-tip">选图导入时会自动按上面的参数压缩（超长截图也不会把编辑器卡爆）；PNG 透明图保留透明。已经粘进代码的大图，点下面按钮一键压缩。</div>
+    <div class="img-modal-b" style="justify-content:flex-start">
+      <button class="tbtn" id="img-compress-code" type="button">压缩代码里的内嵌大图</button>
+    </div>
     <div class="img-modal-b">
       <button class="tbtn" id="img-set-cancel">取消</button>
       <button class="tbtn primary" id="img-set-ok">保存设置</button>
@@ -6340,5 +7007,497 @@ if (typeof window !== 'undefined') {
     </div>
   </div>
 </div>
+
+<!-- ===================== 云同步 / 账号（v1.0.4） ===================== -->
+<style>
+  #云层 { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; }
+  #云层[hidden] { display: none; }
+  #云层 .云遮罩 { position: absolute; inset: 0; background: rgba(15,23,42,.55); }
+  #云层 .云卡 {
+    position: relative; width: min(92vw, 460px); max-height: min(86vh, 640px);
+    background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(15,23,42,.32);
+    display: flex; flex-direction: column; overflow: hidden; animation: 云起 .18s ease;
+  }
+  @keyframes 云起 { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+  .云头 { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 15px; background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; }
+  .云头 h3 { font-size: 15.5px; font-weight: 700; margin: 0; }
+  .云头 p { margin: 2px 0 0; font-size: 11px; opacity: .9; }
+  .云头 button { background: transparent; border: 0; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; }
+  .云体 { padding: 14px 15px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; }
+  .云体 label { font-size: 12.5px; color: #475569; display: block; margin-bottom: 4px; }
+  .云体 input[type=text], .云体 input[type=password] {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 9px; padding: 9px 11px; font-size: 14px; outline: none; background: #fff; color: #0f172a;
+  }
+  .云体 input:focus { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+  .云行 { display: flex; gap: 8px; }
+  .云行 > * { flex: 1; }
+  .云按钮 { border: 1px solid #d4dbe8; background: #f8fafc; color: #1e293b; border-radius: 9px; padding: 9px 12px; font-size: 13.5px; cursor: pointer; }
+  .云按钮:active { transform: scale(.98); }
+  .云按钮.主 { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .云按钮.次 { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+  .云按钮.危 { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+  .云按钮:disabled { opacity: .5; cursor: default; }
+  .云提示 { font-size: 12.5px; line-height: 1.7; color: #64748b; background: #f6f8fb; border: 1px solid #e8edf5; border-radius: 10px; padding: 9px 11px; }
+  .云提示.错 { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+  .云提示.成 { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
+  .云已登录 { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f6f8fb; border: 1px solid #e8edf5; border-radius: 10px; padding: 9px 11px; font-size: 13px; color: #1e293b; }
+  .云已登录 b { color: #2563eb; }
+  .云列表 { border: 1px solid #eef1f6; border-radius: 12px; overflow: hidden; background: #fff; }
+  .云项 { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-bottom: 1px solid #f1f4f9; font-size: 13.5px; }
+  .云项:last-child { border-bottom: 0; }
+  .云项 .云名 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1e293b; }
+  .云项 .云元 { font-size: 11px; color: #94a3b8; flex: none; }
+  .云项 .云操 { display: flex; gap: 6px; flex: none; }
+  .云项 .云操 button { border: 1px solid #dbe2ee; background: #fff; color: #334155; border-radius: 7px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+  .云项 .云操 button.删 { color: #dc2626; border-color: #fecaca; }
+  .云空 { text-align: center; color: #94a3b8; font-size: 13px; padding: 22px 10px; line-height: 1.9; }
+  .云脚 { font-size: 11.5px; color: #94a3b8; text-align: center; }
+  #云账号按钮 { display: inline-flex; align-items: center; gap: 5px; }
+  #云账号按钮 .云点 { width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1; }
+  #云账号按钮.在线 .云点 { background: #22c55e; }
+  @media (max-width: 400px) {
+    #云账号按钮 { padding: 6px 9px; }
+    #云账号按钮 .云文 { display: none; }
+    #云账号按钮 .云点 { width: 9px; height: 9px; }
+  }
+</style>
+
+<div id="云层" hidden>
+  <div class="云遮罩" data-云关></div>
+  <div class="云卡" role="dialog" aria-label="账号与云同步">
+    <div class="云头">
+      <div>
+        <h3>账号 · 云同步</h3>
+        <p>同一账号，手机 / 电脑互通同一份 .lnye</p>
+      </div>
+      <button type="button" data-云关 aria-label="关闭">×</button>
+    </div>
+    <div class="云体">
+
+      <!-- 未登录 -->
+      <div id="云登录区">
+        <label>服务器地址</label>
+        <input type="text" id="云地址" placeholder="http://localhost:8080" spellcheck="false" autocomplete="off">
+        <div style="height:8px"></div>
+        <label>账号</label>
+        <input type="text" id="云账号" placeholder="2-32 位，字母数字下划线中文" spellcheck="false" autocomplete="username">
+        <div style="height:8px"></div>
+        <label>密码</label>
+        <input type="password" id="云密码" placeholder="至少 6 位" autocomplete="current-password">
+        <div style="height:10px"></div>
+        <div class="云行">
+          <button type="button" class="云按钮 主" id="云登录">登录</button>
+          <button type="button" class="云按钮 次" id="云注册">注册新账号</button>
+        </div>
+        <div style="height:10px"></div>
+        <div class="云提示" id="云登录提示">
+          第一次用先「注册新账号」。服务器需要先启动：在电脑上运行 <b>node 云端服务/server.js</b>，
+          手机和电脑连同一个 Wi-Fi 时，地址填电脑的局域网地址（如 http://192.168.1.5:8080）。
+          单机使用可不登录，文件照旧存本机。
+        </div>
+      </div>
+
+      <!-- 已登录 -->
+      <div id="云文件区" hidden>
+        <div class="云已登录">
+          <span>已登录：<b id="云当前账号">-</b></span>
+          <button type="button" class="云按钮 危" id="云退出" style="padding:5px 9px;font-size:12px">退出</button>
+        </div>
+        <div style="height:10px"></div>
+        <div class="云行">
+          <button type="button" class="云按钮 主" id="云上传">保存当前到云端</button>
+          <button type="button" class="云按钮" id="云刷新">刷新列表</button>
+        </div>
+        <div style="height:8px"></div>
+        <div class="云行">
+          <input type="text" id="云文件名" placeholder="云端文件名（自动补 .lnye）" spellcheck="false" autocomplete="off">
+          <button type="button" class="云按钮 次" id="云新建" style="flex:0 0 auto">新建</button>
+        </div>
+        <div style="height:8px"></div>
+        <label style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#475569;margin:0">
+          <input type="checkbox" id="云自动" checked style="width:auto"> 自动同步（打开的云端文件改动后自动存）
+        </label>
+        <div style="height:10px"></div>
+        <div class="云列表" id="云列表"><div class="云空">加载中…</div></div>
+        <div style="height:10px"></div>
+        <div class="云提示" id="云状态"></div>
+      </div>
+
+      <div class="云脚">LNYE 鸿蒙编译器 v1.0.12 · 云同步</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  if (window.LNYE云同步已装) return;
+  window.LNYE云同步已装 = true;
+
+  var 键地址 = 'lnye.云.地址';
+  var 键令牌 = 'lnye.云.令牌';
+  var 键账号 = 'lnye.云.账号';
+  var 键自动 = 'lnye.云.自动';
+
+  var 状态 = {
+    地址: '',
+    令牌: '',
+    账号: '',
+    文件: [],
+    绑定: {},      // 标签id → 云端文件名
+    自动: true,
+    忙: false
+  };
+
+  try { 状态.地址 = localStorage.getItem(键地址) || ''; } catch (e) {}
+  try { 状态.令牌 = localStorage.getItem(键令牌) || ''; } catch (e) {}
+  try { 状态.账号 = localStorage.getItem(键账号) || ''; } catch (e) {}
+  try { 状态.自动 = localStorage.getItem(键自动) !== '0'; } catch (e) {}
+
+  // 默认地址：网页版被服务托管时用同源；否则留空让用户填
+  if (!状态.地址) {
+    if (/^https?:$/.test(location.protocol)) 状态.地址 = location.origin;
+    else 状态.地址 = 'http://localhost:8080';
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function 存(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  function 规范地址(a) {
+    var s = String(a || '').trim();
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    return s.replace(/\/+$/, '');
+  }
+
+  async function 请求(路径, 选项) {
+    选项 = 选项 || {};
+    var 基础 = 规范地址(状态.地址);
+    if (!基础) throw new Error('请先填写服务器地址');
+    var 头 = { 'Content-Type': 'application/json' };
+    if (状态.令牌) 头['Authorization'] = 'Bearer ' + 状态.令牌;
+    var 控 = new AbortController();
+    var 计时 = setTimeout(function () { 控.abort(); }, 15000);
+    var r;
+    try {
+      r = await fetch(基础 + 路径, {
+        method: 选项.方法 || 'GET',
+        headers: 头,
+        body: 选项.体 ? JSON.stringify(选项.体) : undefined,
+        signal: 控.signal
+      });
+    } catch (e) {
+      clearTimeout(计时);
+      throw new Error('连不上服务器（' + 基础 + '）。检查地址、服务是否启动、是否同一网络');
+    }
+    clearTimeout(计时);
+    var j = null;
+    try { j = await r.json(); } catch (e) { j = null; }
+    if (!r.ok || !j || j.ok === false) {
+      var 文案 = (j && (j.错误 || j.error)) || ('请求失败 HTTP ' + r.status);
+      var err = new Error(文案);
+      err.码 = r.status;
+      throw err;
+    }
+    return j;
+  }
+
+  function 提示(文, 类) {
+    var el = $('云状态');
+    if (!el) return;
+    el.textContent = 文;
+    el.className = '云提示' + (类 ? ' ' + 类 : '');
+  }
+  function 登录提示(文, 类) {
+    var el = $('云登录提示');
+    if (!el) return;
+    el.textContent = 文;
+    el.className = '云提示' + (类 ? ' ' + 类 : '');
+  }
+
+  function 刷按钮() {
+    var b = $('云账号按钮');
+    if (!b) return;
+    b.classList.toggle('在线', !!状态.令牌);
+    var t = b.querySelector('.云文');
+    if (t) t.textContent = 状态.令牌 ? (状态.账号 || '云') : '登录';
+  }
+
+  function 刷界面() {
+    var 登录区 = $('云登录区'), 文件区 = $('云文件区');
+    if (!登录区 || !文件区) return;
+    var 登录中 = !!状态.令牌;
+    登录区.hidden = 登录中;
+    文件区.hidden = !登录中;
+    if (登录中) {
+      $('云当前账号').textContent = 状态.账号 || '-';
+      $('云自动').checked = 状态.自动;
+      刷按钮();
+    } else {
+      刷按钮();
+    }
+  }
+
+  function 时间文(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function 渲染列表() {
+    var 盒 = $('云列表');
+    if (!盒) return;
+    if (!状态.文件.length) {
+      盒.innerHTML = '<div class="云空">云端还没有文件。<br>点上面「保存当前到云端」传一份。</div>';
+      return;
+    }
+    盒.innerHTML = '';
+    状态.文件.forEach(function (f) {
+      var 项 = document.createElement('div');
+      项.className = '云项';
+      var 名 = document.createElement('span');
+      名.className = '云名';
+      名.textContent = f.名;
+      var 元 = document.createElement('span');
+      元.className = '云元';
+      元.textContent = 时间文(f.更新);
+      var 操 = document.createElement('span');
+      操.className = '云操';
+      var 开 = document.createElement('button');
+      开.type = 'button'; 开.textContent = '打开';
+      开.addEventListener('click', function () { 打开云文件(f.名); });
+      var 删 = document.createElement('button');
+      删.type = 'button'; 删.className = '删'; 删.textContent = '删';
+      删.addEventListener('click', function () { 删除云文件(f.名); });
+      操.appendChild(开); 操.appendChild(删);
+      项.appendChild(名); 项.appendChild(元); 项.appendChild(操);
+      盒.appendChild(项);
+    });
+  }
+
+  async function 拉列表() {
+    if (!状态.令牌) return;
+    提示('正在拉取云端文件…');
+    try {
+      var j = await 请求('/api/files');
+      状态.文件 = j.文件 || [];
+      渲染列表();
+      提示('云端共 ' + 状态.文件.length + ' 个文件 · ' + 规范地址(状态.地址), '成');
+    } catch (e) {
+      if (e.码 === 401) { 退出登录(true); 登录提示('登录已过期，请重新登录', '错'); return; }
+      提示(e.message, '错');
+    }
+  }
+
+  async function 登录(注册) {
+    var 账号 = $('云账号').value.trim();
+    var 密码 = $('云密码').value;
+    var 地址 = 规范地址($('云地址').value);
+    if (!账号 || !密码) { 登录提示('账号和密码都要填', '错'); return; }
+    if (!地址) { 登录提示('请填写服务器地址', '错'); return; }
+    状态.地址 = 地址; 存(键地址, 地址);
+    $('云登录').disabled = true; $('云注册').disabled = true;
+    登录提示(注册 ? '正在注册…' : '正在登录…');
+    try {
+      await 请求(注册 ? '/api/register' : '/api/login', { 方法: 'POST', 体: { 账号: 账号, 密码: 密码 } });
+      var 结果 = await 请求('/api/login', { 方法: 'POST', 体: { 账号: 账号, 密码: 密码 } });
+      状态.令牌 = 结果.token; 状态.账号 = 结果.账号;
+      存(键令牌, 状态.令牌); 存(键账号, 状态.账号);
+      $('云密码').value = '';
+      刷界面();
+      登录提示(注册 ? '注册并登录成功' : '登录成功', '成');
+      await 拉列表();
+    } catch (e) {
+      登录提示(e.message, '错');
+    } finally {
+      $('云登录').disabled = false; $('云注册').disabled = false;
+    }
+  }
+
+  function 退出登录(静默) {
+    状态.令牌 = ''; 状态.账号 = ''; 状态.文件 = []; 状态.绑定 = {};
+    存(键令牌, ''); 存(键账号, '');
+    刷界面();
+    渲染列表();
+    if (!静默) 登录提示('已退出账号（本机文件不受影响）');
+  }
+
+  function 当前标签id() {
+    try {
+      var t = window.LNYE文档 && window.LNYE文档.取当前 ? window.LNYE文档.取当前() : null;
+      return t ? t.id : null;
+    } catch (e) { return null; }
+  }
+
+  function 当前源码() {
+    var t = document.getElementById('代码');
+    return t ? t.value : '';
+  }
+
+  function 用文件名(名) {
+    var n = String(名 || '').trim();
+    if (!n) return '';
+    return /\.lnye$/i.test(n) ? n : n + '.lnye';
+  }
+
+  async function 上传当前() {
+    if (状态.忙) return;
+    var 名 = 用文件名($('云文件名').value) || 用文件名(当前标签名());
+    if (!名) { 提示('先填一个文件名', '错'); return; }
+    状态.忙 = true;
+    提示('正在保存「' + 名 + '」…');
+    try {
+      await 请求('/api/file', { 方法: 'PUT', 体: { 名: 名, 内容: 当前源码() } });
+      状态.绑定[当前标签id()] = 名;
+      $('云文件名').value = 名;
+      提示('已保存到云端：' + 名, '成');
+      await 拉列表();
+    } catch (e) {
+      提示(e.message, '错');
+    } finally { 状态.忙 = false; }
+  }
+
+  function 当前标签名() {
+    try {
+      var t = window.LNYE文档 && window.LNYE文档.取当前 ? window.LNYE文档.取当前() : null;
+      return t && t.名 ? t.名 : '未命名.lnye';
+    } catch (e) { return '未命名.lnye'; }
+  }
+
+  async function 新建云文件() {
+    var 名 = 用文件名($('云文件名').value);
+    if (!名) { 提示('先填文件名再点新建', '错'); return; }
+    提示('正在新建「' + 名 + '」…');
+    try {
+      await 请求('/api/file', { 方法: 'PUT', 体: { 名: 名, 内容: '// ' + 名.replace(/\.lnye$/i, '') + '\n<页面> {\n  宽 = "100%";\n  内边距 = 20;\n  <文字> { 文字 = "你好，鸿蒙"; 字号 = 20 }\n}</页面>\n' } });
+      提示('已新建：' + 名, '成');
+      await 拉列表();
+      打开云文件(名);
+    } catch (e) {
+      提示(e.message, '错');
+    }
+  }
+
+  async function 打开云文件(名) {
+    提示('正在打开「' + 名 + '」…');
+    try {
+      var j = await 请求('/api/file?名=' + encodeURIComponent(名));
+      var t = null;
+      if (window.LNYE打开标签) t = window.LNYE打开标签(j.名, j.内容, null);
+      if (t && t.id) 状态.绑定[t.id] = j.名;
+      $('云文件名').value = j.名;
+      提示('已打开云端文件：' + j.名, '成');
+      关层();
+    } catch (e) {
+      提示(e.message, '错');
+    }
+  }
+
+  async function 删除云文件(名) {
+    提示('正在删除「' + 名 + '」…');
+    try {
+      await 请求('/api/file?名=' + encodeURIComponent(名), { 方法: 'DELETE' });
+      提示('已删除：' + 名, '成');
+      await 拉列表();
+    } catch (e) {
+      提示(e.message, '错');
+    }
+  }
+
+  // 自动同步：当前标签绑定了云端文件，改动后 1.6 秒自动 PUT
+  var 自动计时 = null;
+  function 调度自动同步() {
+    if (!状态.自动 || !状态.令牌) return;
+    var id = 当前标签id();
+    var 名 = id ? 状态.绑定[id] : null;
+    if (!名) return;
+    clearTimeout(自动计时);
+    自动计时 = setTimeout(async function () {
+      try {
+        await 请求('/api/file', { 方法: 'PUT', 体: { 名: 名, 内容: 当前源码() } });
+        提示('已自动同步：' + 名 + ' · ' + new Date().toLocaleTimeString(), '成');
+      } catch (e) {
+        提示('自动同步失败：' + e.message, '错');
+      }
+    }, 1600);
+  }
+
+  function 开层() {
+    var 层 = $('云层');
+    if (!层) return;
+    层.hidden = false;
+    $('云地址').value = 状态.地址;
+    刷界面();
+    if (状态.令牌) 拉列表();
+  }
+  function 关层() { var 层 = $('云层'); if (层) 层.hidden = true; }
+
+  // ---- 顶栏按钮 ----
+  function 装按钮() {
+    var 区 = document.querySelector('.top-actions');
+    if (!区 || document.getElementById('云账号按钮')) return;
+    var b = document.createElement('button');
+    b.className = 'tbtn';
+    b.id = '云账号按钮';
+    b.title = '账号与云同步（同账号手机电脑互通）';
+    b.innerHTML = '<span class="云点"></span><span class="云文">登录</span>';
+    b.addEventListener('click', 开层);
+    区.insertBefore(b, 区.firstChild);
+    刷按钮();
+  }
+
+  function 绑事件() {
+    if (!$('云层') || $('云层').dataset.绑 === '1') return;
+    $('云层').dataset.绑 = '1';
+    $('云层').addEventListener('click', function (e) {
+      var t = e.target;
+      while (t && t !== this) {
+        if (t.hasAttribute && t.hasAttribute('data-云关')) { 关层(); return; }
+        t = t.parentNode;
+      }
+      // 点在卡片外面（遮罩区域）也关
+      if (e.target && e.target.classList && e.target.classList.contains('云遮罩')) 关层();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var 层 = $('云层');
+        if (层 && !层.hidden) 关层();
+      }
+    });
+    $('云登录').addEventListener('click', function () { 登录(false); });
+    $('云注册').addEventListener('click', function () { 登录(true); });
+    $('云退出').addEventListener('click', function () { 退出登录(false); });
+    $('云刷新').addEventListener('click', 拉列表);
+    $('云上传').addEventListener('click', 上传当前);
+    $('云新建').addEventListener('click', 新建云文件);
+    $('云自动').addEventListener('change', function () {
+      状态.自动 = this.checked;
+      存(键自动, 状态.自动 ? '1' : '0');
+    });
+    $('云密码').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); 登录(false); }
+    });
+    var 码 = document.getElementById('代码');
+    if (码) 码.addEventListener('input', 调度自动同步);
+  }
+
+  function 启动() {
+    装按钮();
+    绑事件();
+    刷界面();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 启动);
+  else 启动();
+
+  window.LNYE云 = {
+    状态: 状态,
+    开层: 开层,
+    关层: 关层,
+    地址: function () { return 规范地址(状态.地址); }
+  };
+})();
+</script>
+
 </body>
 </html>

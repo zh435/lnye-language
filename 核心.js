@@ -31,7 +31,7 @@ const 标签映射 = {
   主区域: 'main', 头部: 'header', 页脚: 'footer', 导航: 'nav', 侧边栏: 'aside',
   文章: 'article', 区块: 'section', 细节: 'details', 摘要: 'summary', 对话框: 'dialog',
   // 文本
-  段落: 'p', 文字: 'span', 标题1: 'h1', 标题2: 'h2', 标题3: 'h3',
+  段落: 'p', 文字: 'span', 空心文字: 'span', 描边文字: 'span', 标题1: 'h1', 标题2: 'h2', 标题3: 'h3',
   标题4: 'h4', 标题5: 'h5', 标题6: 'h6', 标题: 'h1',
   加粗: 'strong', 粗体: 'b', 斜体: 'em', 强调: 'em', 下划线: 'u',
   删除线: 's', 删除: 'del', 插入: 'ins', 小字: 'small', 标记: 'mark',
@@ -128,6 +128,9 @@ const 样式映射 = {
   顶部距离: 'top', 底部距离: 'bottom', 左侧距离: 'left', 右侧距离: 'right',
   // 视觉
   透明度: 'opacity', 阴影: 'box-shadow', 内阴影: 'box-shadow',
+  背景模糊半径: 'backdrop-filter', 模糊半径: 'backdrop-filter',
+  背景模糊样式: 'background-blur-style', 模糊样式: 'background-blur-style',
+  沉浸光感: 'background-effect',
   溢出: 'overflow', 溢出x: 'overflow-x', 溢出y: 'overflow-y',
   光标: 'cursor', 浮动: 'float', 清除浮动: 'clear', 可见性: 'visibility',
   对象适配: 'object-fit', 对象位置: 'object-position',
@@ -1147,6 +1150,7 @@ function 生成预览元素(节点, 上下文) {
   let 原生style = '';
 
   const 属性列表 = 展开属性(节点.属性, 上下文);
+  const 横排容器 = 是否横排容器(节点.名, 属性列表, 上下文);
 
   // 先看有没有绝对定位：没有的话，上/下/左/右按外边距算（否则 position:static 下等于白写）
   let 绝对定位 = false;
@@ -1211,9 +1215,12 @@ function 生成预览元素(节点, 上下文) {
       continue;
     }
 
-    // ---- 快捷居中 ----
+    // ---- 快捷居中（支持 居中=左上/左/右上/下 等方位，按视觉方位落到主轴/交叉轴）----
     if (名 === '居中' || 名 === '弹性居中') {
-      样式.push('display:flex;align-items:center;justify-content:center');
+      const 方 = 居中方位(文本值);
+      const 主轴 = 横排容器 ? 方.水平 : 方.垂直;
+      const 交叉 = 横排容器 ? 方.垂直 : 方.水平;
+      样式.push('display:flex;justify-content:' + 主轴 + ';align-items:' + 交叉);
       continue;
     }
     if (名 === '弹性' || 名 === '布局') {
@@ -1243,6 +1250,32 @@ function 生成预览元素(节点, 上下文) {
         if (文本值 === '') continue;
         附加属性.push(`${名}=${js字符串(文本值)}`);
       }
+      continue;
+    }
+
+    // ---- 空心/描边文字：先跳过，循环结束后统一用 -webkit-text-stroke 输出 ----
+    if (名 === '描边宽度' || 名 === '空心宽度' || 名 === 'stroke-width'
+      || 名 === '描边颜色' || 名 === '描边色' || 名 === 'stroke-color'
+      || 名 === '描边' || 名 === '空心' || 名 === '文字描边') {
+      continue;
+    }
+
+    // ---- 液态玻璃：预览用 backdrop-filter 近似（Chromium 内核支持，带 -webkit 前缀兜底） ----
+    if (名 === '背景模糊半径' || 名 === '模糊半径' || 名 === 'backdrop-filter') {
+      const 数 = parseFloat(样式文本(名, 实际));
+      if (!isNaN(数) && 数 > 0) {
+        样式.push('backdrop-filter:blur(' + 数 + 'px)', '-webkit-backdrop-filter:blur(' + 数 + 'px)');
+      }
+      continue;
+    }
+    if (名 === '背景模糊样式' || 名 === '模糊样式' || 名 === 'background-blur-style') {
+      const v = 文本值.trim().toLowerCase();
+      const 档 = /厚|粗|ultra/.test(v) ? 24 : (/薄|细|thin/.test(v) ? 10 : 16);
+      样式.push('backdrop-filter:blur(' + 档 + 'px) saturate(1.6)', '-webkit-backdrop-filter:blur(' + 档 + 'px) saturate(1.6)');
+      continue;
+    }
+    if (名 === '沉浸光感' || 名 === 'background-effect') {
+      样式.push('backdrop-filter:blur(20px) saturate(1.8) brightness(1.08)', '-webkit-backdrop-filter:blur(20px) saturate(1.8) brightness(1.08)');
       continue;
     }
 
@@ -1281,9 +1314,34 @@ function 生成预览元素(节点, 上下文) {
 
   if (原生style) 样式.push(原生style.replace(/;?\s*$/, ''));
 
+  // 空心/描边文字：预览用 -webkit-text-stroke 还原；没给填充色时文字透明（真空心，透出背景）
+  const 描边 = 读取描边(属性列表, 上下文.作用域);
+  if (描边.有) {
+    样式.push('-webkit-text-stroke:' + 描边.宽 + 'px ' + (描边.色 || '#FFFFFF'));
+    样式.push('paint-order:stroke fill');
+    const 有填充色 = 属性列表.some(function (p) { return ['颜色', '文字颜色', 'color'].indexOf(p.名) >= 0; })
+      || /(^|;)\s*color\s*:/i.test(原生style);
+    if (!有填充色) 样式.push('color:transparent');
+  }
+
+  // 超长截图保护：<img> 没写高度时，预览里最多占 60vh，避免一张长图把页面拉到几万像素导致卡顿
+  if (html标签 === 'img') {
+    const 有高 = 属性列表.some(function (x) { return ['高', '高度', 'height'].indexOf(x.名) >= 0; })
+      || /(^|;)\s*height\s*:/i.test(原生style);
+    if (!有高) 样式.push('max-height:60vh', 'object-fit:contain');
+  }
+
+  // 背景图在预览里按 cover 铺满（与 ArkUI 的 ImageSize.Cover 对齐），否则 dataURI/网络图按原始尺寸显示会错位
+  if (样式.some(function (x) { return /^background-image\s*:/i.test(x); })) {
+    if (!样式.some(function (x) { return /^background-size\s*:/i.test(x); })) 样式.push('background-size:cover');
+    if (!样式.some(function (x) { return /^background-position\s*:/i.test(x); })) 样式.push('background-position:center');
+  }
+
   子内容 = 生成预览语句列表(节点.子, 上下文);
 
-  const 样式字符串 = 样式.length ? ` style="${样式.join(';')}"` : '';
+  // style 属性用双引号包裹，值里的双引号（如 url("data:...")）必须转义，否则属性被提前截断、背景图直接失效
+  const 样式安全 = 样式.join(';').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const 样式字符串 = 样式.length ? ` style="${样式安全}"` : '';
   const 属性字符串 = 附加属性.length ? ' ' + 附加属性.join(' ') : '';
   const 事件字符串 = 内联事件 ? ` onclick="${内联事件.replace(/"/g, '&quot;')}"` : '';
 
@@ -1372,7 +1430,7 @@ const 鸿蒙组件表 = {
   主区域: 'Column', 定义列表: 'Column', 表格: 'Column', 表头行: 'Column', 表体: 'Column', 表脚: 'Column',
   行: 'Row', 头部: 'Row', 页脚: 'Row', 导航: 'Row', 表格行: 'Row',
   // 文本
-  文字: 'Text', 段落: 'Text', 标题: 'Text', 标题1: 'Text', 标题2: 'Text', 标题3: 'Text',
+  文字: 'Text', 空心文字: 'Text', 描边文字: 'Text', 段落: 'Text', 标题: 'Text', 标题1: 'Text', 标题2: 'Text', 标题3: 'Text',
   标题4: 'Text', 标题5: 'Text', 标题6: 'Text', 摘要: 'Text', 加粗: 'Text', 粗体: 'Text',
   斜体: 'Text', 强调: 'Text', 下划线: 'Text', 删除线: 'Text', 删除: 'Text', 插入: 'Text',
   小字: 'Text', 标记: 'Text', 引用: 'Text', 行内引用: 'Text', 代码: 'Text', 预格式: 'Text',
@@ -1450,7 +1508,9 @@ function 鸿蒙资源名(路径, 信息) {
     序++;
   }
   信息.资源表[原] = 唯一;
-  信息.媒体.push({ 原路径: 原, 资源名: 唯一 });
+  const extM = /\.([a-z0-9]{2,4})$/i.exec(原);
+  const 扩展名 = extM ? extM[1].toLowerCase() : 'png';
+  信息.媒体.push({ 原路径: 原, 资源名: 唯一, 扩展名: 扩展名 });
   return 唯一;
 }
 
@@ -1494,6 +1554,73 @@ function 鸿蒙文本对齐(值) {
   if (t === 'right' || t === 'end' || t === '右' || t === '右对齐') return 'TextAlign.End';
   if (t === 'justify' || t === '两端对齐') return 'TextAlign.Justify';
   return 'TextAlign.Start';
+}
+
+// 「居中=左上/左/右上/下…」按屏幕视觉方位解析：左/右管水平，上/下管垂直
+function 居中方位(值) {
+  const t = String(值 || '').trim().toLowerCase();
+  if (!t || t === '居中' || t === '中间' || t === 'center' || t === '居中对齐') {
+    return { 水平: 'center', 垂直: 'center' };
+  }
+  let 水平 = 'center', 垂直 = 'center';
+  if (t.indexOf('左') >= 0) 水平 = 'start';
+  else if (t.indexOf('右') >= 0) 水平 = 'end';
+  if (t.indexOf('上') >= 0 || t.indexOf('顶') >= 0) 垂直 = 'start';
+  else if (t.indexOf('下') >= 0 || t.indexOf('底') >= 0) 垂直 = 'end';
+  return { 水平: 水平, 垂直: 垂直 };
+}
+
+// 容器是否横排（Row）：节点名是「行/横向」，或显式写了横排方向
+function 是否横排容器(节点名, 属性列表, 上下文) {
+  if (节点名 === '行' || 节点名 === '横向') return true;
+  for (const p of (属性列表 || [])) {
+    let v = '';
+    try { v = 值转文本(解析值(p.值, 上下文 && 上下文.作用域)); } catch (e) { v = String(p.值 == null ? '' : p.值); }
+    if (p.名 === '弹性方向' || p.名 === 'flex-direction') { if (/row/i.test(v)) return true; }
+    if (p.名 === '弹性' || p.名 === '布局' || p.名 === '排列' || p.名 === '显示' || p.名 === '方向') {
+      if (/横排|^行$|row/i.test(v)) return true;
+    }
+  }
+  return false;
+}
+
+// 读取「文字描边 / 空心字」属性：描边宽度 + 描边颜色（预览 CSS 与 ArkTS Canvas 共用）
+function 读取描边(属性列表, 作用域) {
+  let 宽 = 0, 色 = '';
+  for (const p of (属性列表 || [])) {
+    const 名 = p.名;
+    let v = '';
+    try { v = 值转文本(解析值(p.值, 作用域)); } catch (e) { v = String(p.值 == null ? '' : p.值); }
+    v = String(v == null ? '' : v).trim();
+    if (名 === '描边宽度' || 名 === '空心宽度' || 名 === 'stroke-width') {
+      const n = parseFloat(v); if (!isNaN(n) && n > 0) 宽 = n;
+    } else if (名 === '描边颜色' || 名 === '描边色' || 名 === 'stroke-color') {
+      if (v) 色 = v;
+    } else if (名 === '描边' || 名 === '空心' || 名 === '文字描边') {
+      // 快捷写法：纯数字当宽度，否则当颜色
+      if (/^[\d.]+\s*(px|vp)?$/i.test(v)) { const n = parseFloat(v); if (n > 0) 宽 = n; }
+      else if (v) 色 = v;
+    }
+  }
+  return { 宽: 宽, 色: 色, 有: 宽 > 0 };
+}
+
+// LNYE 颜色 → Canvas 2D 可用的颜色字符串（把 ArkUI 的 RRGGBBAA 转成 rgba，颜色名转 hex）
+function 画布颜色(值) {
+  if (值 == null || String(值).trim() === '') return '#FFFFFF';
+  let t = String(值).trim();
+  if (t === 'transparent') return 'rgba(0,0,0,0)';
+  if (鸿蒙颜色名[t.toLowerCase()]) t = 鸿蒙颜色名[t.toLowerCase()];
+  let m = /^#([0-9a-f]{3})$/i.exec(t);
+  if (m) { const h = m[1]; return '#' + h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+  m = /^#([0-9a-f]{8})$/i.exec(t);
+  if (m) {
+    const h = m[1];
+    const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    const a = (parseInt(h.slice(6, 8), 16) / 255).toFixed(3);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  }
+  return t; // #RRGGBB / rgb() / rgba() / 颜色名 直通
 }
 
 function 鸿蒙主轴(值) {
@@ -1594,11 +1721,28 @@ function 鸿蒙阴影(值) {
 }
 
 // 背景图 / 图片地址 → ArkUI 参数
+// data:image/...;base64 内联图（网页端选图 / 粘贴的图）：直接把字节登记进媒体资源，导出工程时原样打包
+function 鸿蒙内联图参数(dataUri, 信息) {
+  const m = /^data:image\/([a-zA-Z0-9+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUri || '').trim());
+  if (!m) return null;
+  let ext = m[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+  if (['png', 'jpg', 'webp', 'gif', 'bmp', 'svg'].indexOf(ext) < 0) ext = 'png';
+  const b64 = m[2].replace(/\s/g, '');
+  if (b64.length < 32) return null;
+  const 指纹 = b64.length + ':' + b64.slice(0, 48);
+  if (信息.内联表[指纹]) return "$r('app.media." + 信息.内联表[指纹] + "')";
+  const 名 = 鸿蒙资源名('inline_' + 信息.媒体.length + '.' + ext, 信息);
+  信息.内联表[指纹] = 名;
+  const 媒 = 信息.媒体[信息.媒体.length - 1];
+  if (媒) 媒.内联base64 = b64;
+  return "$r('app.media." + 名 + "')";
+}
+
 function 鸿蒙图片参数(路径, 信息) {
   const t = String(路径 || '').trim();
   if (!t) return null;
   if (/^https?:\/\//i.test(t)) return "'" + t.replace(/'/g, '') + "'";
-  if (/^data:/i.test(t)) return null;
+  if (/^data:/i.test(t)) return 鸿蒙内联图参数(t, 信息);
   const 名 = 鸿蒙资源名(t, 信息);
   return "$r('app.media." + 名 + "')";
 }
@@ -1778,6 +1922,125 @@ function 生成鸿蒙事件(块值, 上下文) {
 
 /* ---------- 7.4 元素 → ArkUI ---------- */
 
+// CSS transform 字符串 → ArkUI 修饰符链（支持 translateX/Y、translate、scale/X/Y、rotate）
+function 鸿蒙变换(值) {
+  const 出 = [];
+  const t = String(值 || '');
+  const 取 = function (名) {
+    const m = new RegExp(名 + '\\(\\s*([^,)]+?)(?:\\s*,\\s*([^)]+?))?\\s*\\)', 'i').exec(t);
+    return m ? [m[1].trim(), (m[2] || '').trim()] : null;
+  };
+  const 长 = function (v) { const n = 鸿蒙长度(v); return n === null ? '0' : n; };
+  let x = null, y = null;
+  const tr = 取('translate');
+  if (tr) { x = tr[0]; y = tr[1] || '0'; }
+  const tx = 取('translateX'); if (tx) x = tx[0];
+  const ty = 取('translateY'); if (ty) y = ty[0];
+  if (x !== null || y !== null) 出.push('.translate({ x: ' + 长(x || '0') + ', y: ' + 长(y || '0') + ' })');
+  let sx = null, sy = null;
+  const sc = 取('scale');
+  if (sc) { sx = sc[0]; sy = sc[1] || sc[0]; }
+  const sx2 = 取('scaleX'); if (sx2) sx = sx2[0];
+  const sy2 = 取('scaleY'); if (sy2) sy = sy2[0];
+  if (sx !== null || sy !== null) 出.push('.scale({ x: ' + (sx || '1') + ', y: ' + (sy || '1') + ' })');
+  const rot = 取('rotate');
+  if (rot) { const a = parseFloat(rot[0]); if (!isNaN(a)) 出.push('.rotate({ angle: ' + a + ' })'); }
+  return 出;
+}
+function 鸿蒙变换原点(值) {
+  const t = String(值 || '').trim();
+  const m = /^([^\s]+)(?:\s+([^\s]+))?$/.exec(t);
+  if (!m) return null;
+  const x = 鸿蒙长度(m[1]);
+  const y = 鸿蒙长度(m[2] || m[1]);
+  if (x === null || y === null) return null;
+  return '{ x: ' + x + ', y: ' + y + ' }';
+}
+
+// 空心/描边文字：普通 Text 在 API12 没有描边属性，改用 Canvas 的 strokeText 绘制（API9+ 支持）
+function 生成空心文字(节点, 上下文, 层, 信息, 属性列表) {
+  const 缩进 = '  '.repeat(层);
+  属性列表 = 属性列表 || 展开属性(节点.属性, 上下文);
+  const 取 = function (名们) {
+    for (const p of 属性列表) {
+      if (名们.indexOf(p.名) >= 0) return 值转文本(解析值(p.值, 上下文.作用域));
+    }
+    return '';
+  };
+
+  const 描边 = 读取描边(属性列表, 上下文.作用域);
+  const 文字 = 取(['文字', '内容']) || '';
+  const 字号 = parseFloat(取(['字号', '字体大小', 'font-size'])) || 88;
+  const 线宽 = 描边.宽 || 2;
+  const 描边色 = 描边.色 || '#FFFFFF';
+  const 填充色 = 取(['颜色', '文字颜色', 'color']); // 给了填充色 = 实心字+描边；不给 = 纯空心
+  const 字重原文 = 取(['字重', '粗细', 'font-weight']);
+  const 加粗 = /bold|700|800|900|粗/i.test(字重原文) || !字重原文;
+  const 对齐原文 = 取(['文字对齐', '对齐', 'text-align']);
+  const 对齐 = /left|左|start/i.test(对齐原文) ? 'left'
+    : /right|右|end/i.test(对齐原文) ? 'right' : 'center';
+
+  // 画布尺寸（vp）：优先显式宽高，否则按字号和字数估算（中文按 1em，英文/数字按 0.62em）
+  let 宽 = parseFloat(取(['宽', '宽度', 'width']));
+  let 高 = parseFloat(取(['高', '高度', 'height']));
+  if (!宽 || isNaN(宽)) {
+    let 字宽 = 0;
+    for (const ch of String(文字)) 字宽 += /[\u4e00-\u9fa5]/.test(ch) ? 1 : 0.62;
+    宽 = Math.ceil(字号 * 字宽) + 线宽 * 2 + 12;
+  }
+  if (!高 || isNaN(高)) 高 = Math.ceil(字号 * 1.35) + 线宽 * 2;
+
+  const 绝对 = ['位置', '定位', 'position'].some(function (n) {
+    return /绝对|absolute|fixed/i.test(取([n]));
+  });
+  const 左值 = 取(['左', 'left']);
+  const 上值 = 取(['上', 'top']);
+  const 变换值 = 取(['变换', 'transform']);
+  const 透明值 = 取(['透明度', 'opacity']);
+
+  const idx = 信息.画布.length;
+  const cv = 'cv' + idx;
+  信息.画布.push({ id: cv, 文字: 文字, 字号: 字号, 线宽: 线宽, 描边色: 描边色, 填充色: 填充色, 对齐: 对齐, 宽: 宽, 高: 高 });
+
+  const 链 = [];
+  链.push('.width(' + 宽 + ')');
+  链.push('.height(' + 高 + ')');
+  if (绝对) {
+    const x = 鸿蒙长度(左值) || '0';
+    const y = 鸿蒙长度(上值) || '0';
+    链.push('.position({ x: ' + x + ', y: ' + y + ' })');
+  }
+  if (变换值) 鸿蒙变换(变换值).forEach(function (t) { 链.push(t); });
+  if (透明值) {
+    const op = parseFloat(透明值);
+    if (!isNaN(op)) 链.push('.opacity(' + op + ')');
+  }
+
+  const 绘制x = 对齐 === 'left' ? 线宽 + 1 : 对齐 === 'right' ? 宽 - 线宽 - 1 : 宽 / 2;
+  const 绘制y = 高 / 2;
+  const font = (加粗 ? 'bold ' : 'normal ') + 字号 + 'vp sans-serif';
+  const 身 = [];
+  身.push('const c = this.' + cv + 'Ctx;');
+  身.push('c.clearRect(0, 0, ' + 宽 + ', ' + 高 + ');');
+  身.push('c.font = ' + js字符串(font) + ';');
+  身.push('c.textAlign = ' + js字符串(对齐) + ';');
+  身.push("c.textBaseline = 'middle';");
+  身.push('c.lineWidth = ' + 线宽 + ';');
+  身.push('c.strokeStyle = ' + js字符串(画布颜色(描边色)) + ';');
+  if (填充色) {
+    身.push('c.fillStyle = ' + js字符串(画布颜色(填充色)) + ';');
+    身.push('c.fillText(' + js字符串(文字) + ', ' + 绘制x + ', ' + 绘制y + ');');
+  }
+  身.push('c.strokeText(' + js字符串(文字) + ', ' + 绘制x + ', ' + 绘制y + ');');
+  链.push({ 头: '.onReady(() => {', 身: 身, 尾: '})' });
+
+  const 链文本 = 链.map(function (项) {
+    if (typeof 项 === 'string') return 缩进 + '  ' + 项;
+    return 缩进 + '  ' + 项.头 + '\n' + 项.身.map(function (s) { return 缩进 + '    ' + s; }).join('\n') + '\n' + 缩进 + '  ' + 项.尾;
+  }).join('\n');
+  return 缩进 + 'Canvas(this.' + cv + 'Ctx)' + '\n' + 链文本;
+}
+
 function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
   const 缩进 = '  '.repeat(层);
   let 组件 = 鸿蒙组件表[节点.名] || 鸿蒙组件表[标签映射[节点.名]] || '';
@@ -1797,6 +2060,14 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
   const 已处理 = new Set();
 
   const 属性列表 = 展开属性(节点.属性, 上下文);
+  const 横排容器 = 是否横排容器(节点.名, 属性列表, 上下文);
+
+  // 空心/描边文字：普通 Text 不支持描边，改走 Canvas strokeText（API12 可用）
+  const 描边信息 = 读取描边(属性列表, 上下文.作用域);
+  const 空心标签 = 节点.名 === '空心文字' || 节点.名 === '描边文字';
+  if (空心标签 || (组件 === 'Text' && 描边信息.有)) {
+    return 生成空心文字(节点, 上下文, 层, 信息, 属性列表);
+  }
 
   for (const 属性 of 属性列表) {
     const 名 = 属性.名;
@@ -1810,6 +2081,11 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
       else if (组件 === 'Text' && /^https?:\/\//i.test(文本值)) 媒体地址 = 文本值;
       continue;
     }
+    // 兼容老式 <img src="...">：鸿蒙目标里 Image/Video 同样吃 src
+    if (名 === 'src' && (组件 === 'Image' || 组件 === 'Video')) {
+      媒体地址 = 文本值;
+      continue;
+    }
     if (名 === '名称' || 名 === '标识') { 标识 = 文本值; continue; }
     if (名 === '说明' || 名 === '提示文字' || 名 === '占位') { 占位 = 文本值; continue; }
     if (名 === '类名') continue;
@@ -1821,7 +2097,13 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
     if (名 === '用' || 名 === '样式') continue;
     if (名 === 'style') { 合并内联样式(声明, 文本值); ['width','height','padding','margin','border','background','background-color','color','font-size','border-radius','opacity','box-shadow','display','flex-direction','justify-content','align-items','gap','overflow','object-fit'].forEach(function (k) { 已处理.add(k); }); continue; }
     if (名 === '居中' || 名 === '弹性居中') {
-      声明['display'] = 'flex'; 声明['justify-content'] = 'center'; 声明['align-items'] = 'center'; continue;
+      const 方 = 居中方位(文本值);
+      const 主轴 = 横排容器 ? 方.水平 : 方.垂直;
+      const 交叉 = 横排容器 ? 方.垂直 : 方.水平;
+      声明['display'] = 'flex';
+      声明['justify-content'] = 主轴;
+      声明['align-items'] = 交叉;
+      continue;
     }
     if (名 === '弹性' || 名 === '布局') {
       const v = 文本值.trim();
@@ -1993,6 +2275,39 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
 
   const 透明度 = 取值('opacity');
   if (透明度 !== null) 链.push('.opacity(' + (String(透明度).indexOf('this.') === 0 ? 透明度 : (parseFloat(透明度) || 1)) + ')');
+
+  // 变换 transform（translateX(-50%) 居中、scale、rotate 等）→ ArkUI 修饰符
+  if (声明['transform']) {
+    鸿蒙变换(声明['transform']).forEach(function (项) { 链.push(项); });
+    已处理.add('transform');
+  }
+  if (声明['transform-origin']) {
+    const 原点 = 鸿蒙变换原点(声明['transform-origin']);
+    if (原点) 链.push('.transformOrigin(' + 原点 + ')');
+    已处理.add('transform-origin');
+  }
+
+  // 液态玻璃：背景模糊半径 → .backdropBlur(半径)
+  if (声明['backdrop-filter']) {
+    const bm = /blur\(\s*([\d.]+)/i.exec(声明['backdrop-filter']);
+    const 半径 = bm ? parseFloat(bm[1]) : parseFloat(声明['backdrop-filter']);
+    if (!isNaN(半径) && 半径 > 0) 链.push('.backdropBlur(' + 半径 + ')');
+    已处理.add('backdrop-filter');
+  }
+  // 系统材质：背景模糊样式 → .backgroundBlurStyle(BlurStyle.*)
+  if (声明['background-blur-style']) {
+    const v = String(声明['background-blur-style']).trim().toLowerCase();
+    const 表 = { thin: 'Thin', 细: 'Thin', 薄: 'Thin', regular: 'Regular', 常规: 'Regular', 普通: 'Regular', 默认: 'Regular', thick: 'Thick', 厚: 'Thick', 粗: 'Thick', ultra: 'UltraThick', 'ultra-thick': 'UltraThick' };
+    let bs = 表[v];
+    if (!bs) bs = /thin/.test(v) ? 'Thin' : (/thick/.test(v) ? 'Thick' : 'Regular');
+    链.push('.backgroundBlurStyle(BlurStyle.' + bs + ')');
+    已处理.add('background-blur-style');
+  }
+  // 沉浸光感（API 12）：.backgroundEffect 带光感参数
+  if (声明['background-effect']) {
+    链.push('.backgroundEffect({ radius: 20, saturation: 1.6, brightness: 1.08 })');
+    已处理.add('background-effect');
+  }
 
   if (声明['overflow'] === 'hidden' || 声明['overflow-x'] === 'hidden') 链.push('.clip(true)');
   已处理.add('overflow'); 已处理.add('overflow-x');
@@ -2195,8 +2510,15 @@ function 生成鸿蒙语句列表(语句列表, 上下文, 层, 信息) {
 /* ---------- 7.6 工程脚手架 ---------- */
 
 function 鸿蒙导入说明(选项, 信息) {
+  const 图片数据 = 选项.图片数据 || {};
   const 媒体行 = 信息.媒体.length
-    ? 信息.媒体.map(function (m) { return '- `' + m.原路径 + '` → `entry/src/main/resources/base/media/' + m.资源名 + '.png`（重命名成同名，扩展名跟着原图）'; }).join('\n')
+    ? 信息.媒体.map(function (m) {
+        const 有真图 = !!(m.内联base64 || 图片数据[m.原路径] || 图片数据[m.资源名]);
+        const ext = (m.扩展名 || 'png').toLowerCase();
+        const 目标 = 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext;
+        if (有真图) return '- ✅ 已把原图打包进工程：`' + m.原路径 + '` → `' + 目标 + '`（不用再手动拷）';
+        return '- ⚠️ 占位图：`' + m.原路径 + '` → `entry/src/main/resources/base/media/' + m.资源名 + '.png`（工程里现在是 64×64 灰块）。替换方法二选一：① 把原图转成 PNG 后命名为 `' + m.资源名 + '.png` 覆盖；② 删掉这个占位 .png，再把原图以 `' + m.资源名 + '.' + ext + '` 放进去（同名资源只能留一个，否则 DevEco 报重复资源）。';
+      }).join('\n')
     : '- 这个页面没有用到本地图片，不用拷。';
 
   const 警告行 = 信息.警告.length
@@ -2223,13 +2545,16 @@ function 鸿蒙导入说明(选项, 信息) {
 - 模块配置：\`entry/src/main/module.json5\`
 - 图标：\`entry/src/main/resources/base/media/icon.png\`、\`startIcon.png\`（已内置，能直接编译）
 
-## 三、本地图片（已自动放占位图，换成原图即可）
+## 三、本地图片
 
-鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。工程里已经为每张本地图放了一张**占位图**（保证工程能直接编译通过），你只要把原图按下面的名字放进去覆盖掉占位图就行：
+鸿蒙的资源必须打进 \`resources/base/media\`，编译期不能读任意路径。
 
 ${媒体行}
 
-覆盖时**文件名必须和上面写的一模一样**（小写、扩展名可保留原样但建议统一 png），代码里是 \`$r('app.media.名字')\`。网络图（http/https）不用拷，直接联网加载；工程已在 module.json5 里声明 \`ohos.permission.INTERNET\` 权限。
+- 标 ✅ 的：编辑器已经把你项目里的**原图字节**打进工程，直接 Run 就能显示，不用再拷。
+- 标 ⚠️ 的：编辑器当时没读到原图（比如没打开项目文件夹、图片在别的目录、或图片损坏），工程里放的是一张 64×64 灰色**占位图**保证能编译；把原图按上面的目标文件名覆盖进去即可。
+- 代码里统一用 \`$r('app.media.名字')\` 引用（不带扩展名），所以 jpg/png/webp 都可以。
+- 网络图（http/https）不用拷，直接联网加载；工程已在 module.json5 里声明 \`ohos.permission.INTERNET\` 权限。
 
 ## 四、没转过去的属性 / 需要注意的点
 
@@ -2423,10 +2748,34 @@ export default {
 
   加图('entry/src/main/resources/base/media/icon.png');
   加图('entry/src/main/resources/base/media/startIcon.png');
-  // 本地图片占位：$r('app.media.xxx') 必须有同名资源才能编译通过，先放占位图，用户按说明替换成原图
+  // 本地图片：编辑器能读到原图就把真图字节打进工程；读不到才放 64×64 占位图保证可编译
+  const 图片数据 = 选项.图片数据 || {};
   信息.媒体.forEach(function (m) {
-    const 已加 = 文件.some(function (f) { return f.路径 === 'entry/src/main/resources/base/media/' + m.资源名 + '.png'; });
-    if (!已加) 文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.png', base64: 鸿蒙占位PNG });
+    let ext = (m.扩展名 || 'png').toLowerCase();
+    // 1) 代码里直接写的 dataURI 内联图
+    if (m.内联base64) {
+      文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext, base64: m.内联base64 });
+      return;
+    }
+    // 2) 编辑器从项目文件夹读到的真实图（可能是 dataURI 字符串或 {base64,mime}）
+    const 真 = 图片数据[m.原路径] || 图片数据[m.资源名];
+    if (真) {
+      let b64 = typeof 真 === 'string' ? 真 : (真.base64 || '');
+      let mime = typeof 真 === 'string' ? '' : (真.mime || '');
+      const dm = /^data:([^;,]+);base64,/.exec(String(b64));
+      if (dm && !mime) mime = dm[1];
+      b64 = String(b64).replace(/^data:[^;,]+;base64,/, '');
+      if (b64) {
+        // 实际编码格式可能与扩展名不同（如带透明通道的 jpg 被重编码成 PNG），以真实 mime 为准，避免资源编译器报错
+        const mm = /image\/([a-z0-9+]+)/i.exec(mime || '');
+        if (mm) ext = mm[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+        m.扩展名 = ext;
+        文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.' + ext, base64: b64 });
+        return;
+      }
+    }
+    // 3) 都没有：64×64 占位灰块，保证工程能编译
+    文件.push({ 路径: 'entry/src/main/resources/base/media/' + m.资源名 + '.png', base64: 鸿蒙占位PNG });
   });
 
   加('entry/src/main/ets/pages/' + 选项.页面名 + '.ets', 页面代码);
@@ -2498,7 +2847,9 @@ function 编译鸿蒙(源码, 选项) {
     显示状态: Object.create(null),
     样式状态: Object.create(null),
     媒体: [],
+    画布: [],
     资源表: Object.create(null),
+    内联表: Object.create(null),
     警告: [],
   };
   收集鸿蒙状态(语法树.内容, 上下文, 信息);
@@ -2508,7 +2859,11 @@ function 编译鸿蒙(源码, 选项) {
   if (顶层.length === 1) {
     根代码 = 生成鸿蒙元素(顶层[0], 上下文, 3, 信息);
     if (根代码.indexOf('.width(') < 0) 根代码 += '\n        .width(\'100%\')';
-    if (根代码.indexOf('.padding(') < 0) 根代码 += '\n        .padding(16)';
+    // 根节点自己写了宽+高（如 300×600 的手机外壳/卡片）时，不再强加 16vp 内边距，避免坐标整体偏移
+    const 根属性 = 展开属性(顶层[0].属性, 上下文);
+    const 根有宽 = 根属性.some(function (p) { return ['宽', '宽度', 'width'].indexOf(p.名) >= 0; });
+    const 根有高 = 根属性.some(function (p) { return ['高', '高度', 'height'].indexOf(p.名) >= 0; });
+    if (根代码.indexOf('.padding(') < 0 && !(根有宽 && 根有高)) 根代码 += '\n        .padding(16)';
   } else {
     const 内部 = 生成鸿蒙语句列表(语法树.内容, 上下文, 4, 信息);
     根代码 = '      Column({ space: 12 }) {\n' + 内部 + '\n      }\n      .width(\'100%\')\n      .padding(16)';
@@ -2534,6 +2889,13 @@ function 编译鸿蒙(源码, 选项) {
   });
   const 状态块 = 声明行.length ? 声明行.join('\n') + '\n\n' : '';
 
+  // 空心文字（Canvas strokeText）需要的 context 成员，每个画布一对
+  const 画布块 = (信息.画布 || []).map(function (c) {
+    return '  private ' + c.id + 'Settings: RenderingContextSettings = new RenderingContextSettings(true);\n'
+      + '  private ' + c.id + 'Ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.' + c.id + 'Settings);';
+  }).join('\n');
+  const 成员块 = 画布块 ? 画布块 + '\n\n' : '';
+
   const 页面代码 = `/**
  * ${应用名} · 由 LNYE 编译器生成（鸿蒙 ArkTS / ArkUI 目标）
  * 改界面请改对应的 .lnye 源码，不要直接手改这个文件
@@ -2545,7 +2907,7 @@ import { common, Want } from '@kit.AbilityKit';
 @Entry
 @Component
 struct ${页面名} {
-${状态块}  build() {
+${状态块}${成员块}  build() {
     Scroll() {
 ${根代码}
     }
@@ -2580,6 +2942,7 @@ ${根代码}
 
   const 文件 = 组装鸿蒙工程(页面代码, {
     应用名: 应用名, 包名: 包名, 页面名: 页面名, 版本名: 版本名,
+    图片数据: 选项.图片数据 || {},
   }, 信息);
 
   return {

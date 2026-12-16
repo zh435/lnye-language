@@ -239,6 +239,180 @@ const 源 = fs.readFileSync(path.join(__dirname, '示例.lnye'), 'utf8');
   断言(r.ets.indexOf('this.样式_标题_color = "#FF0000"') >= 0, '改样式的颜色值应转成 ArkUI 认识的十六进制');
 });
 
+// ---------- 10. 真实图片打包（v1.0.7：根治导出图变 64×64 占位块） ----------
+组('10. 真实图片字节打包', () => {
+  // 1x1 合法 PNG
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const src = `<页面> {
+  <图片> { 地址 = "images/tou.jpg"; 宽 = 80; 高 = 80 }
+  <图片> { 地址 = "data:image/png;base64,${png}"; 宽 = 40; 高 = 40 }
+}</页面>`;
+
+  // 10.1 编辑器读到真实图：按原扩展名落盘，字节原样，不再是占位 PNG
+  const r1 = 编译鸿蒙(src, { 应用名: 't', 图片数据: { 'images/tou.jpg': 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwA//9k=' } });
+  const 真图 = r1.文件.find((f) => f.路径 === 'entry/src/main/resources/base/media/tou.jpg');
+  断言(!!真图, '读到真实图时应写 media/tou.jpg（保留原扩展名）');
+  断言(!!真图 && 真图.base64.indexOf('/9j/4AAQ') === 0, '真实 JPEG 字节应原样写入，不能被占位图替换');
+  断言(!r1.文件.some((f) => f.路径 === 'entry/src/main/resources/base/media/tou.png'), '有真图时不应再写 tou.png 占位');
+
+  // 10.2 dataURI 内联图：核心直接打包，不依赖编辑器读图
+  const 内联 = r1.文件.find((f) => /media\/inline_\d+\.png$/.test(f.路径));
+  断言(!!内联 && 内联.base64 === png, 'dataURI 内联图应原样打进 media');
+  断言(/\$r\('app\.media\.inline_\d+'\)/.test(r1.ets), 'ets 应引用内联图资源名');
+
+  // 10.3 读不到图：仍放占位 PNG 保证可编译，说明里标 ⚠️
+  const r2 = 编译鸿蒙(src, { 应用名: 't' });
+  const 占位 = r2.文件.find((f) => f.路径 === 'entry/src/main/resources/base/media/tou.png');
+  断言(!!占位 && Buffer.from(占位.base64, 'base64').slice(0, 8).toString('hex') === '89504e470d0a1a0a', '读不到图时回退标准 PNG 占位');
+  const 说明 = r2.文件.find((f) => f.路径 === '鸿蒙导入说明.md').文本;
+  断言(说明.indexOf('⚠️') >= 0 && 说明.indexOf('tou.jpg') >= 0, '说明应标注 tou.jpg 为占位待替换');
+  const 说明1 = r1.文件.find((f) => f.路径 === '鸿蒙导入说明.md').文本;
+  断言(说明1.indexOf('✅') >= 0, '读到真图时说明应标 ✅ 已打包');
+
+  // 10.4 媒体清单带扩展名，供编辑器按原路径回读
+  断言(r1.媒体[0].原路径 === 'images/tou.jpg' && r1.媒体[0].扩展名 === 'jpg', '媒体清单应记录原路径与扩展名');
+});
+
+// ---------- 11. 预览背景图转义 / transform 映射 / 根 padding（v1.0.8） ----------
+组('11. 预览与变换修复', () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const src = `<div>{
+  宽 = 300px; 高 = 600px; 位置 = 相对;
+  背景图 = url("data:image/png;base64,${png}");
+  <div>{ 宽 = 96px; 高 = 28px; 位置 = 绝对; top = 16px; 左 = 50%; 变换 = translateX(-50%); 背景 = black }</div>
+}</div>`;
+  const r = 编译鸿蒙(src, {});
+
+  // 11.1 预览 HTML 的 style 属性里，url() 内双引号必须转义成 &quot;，否则属性被截断
+  断言(r.预览html.indexOf('background-image:url(&quot;data:image/png;base64,') >= 0, '预览背景图 url 内双引号应转义');
+  断言(!/style="[^"]*url\("data:/.test(r.预览html), '预览 style 属性不应被 url 内双引号截断');
+  断言(/background-size:cover/.test(r.预览html), '预览背景图应自动 cover 铺满');
+
+  // 11.2 ArkTS：translateX(-50%) → .translate({ x: '-50%' })，且与 position 共存
+  断言(/\.translate\(\{ x: '-50%', y: 0 \}\)/.test(r.ets), 'translateX(-50%) 应生成 .translate');
+  断言(/\.position\(\{ x: '50%', y: 16 \}\)/.test(r.ets), '绝对定位 left=50% top=16 应生成 .position');
+
+  // 11.3 固定宽高的根节点不再被强加 .padding(16)（避免坐标偏移）
+  const 根段 = r.ets.slice(r.ets.indexOf('build()'));
+  断言(!/\.padding\(16\)/.test(根段), '固定尺寸根节点不应追加默认 padding(16)');
+
+  // 11.4 scale / rotate 也能映射（分开写，解析器一次吃一个函数值）
+  const r2a = 编译鸿蒙('<div>{ 变换 = scale(1.5) }</div>', {});
+  断言(/\.scale\(\{ x: 1\.5, y: 1\.5 \}\)/.test(r2a.ets), 'scale(1.5) 应生成 .scale');
+  const r2b = 编译鸿蒙('<div>{ 变换 = rotate(45deg) }</div>', {});
+  断言(/\.rotate\(\{ angle: 45 \}\)/.test(r2b.ets), 'rotate(45deg) 应生成 .rotate');
+
+  // 11.5 无尺寸的普通根节点仍保留默认 padding(16)
+  const r3 = 编译鸿蒙('<页面>{ <文字>{ 文字 = "hi" } }</页面>', {});
+  断言(/\.padding\(16\)/.test(r3.ets), '普通根节点应保留默认 padding(16)');
+});
+
+// ---------- 12. 液态玻璃（v1.0.9） ----------
+组('12. 液态玻璃模糊属性', () => {
+  // 12.1 预览：背景模糊半径 → backdrop-filter + 前缀
+  const r1 = 编译鸿蒙('<div>{ 背景模糊半径 = 18 }</div>', {});
+  断言(/backdrop-filter:blur\(18px\)/.test(r1.预览html), '预览应生成 backdrop-filter:blur(18px)');
+  断言(/-webkit-backdrop-filter:blur\(18px\)/.test(r1.预览html), '预览应带 -webkit 前缀');
+
+  // 12.2 ArkTS：.backdropBlur(18)
+  断言(/\.backdropBlur\(18\)/.test(r1.ets), 'ArkTS 应生成 .backdropBlur(18)');
+  断言(r1.警告.length === 0, '背景模糊半径不应产生未映射警告');
+
+  // 12.3 系统材质枚举映射
+  const r2 = 编译鸿蒙('<div>{ 背景模糊样式 = "常规" }</div>', {});
+  断言(/\.backgroundBlurStyle\(BlurStyle\.Regular\)/.test(r2.ets), '常规 → BlurStyle.Regular');
+  const r3 = 编译鸿蒙('<div>{ 背景模糊样式 = "厚" }</div>', {});
+  断言(/\.backgroundBlurStyle\(BlurStyle\.Thick\)/.test(r3.ets), '厚 → BlurStyle.Thick');
+  const r4 = 编译鸿蒙('<div>{ 背景模糊样式 = "薄" }</div>', {});
+  断言(/\.backgroundBlurStyle\(BlurStyle\.Thin\)/.test(r4.ets), '薄 → BlurStyle.Thin');
+
+  // 12.4 沉浸光感 → backgroundEffect（API12）
+  const r5 = 编译鸿蒙('<div>{ 沉浸光感 = true }</div>', {});
+  断言(/\.backgroundEffect\(\{ radius: 20, saturation: 1\.6, brightness: 1\.08 \}\)/.test(r5.ets), '沉浸光感应生成 .backgroundEffect');
+
+  // 12.5 完整玻璃配方：半透明底 + 模糊 + 描边 + 阴影，无警告
+  const r6 = 编译鸿蒙('<卡片>{ 背景 = "#59FFFFFF"; 背景模糊半径 = 18; 边框 = "1px solid #80FFFFFF"; 阴影 = "0 8px 32px rgba(0,0,0,0.25)" }</卡片>', {});
+  断言(/\.backdropBlur\(18\)/.test(r6.ets) && /\.backgroundColor\('#59FFFFFF'\)/.test(r6.ets), '玻璃配方应同时有半透明底与模糊');
+  断言(r6.警告.length === 0, '完整玻璃配方不应有警告：' + r6.警告.join('；'));
+});
+
+// ---------- 13. v1.0.10 选图链路：<img src> 兼容 + 长图预览保护 ----------
+组('13. 选图链路与长图保护', () => {
+  const png1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  // 13.1 老式 <img src=dataURI> 也必须进 ArkTS Image，不能掉回默认图标
+  const r1 = 编译鸿蒙('<img src="data:image/png;base64,' + png1 + '">', {});
+  断言(r1.类型 === '鸿蒙', 'img src=dataURI 编译为鸿蒙工程');
+  断言(/Image\(\$r\('app\.media\.inline_0'\)\)/.test(r1.ets), 'img src=dataURI 生成 Image(inline_0)，实际：' + (r1.ets.match(/Image\([^)]*\)/g) || []).join(','));
+  断言(r1.媒体.length === 1 && r1.媒体[0].内联base64 === png1, 'img src=dataURI 字节登记进媒体');
+  // 13.2 本地相对路径 src
+  const r2 = 编译鸿蒙('<img src="images/a.jpg">', {});
+  断言(/Image\(\$r\('app\.media\.a'\)\)/.test(r2.ets), 'img src=相对路径 生成 Image($r media.a)');
+  断言(r2.媒体[0] && r2.媒体[0].原路径 === 'images/a.jpg', 'img src 相对路径登记媒体');
+  // 13.3 预览长图保护：无高度 img 加 max-height；显式高度不加
+  const r3 = 编译鸿蒙('<img src="data:image/png;base64,' + png1 + '">', {});
+  断言(/max-height:60vh/.test(r3.预览html) && /object-fit:contain/.test(r3.预览html), '无高度 img 预览加 60vh 约束');
+  const r4 = 编译鸿蒙('<img src="data:image/png;base64,' + png1 + '" 高=200>', {});
+  断言(!/max-height:60vh/.test(r4.预览html), '显式高度 img 不加 max-height 约束');
+  // 13.4 鸿蒙 <图片> 块 cover 适配
+  const r5 = 编译鸿蒙('<图片> { 地址 = "data:image/png;base64,' + png1 + '"; 宽 = "100%"; 高 = 220; 对象适配 = "cover" }', {});
+  断言(/Image\(\$r\('app\.media\.inline_0'\)\)/.test(r5.ets) && /\.objectFit\(ImageFit\.Cover\)/.test(r5.ets), '图片块 cover 适配正常');
+});
+
+// ---------- 14. v1.0.11 居中方位：居中=左上/左/右上 按视觉方位对齐 ----------
+组('14. 居中方位映射', () => {
+  // 14.1 预览（默认 Column：左/右管 align-items，上/下管 justify-content）
+  const p1 = 编译鸿蒙('<div>{ 居中=左上 }</div>', {});
+  断言(/justify-content:start;align-items:start/.test(p1.预览html), '预览 居中=左上 → 双 start');
+  const p2 = 编译鸿蒙('<div>{ 居中=右上 }</div>', {});
+  断言(/justify-content:start;align-items:end/.test(p2.预览html), '预览 居中=右上 → 上 start、右 end');
+  const p3 = 编译鸿蒙('<div>{ 居中=左 }</div>', {});
+  断言(/justify-content:center;align-items:start/.test(p3.预览html), '预览 居中=左 → 垂直居中、水平靠左');
+  const p4 = 编译鸿蒙('<div>{ 居中=下 }</div>', {});
+  断言(/justify-content:end;align-items:center/.test(p4.预览html), '预览 居中=下 → 垂直靠下、水平居中');
+  // 14.2 ArkTS（Column 交叉轴用 HorizontalAlign）
+  const a1 = 编译鸿蒙('<div>{ 居中=左上 }</div>', {});
+  断言(/\.justifyContent\(FlexAlign\.Start\)/.test(a1.ets) && /\.alignItems\(HorizontalAlign\.Start\)/.test(a1.ets), 'ArkTS Column 左上 → FlexAlign.Start + HorizontalAlign.Start');
+  const a2 = 编译鸿蒙('<div>{ 居中=右上 }</div>', {});
+  断言(/\.justifyContent\(FlexAlign\.Start\)/.test(a2.ets) && /\.alignItems\(HorizontalAlign\.End\)/.test(a2.ets), 'ArkTS Column 右上 → 上 + 右');
+  // 14.3 Row 容器交叉轴用 VerticalAlign
+  const a3 = 编译鸿蒙('<行>{ 居中=左上 }</行>', {});
+  断言(/\.justifyContent\(FlexAlign\.Start\)/.test(a3.ets) && /\.alignItems\(VerticalAlign\.Top\)/.test(a3.ets), 'ArkTS Row 左上 → 水平左 + VerticalAlign.Top');
+  const a4 = 编译鸿蒙('<行>{ 居中=右下 }</行>', {});
+  断言(/\.justifyContent\(FlexAlign\.End\)/.test(a4.ets) && /\.alignItems\(VerticalAlign\.Bottom\)/.test(a4.ets), 'ArkTS Row 右下 → 水平右 + VerticalAlign.Bottom');
+  // 14.4 回归：无值居中仍是双向 center
+  const a5 = 编译鸿蒙('<div>{ 居中 }</div>', {});
+  断言(/\.justifyContent\(FlexAlign\.Center\)/.test(a5.ets) && /\.alignItems\(HorizontalAlign\.Center\)/.test(a5.ets), '无值居中回归 center');
+});
+
+// ---------- 15. v1.0.12 空心/描边文字：预览 CSS 空心 + ArkTS Canvas strokeText ----------
+组('15. 空心描边文字', () => {
+  // 15.1 预览：-webkit-text-stroke + 无填充时透明
+  const p1 = 编译鸿蒙('<文字>{ 文字="08:08"; 字号=100; 描边宽度=2.5; 描边颜色=white }</文字>', {});
+  断言(/-webkit-text-stroke:2\.5px white/.test(p1.预览html), '预览 描边宽度/颜色 落到 -webkit-text-stroke');
+  断言(/color:transparent/.test(p1.预览html), '预览 无填充色时文字透明（真空心）');
+  // 15.2 给了填充色 → 实心+描边，不强制透明
+  const p2 = 编译鸿蒙('<文字>{ 文字="Hi"; 描边宽度=2; 描边颜色=white; 颜色=red }</文字>', {});
+  断言(/-webkit-text-stroke:2px white/.test(p2.预览html) && !/color:transparent/.test(p2.预览html), '预览 有填充色时保留填充（实心带描边）');
+  // 15.3 <空心文字> 标签别名也触发
+  const p3 = 编译鸿蒙('<空心文字>{ 文字="A"; 描边=3 }</空心文字>', {});
+  断言(/-webkit-text-stroke:3px/.test(p3.预览html), '空心文字标签别名生效');
+  // 15.4 ArkTS：Canvas + context 成员 + onReady + strokeText
+  const a1 = 编译鸿蒙('<文字>{ 文字="08:08"; 字号=100; 字重=bold; 描边宽度=2.5; 描边颜色=white; 宽=300; 文字对齐=居中 }</文字>', {});
+  断言(/Canvas\(this\.cv0Ctx\)/.test(a1.ets), 'ArkTS 生成 Canvas(this.cv0Ctx)');
+  断言(/private cv0Ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D\(this\.cv0Settings\)/.test(a1.ets), 'ArkTS 注入 cv0Ctx 成员');
+  断言(/private cv0Settings: RenderingContextSettings = new RenderingContextSettings\(true\)/.test(a1.ets), 'ArkTS 注入 cv0Settings 成员');
+  断言(/\.onReady\(\(\) => \{/.test(a1.ets), 'ArkTS Canvas onReady 回调');
+  断言(/c\.font = "bold 100vp sans-serif"/.test(a1.ets), 'ArkTS Canvas font 带 vp 单位');
+  断言(/c\.strokeStyle = "#FFFFFF"/.test(a1.ets) && /c\.lineWidth = 2\.5/.test(a1.ets), 'ArkTS 描边色/线宽');
+  断言(/c\.strokeText\("08:08", 150,/.test(a1.ets), 'ArkTS strokeText 居中坐标 x=150');
+  // 15.5 两个空心字 → 两个独立 context
+  const a2 = 编译鸿蒙('<文字>{ 文字="A"; 描边宽度=2 }</文字><文字>{ 文字="B"; 描边宽度=2 }</文字>', {});
+  断言(/cv0Ctx/.test(a2.ets) && /cv1Ctx/.test(a2.ets) && (a2.ets.match(/Canvas\(this\.cv/g) || []).length === 2, '多个空心字各占一个 Canvas context');
+  // 15.6 回归：普通文字仍是 Text，不生成 Canvas
+  const a3 = 编译鸿蒙('<文字>{ 文字="普通"; 字号=20; 颜色=black }</文字>', {});
+  断言(/Text\("普通"\)/.test(a3.ets) && !/Canvas/.test(a3.ets), '普通文字不受影响（仍为 Text，无 Canvas）');
+});
+
 console.log('\n========== 结果 ==========');
 console.log('通过 ' + 通过 + ' 项，失败 ' + 失败 + ' 项');
 if (失败) {

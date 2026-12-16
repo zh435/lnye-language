@@ -3,7 +3,7 @@
 「LNYE 鸿蒙编译器」是一个**独立的安卓 WebView 应用**：在手机上运行 LNYE 编辑器前端，把中文 `.lnye` 代码编译成鸿蒙 ArkTS / ArkUI 工程，并导出 DevEco 工程 zip。
 
 - 包名：`com.lain.lnye.harmony`
-- 版本：versionName `1.0.3` / versionCode `4`
+- 版本：versionName `1.0.12` / versionCode `13`
 - 签名：独立 keystore（与旧网页版主 App `com.lain.lnye` 不同，可同时安装、互不覆盖）
 - 证书 SHA-256：`c32b6b547061794e69e1300226c23ddbf7b6020aee3554b6e599d5b5952ca9cc`
 - 证书 DN：`CN=LNYE Harmony Compiler, OU=LAIN, O=LaIn Tech, L=Guangzhou, ST=Guangdong, C=CN`
@@ -13,7 +13,7 @@
 
 ```
 Compiler-App/
-├── AndroidManifest.xml           # 包名 / 版本 1.0.3(4) / 权限 / 启动 Activity / 图标
+├── AndroidManifest.xml           # 包名 / 版本 1.0.12(13) / 权限 / 启动 Activity / 图标
 ├── build_apk.sh                  # 开源构建脚本（keystore 走环境变量，密码不入库）
 ├── res/mipmap-*/ic_launcher.png  # 5 个密度的桌面图标（带 HarmonyOS 角标）
 ├── 图标-1024.png                  # 高清图标源图
@@ -66,9 +66,9 @@ apksigner verify --print-certs build/LNYE鸿蒙编译器.apk
 aapt2 dump badging build/LNYE鸿蒙编译器.apk | grep -E '^package:|application-label:'
 ```
 
-## 已验证的可复现性（v1.0.3）
+## 已验证的可复现性（v1.0.12）
 
-开源构建脚本已用仓库 `harmony-v1.0.3` 标签对应的源码 + v1.0.3 正式 keystore 复现构建：`versionCode=4 / versionName=1.0.3`、签名 SHA-256 与 Release 包一致；APK 内 `assets/core.js` md5 `9feac9e30a420c6e50837cbdb3d7f716`、`assets/editor.html`（sed 后）md5 `be9c3bfa69bd4bae84e8fa92b5be9bbd`，与 Release 包内完全相同（APK 整体 md5 因 zip 条目时间戳不同而不同，属正常的非确定性差异）。
+开源构建脚本已用仓库 `harmony-v1.0.12` 对应的源码 + v1.0.12 正式 keystore 复现构建：`versionCode=13 / versionName=1.0.12`、签名 SHA-256 `c32b6b54…52ca9cc` 与 Release 包一致；APK 大小 `172989B`（与源 Release 包同大小），APK 内 `assets/core.js` md5 `f5d32ab6a4ef7290ff650f58b7a302d6`、`assets/editor.html`（sed 后）md5 `9b86fdcbfb66b7c93536f9dae1befe6b`，与 Release 包内完全相同。APK 整体 md5 因 zip 条目时间戳不同而不同（本次重建为 `08655dba858e383706515ed17a89af0c`，仅作记录），属正常的非确定性差异；**前端字节一致 + 签名一致 + 版本号一致**即证明是同一源码构建。
 
 ## 主要 JS 桥能力（MainActivity）
 
