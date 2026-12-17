@@ -1,0 +1,44 @@
+# ============================================================
+# 玲语言 · 独立版（LNYE Language）子版块忽略规则
+# 本目录是 zh435/lnye-language 仓库下与 HarmonyOS/ 平级的独立子版块
+# ============================================================
+
+# ---- 语言运行 / 编译产物 ----
+*.lyc
+*.class
+*.o
+*.obj
+
+# ---- Node / 构建依赖 ----
+node_modules/
+dist-node/
+
+# ---- Android / Kotlin / Gradle 构建产物与签名（绝不入库）----
+.gradle/
+.kotlin/
+build/
+app/build/
+*.jks
+*.keystore
+local.properties
+*.apk
+*.aab
+*.dex
+*.so
+
+# ---- 三端原生 POC 的二进制产物（体积大，走 Release 分发，不进 git）----
+原生三端POC/产物/
+*.exe
+*.wasm
+*.dll
+*.bin
+
+# ---- Python（三端 POC 脚本）----
+__pycache__/
+*.pyc
+
+# ---- 系统 / 编辑器杂项 ----
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

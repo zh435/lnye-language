@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LNYE 界面预览</title>
+<style>
+body{margin:0;padding:24px;background:#f5f6f8;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#222;}
+h1{font-size:18px;margin:0 0 12px;}
+.stage{position:relative;background:#fff;border:1px dashed #d0d4dc;border-radius:12px;padding:16px;min-height:200px;}
+.lnye-box{box-sizing:border-box;position:relative;}
+.lnye-box[data-name]{outline:1px solid rgba(0,0,0,.06);}
+.lnye-text{display:block;width:100%;height:100%;}
+.panel{margin-top:16px;background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px 16px;}
+.panel h2{font-size:14px;margin:0 0 8px;}
+.panel ul{margin:0;padding-left:20px;font-size:13px;line-height:1.9;}
+.unbound{color:#c0392b;}
+#log{margin-top:8px;font-size:12px;color:#666;min-height:18px;}
+</style></head>
+<body>
+<h1>LNYE 界面预览（#lnye 引号块）</h1>
+<div class="stage" id="stage"><div class="lnye-box" data-name="盒子1" data-lnye-event="点击:盒子1→点盒子1" style="width:300px;height:600px;border-radius:15px;position:relative">
+<div class="lnye-box" data-name="盒子2" data-lnye-event="点击:盒子2→点盒子2" style="width:50px;height:50px;border-radius:10px;position:absolute"></div>
+</div>
+<div class="lnye-box" data-name="后端" data-lnye-event="点击:盒子2→点盒子2" data-lnye-event="点击:盒子1→点盒子1" style=""></div></div>
+<div class="panel"><h2>后端事件绑定（2）</h2><ul><li><b>点击</b> 「盒子2」 → <code>点盒子2()</code></li><li><b>点击</b> 「盒子1」 → <code>点盒子1()</code></li></ul><div id="log">点击带事件的盒子，这里会显示触发记录（浏览器预览，真实函数在玲语言虚拟机里执行）。</div></div>
+<script>
+document.querySelectorAll("[data-lnye-event]").forEach(function(el){
+  el.style.cursor="pointer";
+  el.addEventListener("click",function(){
+    var msg="触发："+el.getAttribute("data-lnye-event");
+    var log=document.getElementById("log");
+    log.textContent=msg;
+    console.log(msg);
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="jade">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1110">
+<title>玲语言编译器 IDE · LNYE Studio</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 标题栏 ================= -->
+  <header id="titlebar">
+    <div class="tb-left">
+      <button id="btn-mobile-menu" title="菜单 / 命令面板">☰</button>
+      <div class="logo" title="玲语言 · LNYE Studio">玲</div>
+      <div class="brand"><span class="brand-name">玲语言</span><span class="brand-sub">LNYE STUDIO</span></div>
+      <nav id="menubar"></nav>
+    </div>
+    <div class="tb-center" id="title-text">玲语言编译器 IDE</div>
+    <div class="tb-right">
+      <button class="tb-btn primary" id="btn-run" title="运行当前文件 (F5)"><span class="tb-ico" data-ico="run"></span><span class="tb-label">运行</span></button>
+      <button class="tb-btn" id="btn-preview" title="生成并预览 #lnye 界面网页"><span class="tb-ico" data-ico="preview"></span><span class="tb-label">网页预览</span></button>
+      <button class="tb-btn" id="btn-theme" title="切换主题"><span class="tb-ico" data-ico="theme"></span></button>
+      <button class="tb-btn" id="btn-settings" title="设置 (Ctrl+,)"><span class="tb-ico" data-ico="gear"></span></button>
+    </div>
+  </header>
+
+  <!-- ================= 主体 ================= -->
+  <div id="body">
+    <nav id="activitybar">
+      <button class="act-btn" data-view="explorer" title="文件（抽屉）">　</button>
+      <button class="act-btn" data-view="search" title="搜索">　</button>
+      <button class="act-btn" data-view="outline" title="大纲">　</button>
+      <div class="act-spacer"></div>
+      <button class="act-btn" id="act-run" title="运行 (F5)">　</button>
+      <button class="act-btn" id="act-settings" title="设置">　</button>
+    </nav>
+
+    <aside id="sidebar" class="hidden">
+      <div class="side-head">
+        <span id="side-title">资源管理器</span>
+        <div class="side-actions" id="side-actions"></div>
+      </div>
+      <div class="side-body">
+        <div id="pane-explorer">
+          <div class="folder-empty" style="padding-bottom:2px">工作区 · 示例程序</div>
+          <div id="file-tree"></div>
+        </div>
+        <div id="pane-search" style="display:none">
+          <div class="search-box">
+            <input id="search-input" type="text" placeholder="在工作区中搜索…" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="search-sum" id="search-sum"></div>
+          <div id="search-results"></div>
+        </div>
+        <div id="pane-outline" style="display:none">
+          <div class="search-sum" id="outline-sum"></div>
+          <div id="outline-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main id="editor-area">
+      <div id="tabs-bar">
+        <div id="tabs"></div>
+        <div class="tabs-actions">
+          <button class="icon-btn" id="btn-split-toggle" title="切换设计器分栏 (Ctrl+Shift+D)"></button>
+          <button class="icon-btn" id="btn-preview-mini" title="网页预览"></button>
+        </div>
+      </div>
+      <div id="crumbs"></div>
+      <div id="mobile-switch">
+        <button data-mv="code" class="active">代码</button>
+        <button data-mv="designer">设计器</button>
+      </div>
+
+      <div id="editor-container" class="split">
+        <div id="editor-pane">
+          <div id="code-editor">
+            <div id="gutter"><div id="gutter-inner"></div></div>
+            <div id="code-scroll-wrap">
+              <div id="active-line"></div>
+              <pre id="highlight" aria-hidden="true"><code id="hl-code"></code></pre>
+              <textarea id="input" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea>
+            </div>
+          </div>
+
+          <!-- 查找替换 -->
+          <div id="find-widget">
+            <div class="fw-row">
+              <input id="find-input" type="text" placeholder="查找" spellcheck="false" autocomplete="off">
+              <span class="fw-count" id="find-count">无结果</span>
+              <button class="fw-btn" id="find-prev" title="上一个 (Shift+Enter)">↑</button>
+              <button class="fw-btn" id="find-next" title="下一个 (Enter)">↓</button>
+              <button class="fw-btn" id="find-close" title="关闭 (Esc)">✕</button>
+            </div>
+            <div class="fw-row">
+              <input id="replace-input" type="text" placeholder="替换为" spellcheck="false" autocomplete="off">
+              <button class="fw-btn" id="replace-one">替换</button>
+              <button class="fw-btn primary" id="replace-all">全部替换</button>
+            </div>
+          </div>
+
+          <!-- 自动补全 -->
+          <div id="autocomplete"></div>
+          <!-- 悬停提示 -->
+          <div id="hover-tip"></div>
+        </div>
+
+        <div id="splitter" title="拖动调整左右分栏宽度"></div>
+
+        <!-- ============ #lnye 可视化设计器（左右分栏对照） ============ -->
+        <div id="designer-pane">
+          <div class="designer-head">
+            <span class="dh-title"><span data-ico="designer"></span>界面设计器</span>
+            <span class="dh-sync" title="改代码 → 画布跟着变；改画布/属性 → 源代码跟着变">● 实时同步</span>
+            <span class="dh-spacer"></span>
+            <select id="designer-zoom" title="画布缩放">
+              <option value="0.75">75%</option>
+              <option value="1" selected>100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+            </select>
+            <button class="dh-btn" id="designer-preview-btn" title="生成并预览网页">网页预览</button>
+          </div>
+          <div id="designer-canvas"></div>
+          <div id="props-resizer" title="拖动调整属性面板高度（双击展开 / 收起）"><span></span></div>
+          <div id="designer-props"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= 底部面板 ================= -->
+  <section id="panel" class="closed">
+    <div class="panel-head">
+      <button class="ptab active" data-panel="output">输出</button>
+      <button class="ptab" data-panel="problems">问题<span class="cnt" id="prob-count">0</span></button>
+      <button class="ptab" data-panel="terminal">终端</button>
+      <div class="ph-spacer"></div>
+      <button class="icon-btn" id="btn-panel-stop" title="停止运行" style="display:none"></button>
+      <button class="icon-btn" id="btn-panel-clear" title="清空当前面板"></button>
+      <button class="icon-btn" id="btn-panel-close" title="收起 / 展开面板 (Ctrl+`)"></button>
+    </div>
+    <div class="panel-body-wrap">
+      <div class="panel-body active" id="output-content"></div>
+      <div class="panel-body" id="problems-content"><div class="problem-empty">没有发现问题。</div></div>
+      <div class="panel-body" id="terminal-content">
+        <div id="term-out"></div>
+        <div class="term-input-row"><span class="tp">lnye&gt;</span><input id="term-input" type="text" spellcheck="false" autocomplete="off" placeholder="输入 帮助 查看可用命令"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 状态栏 ================= -->
+  <footer id="statusbar">
+    <span class="sb-item sb-btn" id="sb-status">● 就绪</span>
+    <span class="sb-item sb-btn" id="sb-problems">✖ 0　⚠ 0</span>
+    <span class="sb-spacer"></span>
+    <span class="sb-item" id="sb-env">浏览器内置 VM</span>
+    <span class="sb-item" id="sb-version">玲语言 v1.1.0</span>
+    <span class="sb-item sb-btn" id="sb-encoding">UTF-8</span>
+    <span class="sb-item sb-btn" id="sb-indent">空格: 4</span>
+    <span class="sb-item" id="sb-lang">玲语言</span>
+    <span class="sb-item sb-btn" id="sb-pos">行 1，列 1</span>
+  </footer>
+</div>
+
+<!-- ================= 浮层容器 ================= -->
+<div class="overlay" id="palette-overlay">
+  <div class="palette">
+    <input id="palette-input" type="text" spellcheck="false" autocomplete="off" placeholder="输入命令名称…">
+    <div class="palette-list" id="palette-list"></div>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="dropdown-root"></div>
+<div id="toasts"></div>
+
+<!-- ============ 内联的玲语言 v1.1.0 运行时（词法/语法/编译器/虚拟机/标准库/界面语法） ============ -->
+<script id="lnye-runtime-bundle">
+/*__RUNTIME__*/
+</script>
+<script>
+/* 初始工作区文件（由构建脚本从 03-独立语言/示例 注入） */
+globalThis.__LNYE_FILES__ = /*__FILES__*/;
+</script>
+<script>
+/*__IDE_JS__*/
+</script>
+</body>
+</html>
