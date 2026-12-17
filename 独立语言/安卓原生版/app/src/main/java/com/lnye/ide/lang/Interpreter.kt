@@ -39,9 +39,7 @@ class RunOutcome(
         }
 }
 
-private class Env(val parent: Env?) {
-    val vars = HashMap<String, Value>()
-}
+class Env(val parent: Env?, val vars: MutableMap<String, Value> = HashMap())
 
 class Interpreter(val host: Host) {
     val builtins = LinkedHashMap<String, Value>()
@@ -51,6 +49,7 @@ class Interpreter(val host: Host) {
     var curLine = 0
     var curFunc = "<主程序>"
     private var depth = 0
+    @Volatile var stopFlag = false
     val maxDepth: Int = 500
 
     /** 程序里所有 注册界面 过的界面表（#lnye 块） */
@@ -74,6 +73,7 @@ class Interpreter(val host: Host) {
         globals = LinkedHashMap()
         funcs = emptyList()
         depth = 0
+        stopFlag = false
         curFunc = "<主程序>"
         curLine = 0
         try {
@@ -83,9 +83,10 @@ class Interpreter(val host: Host) {
             funcs = sema.functions
             val g = LinkedHashMap<String, Value>()
             for (n in sema.globalNames) g[n] = builtins[n] ?: NullV
+            for (f in funcs) g[f.name] = FuncV(f.id)   // 函数提升：函数名全局可用
             globals = g
             host.setArgs(args)
-            val env = Env(null)
+            val env = Env(null, globals)   // 顶层 定义 直接写全局
             try {
                 for (st in prog.stmts) {
                     if (st is SFunc) continue
@@ -97,6 +98,8 @@ class Interpreter(val host: Host) {
             return RunOutcome(true, exitCode = 0, elapsedMs = (System.nanoTime() - t0) / 1_000_000)
         } catch (e: ExitSignal) {
             return RunOutcome(true, exitCode = e.code, elapsedMs = (System.nanoTime() - t0) / 1_000_000)
+        } catch (e: StopSignal) {
+            return RunOutcome(false, "已停止", "程序已被手动停止", curLine, curFunc, 0, (System.nanoTime() - t0) / 1_000_000)
         } catch (e: LnyeException) {
             return RunOutcome(false, e.kind, e.message, e.line, e.funcName, 0, (System.nanoTime() - t0) / 1_000_000)
         } catch (e: StackOverflowError) {
@@ -136,6 +139,7 @@ class Interpreter(val host: Host) {
     }
 
     private fun execStmt(s: Stmt, env: Env) {
+        if (stopFlag) throw StopSignal()
         curLine = s.line
         when (s) {
             is SDefine -> env.vars[s.name] = if (s.value != null) eval(s.value, env) else NullV

@@ -720,6 +720,36 @@ class Stdlib(private val rt: Interpreter) {
         "拨号" to bi("系统.拨号") { a -> callBridge("拨号", listOf(str(textOf(arg(a, 0))))) },
         "发短信" to bi("系统.发短信") { a -> callBridge("发短信", listOf(str(textOf(arg(a, 0))), str(textOf(arg(a, 1) ?: NullV)))) },
         "打开应用" to bi("系统.打开应用") { a -> callBridge("打开应用", listOf(str(textOf(arg(a, 0))))) },
+        "手电筒" to bi("系统.手电筒") { a ->
+            val act = if (isNullish(arg(a, 0))) "切换" else textOf(arg(a, 0))
+            callBridge("手电筒", listOf(str(act)))
+        },
+        "手电筒状态" to bi("系统.手电筒状态") { _ -> callBridge("手电筒", listOf(str("状态"))) },
+        "音量" to bi("系统.音量") { a ->
+            val kind = if (isNullish(arg(a, 0))) "媒体" else textOf(arg(a, 0))
+            val v = if (isNullish(arg(a, 1))) NullV else NumV(jsNumber(arg(a, 1)))
+            callBridge("音量", listOf(str(kind), v))
+        },
+        "铃声模式" to bi("系统.铃声模式") { a ->
+            if (isNullish(arg(a, 0))) callBridge("铃声模式", emptyList())
+            else callBridge("铃声模式", listOf(str(textOf(arg(a, 0)))))
+        },
+        "亮度" to bi("系统.亮度") { a ->
+            if (isNullish(arg(a, 0))) callBridge("亮度", emptyList())
+            else callBridge("亮度", listOf(NumV(jsNumber(arg(a, 0)))))
+        },
+        "电池" to bi("系统.电池") { _ -> callBridge("电池", emptyList()) },
+        "保持常亮" to bi("系统.保持常亮") { a -> callBridge("保持常亮", listOf(if (isNullish(arg(a, 0))) BoolV(true) else BoolV(truthy(arg(a, 0))))) },
+        "通知" to bi("系统.通知") { a ->
+            callBridge("通知", listOf(str(textOf(arg(a, 0))), str(textOf(arg(a, 1) ?: NullV))))
+        },
+        "定位" to bi("系统.定位") { _ -> callBridge("定位", emptyList()) },
+        "传感器" to bi("系统.传感器") { a -> callBridge("传感器", listOf(str(if (isNullish(arg(a, 0))) "光线" else textOf(arg(a, 0))))) },
+        "播放音频" to bi("系统.播放音频") { a -> callBridge("播放音频", listOf(str(textOf(arg(a, 0))))) },
+        "停止音频" to bi("系统.停止音频") { _ -> callBridge("停止音频", emptyList()) },
+        "保存到下载" to bi("系统.保存到下载") { a ->
+            callBridge("保存到下载", listOf(str(textOf(arg(a, 0))), str(textOf(arg(a, 1) ?: NullV))))
+        },
         "应用目录" to bi("系统.应用目录") { _ -> str(cwdBase.absolutePath) }
     )
 
@@ -835,11 +865,10 @@ class Stdlib(private val rt: Interpreter) {
             if (nums.size < 3) throw StdError("时间.解析：看不懂的时间文本「$s」")
             val cal = Calendar.getInstance()
             cal.clear()
-            val base = f.substringBefore("HH").ifEmpty { "YYYY-MM-DD" }
             cal.set(Calendar.YEAR, nums[0]); cal.set(Calendar.MONTH, nums[1] - 1); cal.set(Calendar.DAY_OF_MONTH, nums[2])
-            if (base.contains("HH") && nums.size >= 4) cal.set(Calendar.HOUR_OF_DAY, nums[3])
-            if (base.contains("mm") && nums.size >= 5) cal.set(Calendar.MINUTE, nums[4])
-            if (base.contains("ss") && nums.size >= 6) cal.set(Calendar.SECOND, nums[5])
+            if (f.contains("HH") && nums.size >= 4) cal.set(Calendar.HOUR_OF_DAY, nums[3])
+            if (f.contains("mm") && nums.size >= 5) cal.set(Calendar.MINUTE, nums[4])
+            if (f.contains("ss") && nums.size >= 6) cal.set(Calendar.SECOND, nums[5])
             NumV(cal.timeInMillis.toDouble())
         },
         "年" to bi("时间.年") { a -> NumV(calendarOf(arg(a, 0)).get(Calendar.YEAR).toDouble()) },
@@ -1014,7 +1043,7 @@ class Stdlib(private val rt: Interpreter) {
             try { BytesV(Base64.getDecoder().decode(jsStr(arg(a, 0)).trim())) } catch (e: Exception) { throw StdError("编码.Base64解码：不是合法的 Base64 文本") }
         },
         "URL编码" to bi("编码.URL编码") { a ->
-            try { str(java.net.URLEncoder.encode(jsStr(arg(a, 0)), "UTF-8")) } catch (e: Exception) { str(jsStr(arg(a, 0))) }
+            try { str(java.net.URLEncoder.encode(jsStr(arg(a, 0)), "UTF-8").replace("+", "%20")) } catch (e: Exception) { str(jsStr(arg(a, 0))) }
         },
         "URL解码" to bi("编码.URL解码") { a ->
             try { str(java.net.URLDecoder.decode(jsStr(arg(a, 0)), "UTF-8")) } catch (e: Exception) { throw StdError("编码.URL解码：不是合法的 URL 编码文本") }

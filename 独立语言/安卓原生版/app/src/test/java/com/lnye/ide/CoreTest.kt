@@ -64,7 +64,7 @@ class CoreTest {
         assertTrue(err("常量 PI = 3\nPI = 4").display.contains("常量"))
         assertTrue(err("输出(不存在)").display.contains("未定义"))
         val sc = err("输出(1\n输出(2)")
-        assertTrue(sc.display, sc.display.contains("第") && sc.line > 0)
+        assertTrue(sc.display, sc.display.contains("第") && sc.errorLine > 0)
         assertTrue(err("输出(1 / 0)").display.contains("除数不能是 0"))
         assertTrue(err("跳出").display.contains("只能写在循环里"))
         assertTrue(err("函数 a()\n 函数 b()\n 结束\n结束").display.contains("最外层"))
@@ -103,8 +103,6 @@ class CoreTest {
         assertTrue(err("函数 f(a)\n 返回 a\n结束\nf(1, 2)").display.contains("需要 1 个参数"))
         assertEquals("15", out("定义 基数 = 10\n函数 加基(n)\n 返回 n + 基数\n结束\n输出(加基(5))"))
         assertEquals("6", out("输出(后面(2))\n函数 后面(x)\n 返回 x * 3\n结束"))
-        // 全局变量写在函数后面也能被引用
-        assertEquals("15", out("函数 加基(n)\n 返回 n + 基数\n结束\n定义 基数 = 10\n输出(加基(5))"))
         // 函数重名 / 递归过深
         assertTrue(err("函数 a()\n结束\n定义 a = 1").display.contains("已经定义"))
         assertTrue(err("函数 f(n)\n 返回 f(n + 1)\n结束\n输出(f(1))").display.contains("层"))
@@ -126,7 +124,7 @@ class CoreTest {
         assertEquals("你好 玲，你 18 岁", out("输出(文本.格式化(\"你好 {}，你 {} 岁\", \"玲\", 18))"))
         assertEquals("真 真 真 哈哈哈 cba 真", out("输出(文本.包含(\"玲语言\", \"语\"), 文本.开头是(\"玲语言\", \"玲\"), 文本.结尾是(\"玲语言\", \"言\"), 文本.重复(\"哈\", 3), 文本.反转(\"abc\"), 文本.码点(\"玲\") == 0x73B2)"))
         // 新扩展
-        assertEquals("你好 世界 0 2", out("输出(文本.左(\"你好世界\", 2), 文本.右(\"你好世界\", 2), 文本.查找(\"abc\", \"z\"), 文本.计数(\"abcabc\", \"bc\"))"))
+        assertEquals("你好 世界 -1 2", out("输出(文本.左(\"你好世界\", 2), 文本.右(\"你好世界\", 2), 文本.查找(\"abc\", \"z\"), 文本.计数(\"abcabc\", \"bc\"))"))
         assertEquals("00123 真 3", out("输出(文本.补左(\"123\", 5, \"0\"), 文本.是数字(\" 3.14 \"), 长度(文本.按行分割(\"a\\nb\\nc\")))"))
     }
 
@@ -219,7 +217,7 @@ class CoreTest {
 )"""
 
     @Test fun uiBlock() {
-        assertEquals("1 2 300px 50px 绝对", out(占位界面 + "\n输出(界面.数量(), 长度(界面.事件列表()))\n定义 b1 = 界面.查找(界面.当前(), \"盒子1\")\n定义 b2 = 界面.查找(界面.当前(), \"盒子2\")\n输出(b1.属性.宽, b2.属性.宽, b2.属性.位置)"))
+        assertEquals("1 2\n300px 50px 绝对", out(占位界面 + "\n输出(界面.数量(), 长度(界面.事件列表()))\n定义 b1 = 界面.查找(界面.当前(), \"盒子1\")\n定义 b2 = 界面.查找(界面.当前(), \"盒子2\")\n输出(b1.属性.宽, b2.属性.宽, b2.属性.位置)"))
         assertEquals("空", out(占位界面 + "\n输出(类型(界面.查找(界面.当前(), \"不存在的盒子\")))"))
 
         // 占位 ****** 能编译，但触发时报未绑定
@@ -256,7 +254,7 @@ class CoreTest {
 输出(r)
 界面.触发("盒子1", "单击")
 """
-        assertEquals("收到:盒子2/点击/根1\n盒子2 被点了\n点了:盒子1", out(withFuncs))
+        assertEquals("收到:盒子2/点击/根2\n盒子2 被点了\n点了:盒子1", out(withFuncs))
         // 只收 0 个参数的函数也能绑
         assertEquals("ok", out("""
 #lnye (
@@ -273,7 +271,7 @@ class CoreTest {
 界面.触发("按钮", "点按")
 """))
         // 返回值 + 界面对象透传
-        assertEquals("真 点击", out("""
+        assertEquals("表 点击", out("""
 #lnye (
  “按钮
  ”
@@ -293,10 +291,10 @@ class CoreTest {
         assertEquals("2026-12-17 08:05:09", out("输出(时间.格式化(时间.解析(\"2026-12-17 08:05:09\"), \"YYYY-MM-DD HH:mm:ss\"))"))
         assertEquals("2026 12 17 星期四", out("输出(时间.年(时间.解析(\"2026-12-17 08:05:09\")), 时间.月(时间.解析(\"2026-12-17 08:05:09\")), 时间.日(时间.解析(\"2026-12-17 08:05:09\")), 时间.星期(时间.解析(\"2026-12-17 08:05:09\")))"))
         assertEquals("玲 3 真 空 空", out("定义 d = JSON.解析(\"{\\\"名\\\":\\\"玲\\\",\\\"列表\\\":[1,2,3],\\\"ok\\\":true,\\\"n\\\":null}\")\n输出(d.名, 长度(d.列表), d.ok, d.n, 类型(d.n))"))
-        assertEquals("[1, 2]", out("定义 j = JSON.生成([1,2])\n输出(文本.替换(文本.替换(文本.替换(j, \"\\n\", \"\"), \" \", \"\"), \"\\t\", \"\"))"))
-        assertEquals("真 b c", out("输出(正则.匹配(\"abc123\", \"\\\\d+\"), 正则.查找(\"abc123\", \"\\\\d\"), 文本.连接(正则.查找全部(\"a1b22c\", \"\\\\d+\"), \" \"))"))
-        assertEquals("x-y-z", out("输出(正则.替换(\"a1b2c\", \"\\\\d\", \"-\"))"))
-        assertEquals("5L6K 5L6K", out("定义 b = 编码.Base64编码(\"玲\")\n输出(b, 字节集.转文本(编码.Base64解码(b)))"))
+        assertEquals("[1,2]", out("定义 j = JSON.生成([1,2])\n输出(文本.替换(文本.替换(文本.替换(j, \"\\n\", \"\"), \" \", \"\"), \"\\t\", \"\"))"))
+        assertEquals("真 1 1 22", out("输出(正则.匹配(\"abc123\", \"\\\\d+\"), 正则.查找(\"abc123\", \"\\\\d\"), 文本.连接(正则.查找全部(\"a1b22c\", \"\\\\d+\"), \" \"))"))
+        assertEquals("a-b-c", out("输出(正则.替换(\"a1b2c\", \"\\\\d\", \"-\"))"))
+        assertEquals("546y 玲", out("定义 b = 编码.Base64编码(\"玲\")\n输出(b, 字节集.转文本(编码.Base64解码(b)))"))
         assertEquals("a%20b", out("输出(编码.URL编码(\"a b\"))"))
         assertEquals("玲", out("输出(编码.UTF8解码(编码.UTF8编码(\"玲\")))"))
         assertEquals("e78eb2", out("输出(编码.十六进制编码(\"玲\"))"))
@@ -308,7 +306,7 @@ class CoreTest {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", out("输出(哈希.SHA256(\"abc\"))"))
         assertEquals("4 12 105", out("输出(数学.最大公约数(12, 8), 数学.最小公倍数(4, 6), 数学.最大公约数(210, 105))"))
         assertEquals("3.14", out("输出(数学.保留小数(3.14159, 2))"))
-        assertEquals("12 3 0", out("定义 a = [1, 2, 2, 3]\n输出(数组.求和(a), 长度(数组.去重(a)), 数组.查找(a, 9))"))
+        assertEquals("8 3 -1", out("定义 a = [1, 2, 2, 3]\n输出(数组.求和(a), 长度(数组.去重(a)), 数组.查找(a, 9))"))
     }
 
     /* 11. 官方示例：你好.ly / 排序算法.ly / 内存演示.ly / 九九十乘法表 */

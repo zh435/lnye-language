@@ -27,6 +27,7 @@ class ReturnSignal(val value: Value) : RuntimeException(null, null, false, false
 class BreakSignal : RuntimeException(null, null, false, false)
 class ContinueSignal : RuntimeException(null, null, false, false)
 class ExitSignal(val code: Int) : RuntimeException(null, null, false, false)
+class StopSignal : RuntimeException(null, null, false, false)
 
 fun isNullish(v: Value?): Boolean = v == null || v is NullV
 
