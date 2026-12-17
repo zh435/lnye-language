@@ -1,6 +1,6 @@
 # LNYE · DevEco 鸿蒙工程（HAP 目标）
 
-这个文件夹是 **LNYE 玲语言编译器 v1.0.12 生成的完整 HarmonyOS / ArkTS / ArkUI 工程**：生成器产出 **19 个工程文件**（含本地图真实打包 / 占位图 `tou.png` 与 `鸿蒙导入说明.md`），另外附了本手写说明 `README.md`，所以本目录共 **20 个文件**。用华为 **DevEco Studio** 打开本目录即可同步、签名、编译出 `.hap` 安装包。
+这个文件夹是 **LNYE 玲语言编译器 v1.0.13 生成的完整 HarmonyOS / ArkTS / ArkUI 工程**：生成器产出 **19 个工程文件**（含本地图真实打包 / 占位图 `tou.png` 与 `鸿蒙导入说明.md`），另外附了本手写说明 `README.md`，所以本目录共 **20 个文件**。用华为 **DevEco Studio** 打开本目录即可同步、签名、编译出 `.hap` 安装包。
 
 同一份中文 `.lnye` 源码，LNYE 现在只编译鸿蒙目标（ArkTS / ArkUI）。本目录对应鸿蒙专区 [`HarmonyOS/`](../README.md) 的工程产物部分。
 

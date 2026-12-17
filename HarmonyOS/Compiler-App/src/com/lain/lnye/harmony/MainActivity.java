@@ -51,6 +51,9 @@ public class MainActivity extends Activity {
     private static final int 请求_选文件 = 1002;
     private static final int 请求_选图片 = 1003;          // v0.9.5：MediaStore 系统相册（主入口，解码重编码）
     private static final int 请求_选文件管理器 = 1004;   // v0.9.5：SAF 文件管理器（一级级浏览，兜底）
+    private static final int 请求_新建项目 = 1005;       // v1.0.14：先选一个存放位置，再在里面新建独立项目文件夹
+    private static final int 请求_内联选图 = 1006;       // v1.0.17：文件管理选图 → 直接压缩成 data URI 返回，不存任何副本
+    private String 待新建项目名 = null;                    // v1.0.14
 
     private ValueCallback<Uri[]> 文件回调;
 
@@ -58,9 +61,15 @@ public class MainActivity extends Activity {
     private String 待选图片treeUri = null;
     private String 待选图片目录 = "images";
 
+    // v1.0.17：文件管理选图 → 内联 data URI（不写项目、不存相册，引用同一份数据内嵌进代码）
+    private volatile String 内联图片缓存 = "";
+    private int 待选图最大边 = 1280;
+    private int 待选图质量 = 85;
+
     // v0.9.6 原生资源拦截器：当前项目 treeUri（拦截器读 SAF 文件用）+ 待返回的预览 HTML
     // volatile：JS 桥线程写、WebView 拦截器线程读，保证跨线程可见
     private volatile String 当前项目treeUri = null;
+    private volatile String 当前项目根rel = "";   // v1.0.16：子文件夹项目（rootRel），拦截器读文件时补前缀
     private volatile String 预览HTML = null;
 
     @Override
@@ -99,6 +108,13 @@ public class MainActivity extends Activity {
                     if (!"https".equalsIgnoreCase(scheme) || !资源路径.虚拟主机.equalsIgnoreCase(host)) return null;
 
                     String rel = 资源路径.规范化虚拟路径(u.getPath());
+                    // v1.0.16：子文件夹项目（rootRel）时，浏览器给的是"项目根相对路径"，映射到 SAF 树要补 rootRel
+                    String 物理rel = rel;
+                    String rootRel = 当前项目根rel;
+                    if (rootRel != null && !rootRel.trim().isEmpty()) {
+                        String root = rootRel.trim().replaceAll("^/+|/+$", "");
+                        if (!rel.equals(root) && !rel.startsWith(root + "/")) 物理rel = root + "/" + rel;
+                    }
                     // ① 预览主文档：最后一段是 __preview__（可带当前文件所在子目录前缀，如 iOS/__preview__）
                     if (资源路径.是预览文档(rel)) {
                         String html = 预览HTML;
@@ -117,15 +133,15 @@ public class MainActivity extends Activity {
                         return 拦截404("还没有打开项目文件夹，无法读取 " + rel);
                     }
                     Uri treeUri = Uri.parse(treeUriStr);
-                    Uri docUri = 定位文件Uri(treeUri, rel);
+                    Uri docUri = 定位文件Uri(treeUri, 物理rel);
                     if (docUri == null) {
-                        return 拦截404("项目里找不到文件：" + rel + "（请确认图片已放进当前项目，路径大小写/中文/空格要一致）");
+                        return 拦截404("项目里找不到文件：" + 物理rel + "（请确认图片已放进当前项目，路径大小写/中文/空格要一致）");
                     }
                     byte[] raw = 读文档字节(docUri);
                     if (raw == null || raw.length == 0) {
-                        return 拦截404("文件为空或读不到：" + rel);
+                        return 拦截404("文件为空或读不到：" + 物理rel);
                     }
-                    String mime = 资源路径.猜Mime(rel);
+                    String mime = 资源路径.猜Mime(物理rel);
                     return new WebResourceResponse(mime, null, new ByteArrayInputStream(raw));
                 } catch (Exception e) {
                     return 拦截404("资源拦截异常：" + e.getClass().getSimpleName() + ":" + e.getMessage());
@@ -176,15 +192,43 @@ public class MainActivity extends Activity {
         偏好.edit().putString(KEY列表, arr.toString()).apply();
     }
 
-    private void 加入项目(String uri, String 名称) {
+    /** v1.0.13：取 SAF 树 URI 对应的真实文件夹标识（如 primary:Documents/项目A），用于识别同一文件夹被重复添加 */
+    private String 树文件夹标识(String uri) {
+        try {
+            return android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));
+        } catch (Exception e) {
+            return uri;
+        }
+    }
+
+    /** v1.0.14：返回 "OK"=新增/已更新；"SAME:项目名"=同一个文件夹已存在；
+     *  "NESTED:项目名"=新文件夹在已有项目文件夹里面（拒绝添加，否则父项目里能看到/删到它的文件）；
+     *  "PARENT:项目名"=新文件夹包含已有项目（拒绝添加）。 */
+    private String 加入项目(String uri, String 名称) {
         JSONArray arr = 读项目数组();
         boolean 已存在 = false;
+        String 新标识 = 树文件夹标识(uri);
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
-            if (o != null && uri.equals(o.optString("uri"))) {
+            if (o == null) continue;
+            String 旧uri = o.optString("uri");
+            if (uri.equals(旧uri)) {
                 try { o.put("name", 名称); } catch (Exception ignored) {}
                 已存在 = true;
                 break;
+            }
+            String 旧标识 = 树文件夹标识(旧uri);
+            // 同一个手机文件夹（换了个写法/重复选中）：不能当成第二个项目，否则两个项目共用同一批文件，删一个另一个也没
+            if (新标识 != null && 新标识.equals(旧标识)) {
+                return "SAME:" + o.optString("name");
+            }
+            // 新项目在旧项目的文件夹里面（嵌套）：拒绝，否则旧项目的文件列表里能看到并删掉新项目的文件
+            if (新标识 != null && 新标识.startsWith(旧标识 + "/")) {
+                return "NESTED:" + o.optString("name");
+            }
+            // 反过来：新文件夹包含已有项目
+            if (旧标识 != null && 旧标识.startsWith(新标识 + "/")) {
+                return "PARENT:" + o.optString("name");
             }
         }
         if (!已存在) {
@@ -196,6 +240,54 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
         存项目数组(arr);
+        return "OK";
+    }
+
+    /** v1.0.14：在用户选定的存放位置里新建一个独立文件夹当项目，返回新项目 tree uri（失败返回 null） */
+    private String 在位置里新建项目文件夹(Uri 位置treeUri, String 名称) {
+        try {
+            int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            try { getContentResolver().takePersistableUriPermission(位置treeUri, flags); } catch (Exception ignored) {}
+            String 位置doc = android.provider.DocumentsContract.getTreeDocumentId(位置treeUri);
+            Uri 位置docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(位置treeUri, 位置doc);
+            // 已存在同名文件夹：如果它本身已经是某个项目 → 返回 SAME 提示；否则直接复用
+            Uri 新uri = null;
+            String 已存在id = 找子目录Id(位置treeUri, 位置doc, 名称);
+            if (已存在id != null) {
+                新uri = android.provider.DocumentsContract.buildTreeDocumentUri(位置treeUri.getAuthority(), 已存在id);
+            } else {
+                Uri 新建 = android.provider.DocumentsContract.createDocument(
+                        getContentResolver(), 位置docUri,
+                        android.provider.DocumentsContract.Document.MIME_TYPE_DIR, 名称);
+                if (新建 == null) return null;
+                String 新id = android.provider.DocumentsContract.getDocumentId(新建);
+                if (新id == null) return null;
+                新uri = android.provider.DocumentsContract.buildTreeDocumentUri(位置treeUri.getAuthority(), 新id);
+            }
+            if (新uri == null) return null;
+            try { getContentResolver().takePersistableUriPermission(新uri, flags); } catch (Exception ignored) {}
+            String 加入 = 加入项目(新uri.toString(), 名称);
+            if ("OK".equals(加入)) return 新uri.toString();
+            if (加入 != null && 加入.startsWith("SAME:")) return 新uri.toString(); // 同名同位置的项目已存在，直接切过去
+            return "ERR:" + 加入;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** v1.0.14：新建项目完成后通知前端切到新项目 */
+    private void 通知前端新建项目完成(final String uri) {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    网页.evaluateJavascript(
+                            "window.LNYE项目回调&&window.LNYE项目回调.onProjectCreated&&window.LNYE项目回调.onProjectCreated("
+                                    + JSONObject.quote(uri) + ");",
+                            null);
+                }
+            }
+        });
     }
 
     private String 取文件夹名(Uri treeUri) {
@@ -274,8 +366,72 @@ public class MainActivity extends Activity {
                     getContentResolver().takePersistableUriPermission(treeUri, flags);
                 } catch (Exception ignored) {}
                 String 名称 = 取文件夹名(treeUri);
-                加入项目(treeUri.toString(), 名称);
+                String 添加结果 = 加入项目(treeUri.toString(), 名称);
+                if (添加结果 != null && 添加结果.startsWith("SAME:")) {
+                    通知前端错误("这个文件夹已经是项目「" + 添加结果.substring(5) + "」了，同一个文件夹不能建成第二个项目（两个项目会共用同一批文件、删一个另一个也没）。要独立的新项目请点「＋ 新建项目」，会自动帮你建一个独立的空文件夹");
+                } else if (添加结果 != null && 添加结果.startsWith("NESTED:")) {
+                    通知前端错误("不能添加：「" + 名称 + "」在项目「" + 添加结果.substring(7) + "」的文件夹里面，会跟它共用文件（删一边另一边也没）。要独立的新项目请点「＋ 新建项目」自动建一个独立文件夹");
+                } else if (添加结果 != null && 添加结果.startsWith("PARENT:")) {
+                    通知前端错误("不能添加：「" + 名称 + "」包含已有项目「" + 添加结果.substring(7) + "」，两个项目会共用同一批文件。请换一个独立的文件夹，或点「＋ 新建项目」");
+                } else {
+                    通知前端项目变化();
+                }
+            }
+            return;
+        }
+
+        if (请求码 == 请求_新建项目) {
+            final String 项目名 = 待新建项目名;
+            待新建项目名 = null;
+            if (结果码 != RESULT_OK || data == null || data.getData() == null || 项目名 == null || 项目名.trim().isEmpty()) return;
+            final Uri 位置 = data.getData();
+            final String 结果 = 在位置里新建项目文件夹(位置, 项目名.trim());
+            if (结果 == null) {
+                通知前端错误("新建项目失败：系统不允许在这个位置创建文件夹，换一个位置（如「内部存储」或「文档」）再试");
+            } else if (结果.startsWith("ERR:")) {
+                通知前端错误("新建项目失败：" + 结果.substring(4));
+            } else {
                 通知前端项目变化();
+                通知前端新建项目完成(结果);
+            }
+            return;
+        }
+
+        if (请求码 == 请求_内联选图) {
+            if (结果码 == RESULT_OK && data != null && data.getData() != null) {
+                final Uri src = data.getData();
+                final int 最大边 = 待选图最大边;
+                final int 质量 = 待选图质量;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            long 声明大小 = 取源大小(src);
+                            byte[] raw = 读取源图片字节(src, 声明大小);
+                            if (raw == null || raw.length == 0) {
+                                throw new Exception("读不到图片内容（系统返回空）。请换一张本地图片，或在文件管理里确认这个文件能正常打开");
+                            }
+                            String 源名 = 取显示名(src);
+                            String 源ext = 取扩展名(源名);
+                            boolean 可解码 = 图片可解码字节(raw);
+                            图片校验.结果 判定 = 图片校验.判定(raw, 声明大小, 源ext, 可解码);
+                            if (!判定.ok) {
+                                throw new Exception(判定.原因 + "；" + 判定.建议
+                                        + "（实际读到 " + raw.length + " 字节，文件头：" + 判定.头hex + "）");
+                            }
+                            byte[] jpeg = 解码重编码Jpeg(raw, 最大边, 质量);
+                            if (jpeg == null || jpeg.length == 0) {
+                                throw new Exception("图片能识别但解码失败（可能是 HEIC/HEIF 格式）。请在文件管理里把它另存为 JPG/PNG 后再选");
+                            }
+                            String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
+                            内联图片缓存 = "data:image/jpeg;base64," + b64;
+                            通知前端内联图片成功(jpeg.length);
+                        } catch (Exception e) {
+                            内联图片缓存 = "";
+                            通知前端选图失败(String.valueOf(e.getMessage()));
+                        }
+                    }
+                }).start();
             }
             return;
         }
@@ -475,6 +631,34 @@ public class MainActivity extends Activity {
             return 读项目数组().toString();
         }
 
+        /** v1.0.14：新建独立项目。前端先弹框输入名称，再调这里打开"选存放位置"选择器，选完在该位置下创建同名文件夹并加入项目 */
+        @JavascriptInterface
+        public void 新建项目(String 名称) {
+            final String 名 = 名称 == null ? "" : 名称.trim();
+            if (名.isEmpty()) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        try {
+                            // 用字面量（API 26 常量，避免老 android.jar 编译缺符号）
+                            intent.putExtra("android.provider.extra.INITIAL_URI",
+                                    Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments"));
+                        } catch (Exception ignored2) {}
+                        待新建项目名 = 名;
+                        startActivityForResult(intent, 请求_新建项目);
+                    } catch (Exception e) {
+                        待新建项目名 = null;
+                        通知前端错误("打不开系统文件夹选择器：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void pickFolder() {
             runOnUiThread(new Runnable() {
@@ -494,16 +678,26 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void removeProject(String treeUri) {
-            try {
-                getContentResolver().releasePersistableUriPermission(Uri.parse(treeUri),
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            } catch (Exception ignored) {}
+        public void removeProject(String treeUri, String rootRel) {
+            String rr = rootRel == null ? "" : rootRel.trim().replaceAll("^/+|/+$", "");
             JSONArray arr = 读项目数组();
             JSONArray 新 = new JSONArray();
+            boolean 同树还有 = false;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
-                if (o != null && !treeUri.equals(o.optString("uri"))) 新.put(o);
+                if (o == null) continue;
+                boolean 是这条 = treeUri.equals(o.optString("uri"))
+                        && rr.equals(o.optString("rootRel", ""));
+                if (是这条) continue; // 只删这一条项目记录
+                新.put(o);
+                if (treeUri.equals(o.optString("uri"))) 同树还有 = true;
+            }
+            // 同一授权树还被其它子文件夹项目使用时，不能释放整棵树的权限
+            if (!同树还有) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(Uri.parse(treeUri),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) {}
             }
             存项目数组(新);
             通知前端项目变化();
@@ -574,6 +768,35 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** v1.0.15：按扩展名给 MIME。.lnye 用 octet-stream，避免华为/部分厂商文件选择器把 iOS.lnye 自动补成 iOS.lnye.txt */
+        private String 代码Mime(String fileName) {
+            String n = fileName == null ? "" : fileName.toLowerCase();
+            if (n.endsWith(".lnye")) return "application/octet-stream";
+            if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html";
+            if (n.endsWith(".css")) return "text/css";
+            if (n.endsWith(".js")) return "text/javascript";
+            if (n.endsWith(".json")) return "application/json";
+            if (n.endsWith(".xml")) return "text/xml";
+            if (n.endsWith(".md") || n.endsWith(".markdown")) return "text/markdown";
+            if (n.endsWith(".svg")) return "image/svg+xml";
+            if (n.endsWith(".txt") || n.endsWith(".csv") || n.endsWith(".ini") || n.endsWith(".conf")) return "text/plain";
+            return "application/octet-stream";
+        }
+
+        private String 查文档显示名(Uri docUri) {
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(docUri,
+                        new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                        null, null, null);
+                if (c != null && c.moveToFirst()) return c.getString(0);
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.close();
+            }
+            return null;
+        }
+
         @JavascriptInterface
         public String writeFile(String treeUriStr, String relPath, String content) {
             try {
@@ -591,21 +814,46 @@ public class MainActivity extends Activity {
                     }
                 }
                 String existingId = 找子文档Id(treeUri, parentId, fileName);
+                String 实际名 = fileName;
+                // v1.0.15：兼容旧版被系统自动补成 .lnye.txt 的文件——找到就复用并尝试改回 .lnye，避免同名两份
+                if (existingId == null && fileName.toLowerCase().endsWith(".lnye")) {
+                    String 旧名 = fileName + ".txt";
+                    String 旧id = 找子文档Id(treeUri, parentId, 旧名);
+                    if (旧id != null) {
+                        existingId = 旧id;
+                        try {
+                            Uri 旧uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, 旧id);
+                            Uri 改名 = android.provider.DocumentsContract.renameDocument(getContentResolver(), 旧uri, fileName);
+                            if (改名 != null) {
+                                existingId = android.provider.DocumentsContract.getDocumentId(改名);
+                                实际名 = fileName;
+                            } else {
+                                实际名 = 旧名;
+                            }
+                        } catch (Exception ignored) {
+                            实际名 = 旧名;
+                        }
+                    }
+                }
                 Uri docUri;
                 if (existingId != null) {
                     docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, existingId);
                 } else {
                     Uri created = android.provider.DocumentsContract.createDocument(
-                            getContentResolver(), parentUri, "text/plain", fileName);
+                            getContentResolver(), parentUri, 代码Mime(fileName), fileName);
                     if (created == null) return 失败("创建文件失败").toString();
                     docUri = created;
+                    String 回读名 = 查文档显示名(docUri);
+                    if (回读名 != null && !回读名.isEmpty()) 实际名 = 回读名;
                 }
                 OutputStream os = getContentResolver().openOutputStream(docUri, "wt");
                 if (os == null) return 失败("无法写入文件").toString();
                 os.write(content.getBytes("UTF-8"));
                 os.flush();
                 os.close();
-                return 成功().toString();
+                JSONObject r = 成功();
+                try { r.put("实际名", 实际名); } catch (Exception ignored) {}
+                return r.toString();
             } catch (Exception e) {
                 return 失败(String.valueOf(e.getMessage())).toString();
             }
@@ -841,6 +1089,39 @@ public class MainActivity extends Activity {
             });
         }
 
+        /**
+         * v1.0.17 主入口：从系统「文件管理」选图（ACTION_OPEN_DOCUMENT，一级级浏览文件夹），
+         * 选出后只在内存里解码/缩放/重编码成 JPEG，再以 data:image/jpeg;base64 返回给前端直接嵌进代码。
+         * 全程不往项目写图片文件、不写相册，所以相册不会多出照片。
+         */
+        @JavascriptInterface
+        public void pickImageInline(int maxEdge, int quality) {
+            待选图最大边 = (maxEdge > 0 && maxEdge <= 4096) ? maxEdge : 1280;
+            待选图质量 = (quality >= 30 && quality <= 100) ? quality : 85;
+            内联图片缓存 = "";
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.setType("image/*");
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(intent, 请求_内联选图);
+                    } catch (Exception e) {
+                        通知前端选图失败("打不开系统文件选择器：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
+        /** v1.0.17：取最近一次文件管理选图得到的 data URI（空串表示没有） */
+        @JavascriptInterface
+        public String 取内联图片() {
+            String s = 内联图片缓存;
+            return s == null ? "" : s;
+        }
+
         /** 下载网络图片并压缩成 data URI（导出全内联时用，同步阻塞 JS 桥线程） */
         @JavascriptInterface
         public String downloadImageBase64(String urlStr, int maxEdge, int quality) {
@@ -867,10 +1148,43 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** v0.9.6：前端切换/打开项目时同步当前项目 treeUri，供原生资源拦截器读 SAF 文件 */
+        /** v0.9.6：前端切换/打开项目时同步当前项目 treeUri，供原生资源拦截器读 SAF 文件。
+         *  v1.0.16：第二参 rootRel 为子文件夹项目在授权树内的相对目录（如 项目A），根级项目传空串。 */
         @JavascriptInterface
-        public void setCurrentProject(String treeUriStr) {
+        public void setCurrentProject(String treeUriStr, String rootRel) {
             if (treeUriStr != null && !treeUriStr.trim().isEmpty()) 当前项目treeUri = treeUriStr.trim();
+            当前项目根rel = rootRel == null ? "" : rootRel.trim().replaceAll("^/+|/+$", "");
+        }
+
+        /** v1.0.16：直接登记一个"子文件夹项目"（同一授权树 + rootRel），不做嵌套拒绝；
+         *  供 App 内「把文件夹设为独立项目 / 新建项目」使用，全程不需要系统文件夹选择器。 */
+        @JavascriptInterface
+        public String 添加项目记录(String treeUriStr, String 名称, String rootRel) {
+            try {
+                JSONArray arr = 读项目数组();
+                String rr = rootRel == null ? "" : rootRel.trim().replaceAll("^/+|/+$", "");
+                boolean 有 = false;
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o != null && treeUriStr.equals(o.optString("uri"))
+                            && rr.equals(o.optString("rootRel", ""))) {
+                        try { o.put("name", 名称); } catch (Exception ignored) {}
+                        有 = true;
+                        break;
+                    }
+                }
+                if (!有) {
+                    JSONObject o = new JSONObject();
+                    o.put("uri", treeUriStr);
+                    o.put("name", 名称);
+                    if (!rr.isEmpty()) o.put("rootRel", rr);
+                    arr.put(o);
+                }
+                存项目数组(arr);
+                return 成功().toString();
+            } catch (Exception e) {
+                return 失败(e.getMessage()).toString();
+            }
         }
 
         /** v0.9.6：缓存待预览的 HTML（拦截器对虚拟文档地址 __preview__ 返回它） */
@@ -1220,6 +1534,11 @@ public class MainActivity extends Activity {
 
     /** 解码任意支持的位图 → 最长边 ≤1280 缩放 → EXIF 方向矫正 → 统一重编码为 JPEG（质量 88），失败返回 null */
     private byte[] 解码重编码Jpeg(byte[] raw) {
+        return 解码重编码Jpeg(raw, 1280, 88);
+    }
+
+    /** v1.0.17：可指定最长边与 JPEG 质量的版本（文件管理选图 → 内联 base64 用） */
+    private byte[] 解码重编码Jpeg(byte[] raw, int maxEdge, int quality) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -1227,7 +1546,8 @@ public class MainActivity extends Activity {
             int w0 = bounds.outWidth, h0 = bounds.outHeight;
             if (w0 <= 0 || h0 <= 0) return null;
 
-            int maxEdge = 1280;
+            if (maxEdge <= 0) maxEdge = 1280;
+            if (quality <= 0 || quality > 100) quality = 88;
             int sample = 1;
             int 最大边 = Math.max(w0, h0);
             while (最大边 / sample > maxEdge * 2) sample *= 2;
@@ -1278,7 +1598,7 @@ public class MainActivity extends Activity {
             }
 
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            boolean ok = bmp.compress(Bitmap.CompressFormat.JPEG, 88, bos);
+            boolean ok = bmp.compress(Bitmap.CompressFormat.JPEG, quality, bos);
             bmp.recycle();
             if (!ok) return null;
             return bos.toByteArray();
@@ -1501,6 +1821,19 @@ public class MainActivity extends Activity {
                     网页.evaluateJavascript(
                             "window.LNYE图片回调&&window.LNYE图片回调.onPicked&&window.LNYE图片回调.onPicked("
                                     + JSONObject.quote(relPath) + ");", null);
+                }
+            }
+        });
+    }
+
+    private void 通知前端内联图片成功(final int size) {
+        网页.post(new Runnable() {
+            @Override
+            public void run() {
+                if (网页 != null) {
+                    网页.evaluateJavascript(
+                            "window.LNYE图片回调&&window.LNYE图片回调.onInline&&window.LNYE图片回调.onInline("
+                                    + size + ");", null);
                 }
             }
         });

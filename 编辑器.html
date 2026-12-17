@@ -440,6 +440,7 @@
   .p-proj .p-proj-main { flex: 1; min-width: 0; }
   .p-proj .p-proj-name { font-size: 14px; font-weight: 600; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p-proj .p-proj-uri { font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .p-proj .p-proj-warn { font-size: 11px; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; padding: 4px 6px; margin-top: 5px; line-height: 1.4; white-space: normal; }
 
   /* ============ Toast ============ */
   .p-toast {
@@ -660,7 +661,7 @@
         <div class="files-empty" id="无项目空态">
           <div class="fe-ico" data-ico="folderOpen"></div>
           <div style="font-weight:600;color:#475569">还没有打开项目</div>
-          <div>点左上角 <b>菜单</b> 按钮，再点「＋ 添加文件夹」<br>授权一个手机文件夹当项目</div>
+          <div>点左上角 <b>菜单</b> 打开项目面板，点「＋ 新建项目」<br>直接在 App 里建独立项目（不用去系统文件夹）</div>
           <button class="p-btn primary" id="空态添加项目" type="button" style="margin-top:12px"><span data-ico="folderOpen" class="ic-slot"></span>打开项目文件夹</button>
         </div>
 
@@ -683,7 +684,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v1.0.12</span>
+        <span class="sb-item" id="sb-版本">v1.0.13</span>
       </div>
     </footer>
   </div>
@@ -707,11 +708,12 @@
       <div class="p-section">
         <div class="p-sec-title">
           <span>我的项目</span>
-          <button class="p-btn primary small" id="添加项目"><span data-ico="folderPlus" class="ic-slot"></span>添加文件夹</button>
+          <button class="p-btn primary small" id="新建项目"><span data-ico="plus" class="ic-slot"></span>新建项目</button>
+          <button class="p-btn small" id="添加项目"><span data-ico="folderPlus" class="ic-slot"></span>添加文件夹</button>
         </div>
         <div id="项目列表"></div>
         <div class="p-hint">
-          授权一个手机文件夹后，它就是一个项目。可添加多个项目并随时切换，文件直接保存在该文件夹中。
+          不用再去系统文件夹里折腾：在当前项目里点文件夹右侧的 <b>📁+</b> 就能把它变成独立项目；点「＋ 新建项目」会在项目总目录里自动建一个独立空文件夹。「添加文件夹」仅用于授权手机里已有的其它文件夹。各项目的文件、标签页完全隔离。
         </div>
       </div>
     </div>
@@ -723,7 +725,7 @@
 
 <script type="text/plain" id="默认源码">
 // ============================================
-// LNYE 鸿蒙示例 v1.0.12
+// LNYE 鸿蒙示例 v1.0.13
 // 在「代码」页写代码，切到「预览」页看近似效果
 // 编译产物：ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
 // 属性写进 { } 里；<标签 属性="值"> 后面不能再跟 { }
@@ -814,6 +816,43 @@
 </script>
 
 <script src="核心.js"></script>
+<script>
+/* v1.0.16 项目根前缀桥：一个授权文件夹可承载多个"子文件夹项目"（rootRel）。
+   文件类桥调用自动补当前项目根目录前缀；建项目/注册子项目等管理操作走 window.LNYE原始桥（物理路径）。 */
+(function () {
+  var 原始 = window.LNYEBridge;
+  if (!原始 || 原始.__lnyeWrapped) return;
+  window.LNYE原始桥 = 原始;
+  function 物理rel(rel) {
+    try {
+      var P = window.LNYE项目;
+      var root = P && P.当前项目 && P.当前项目.根目录 ? String(P.当前项目.根目录) : '';
+      root = root.replace(/^\/+|\/+$/g, '');
+      rel = String(rel == null ? '' : rel).replace(/^\/+/, '');
+      if (!root) return rel;
+      if (!rel) return root;
+      if (rel === root || rel.indexOf(root + '/') === 0) return rel;
+      return root + '/' + rel;
+    } catch (e) { return rel; }
+  }
+  window.LNYE物理rel = 物理rel;
+  var 第二参 = { listTree: 1, readFile: 1, writeFile: 1, writeFileBase64: 1, createFolder: 1, delete: 1, rename: 1, readImageBase64: 1, '检查项目图片': 1 };
+  var 第三参 = { downloadImageToProject: 1 };
+  window.LNYEBridge = new Proxy(原始, {
+    get: function (t, prop) {
+      if (prop === '__lnyeWrapped') return true;
+      var v = t[prop];
+      if (typeof v !== 'function') return v;
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        if (第二参[prop] && args.length >= 2 && typeof args[1] === 'string') args[1] = 物理rel(args[1]);
+        if (第三参[prop] && args.length >= 3 && typeof args[2] === 'string') args[2] = 物理rel(args[2]);
+        return v.apply(t, args);
+      };
+    }
+  });
+})();
+</script>
 <script>
 /* v0.7 路由：活动栏导航（无桥时隐藏文件入口） */
 (function () {
@@ -923,6 +962,19 @@
   const 标签 = [{ id: '__main__', 名: '未命名.lnye', 内容: '', 脏: false, 项目文件: null, 项目uri: null }];
   let 当前标签id = '__main__';
   let 标签序号 = 0;
+  // v1.0.16：标签按"项目键"隔离（授权树 uri + 子文件夹 rootRel）。同一个授权文件夹里的 项目A/项目B 也是两个独立项目
+  let 工作区项目uri = null;
+  let 工作区项目根 = '';
+  let 工作区项目键 = null;
+  function 标签项目键(t) { return (t && t.项目uri) ? (t.项目uri + '\u0001' + (t.项目根 || '')) : null; }
+  function 可见标签() {
+    return 标签.filter(function (t) {
+      if (!t.项目uri) return true; // 云文档 / 本地打开 / 没归属项目的标签始终可见
+      if (t.项目键) return t.项目键 === 工作区项目键;
+      // 旧版标签只记了 uri：归属该授权树的根级项目（rootRel 为空）
+      return 工作区项目键 === (t.项目uri + '\u0001');
+    });
+  }
 
   // ---------- 工具 ----------
   function 转义Html(s) {
@@ -1039,7 +1091,7 @@
 
   // ---------- 语法高亮（单次扫描，占位保护） ----------
   const 高亮词 = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(<\/?[a-zA-Z][\w-]*|\/?>)|(\b(?:让|如果|否则|重复|次|用|样式|点击|单击|点击动作|提示|弹窗|消息|打开|跳转|请求|切换显示|切换|显示|隐藏|改文字|设置文字|改样式|设置样式|存储|存|读取存储|读存储|复制|刷新|后退|前进|真|假|是|否|和|或|不|等于|不等于|大于|小于|大于等于|小于等于|加|减|乘|除)\b)|([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?=\s*[:=]))|(-?\d+(?:\.\d+)?(?:px|%|em|rem|vh|vw|deg|s|ms)?)|([a-zA-Z-]+(?=\())/g;
-  // v1.0.12：超长引号串（dataURI base64 等）先掩码再高亮。
+  // v1.0.16：超长引号串（dataURI base64 等）先掩码再高亮。
   // 高亮正则的字符串分支在百万字符级输入上会让 V8 正则引擎栈溢出/卡死，
   // 这些串本来也不需要着色，掩码后跑正则，最后按普通文本还原。
   function v9掩码超长字符串(原文, 长串) {
@@ -1502,7 +1554,7 @@
     if (window.LNYE文档 && window.LNYE文档.保存当前) { try { window.LNYE文档.保存当前(false); } catch (e) {} }
   }
 
-  // v1.0.12：网页端选图压缩——超长截图/几 MB 的原图直接转 base64 会把编辑器卡死，
+  // v1.0.16：网页端选图压缩——超长截图/几 MB 的原图直接转 base64 会把编辑器卡死，
   // 统一用 canvas 压到最长边 maxEdge（默认 1280）、JPEG 质量 0.82；带透明通道的保留 PNG。
   function v9压缩图片文件(file) {
     return new Promise(function (resolve) {
@@ -1543,7 +1595,7 @@
     });
   }
 
-  // v1.0.12：一键压缩当前代码里所有 dataURI 大图（已经粘进代码的超长截图也能救）
+  // v1.0.16：一键压缩当前代码里所有 dataURI 大图（已经粘进代码的超长截图也能救）
   async function v9压缩代码内图片() {
     const 原文 = 代码.value;
     const 正则 = /data:image\/(?:png|jpe?g|webp|gif|bmp);base64,[A-Za-z0-9+/=]+/g;
@@ -1596,15 +1648,17 @@
   // 项目内选图保留在「文件」面板点图片、项目图片浏览器、以及选图失败弹层的兜底入口。
   // 无桥（电脑网页/旧版）→ 直接走文件选择器。
   let v9浏览器目录 = '';
+  // v1.0.17：选图统一入口——只从系统「文件管理」选（不再走相册），选出后压缩成 base64 直接嵌进代码，
+  // 不往项目写图片文件、不存相册，所以相册不会多出照片。
   function v9相册选图() {
-    const P = v9项目();
     const 桥 = v9桥();
-    if (!桥 || !P || !P.当前项目 || !桥.pickImage) {
+    if (!桥 || typeof 桥.pickImageInline !== 'function' || typeof 桥.取内联图片 !== 'function') {
+      // 电脑网页 / 旧版 App：浏览器文件选择（同样压缩成 base64 内嵌，不存副本）
       const inp = $('电脑选图');
       if (inp) { inp.value = ''; inp.click(); }
       return;
     }
-    v9从系统选图();
+    v9从文件管理内联选图();
   }
   function v9关闭选图菜单() { const l = $('选图菜单层'); if (l) l.hidden = true; }
 
@@ -1726,10 +1780,35 @@
     if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
   }
 
-  // 入口二：系统相册（v0.9.5 起 Java 端走 MediaStore 相册 + 解码重编码标准 JPEG）
-  function v9从系统选图() { v9发起选图('pickImage'); }
-  // 兜底：SAF 文件管理器一级级浏览选择（Java 端同样解码重编码）
-  function v9改用文件管理器选图() { v9关闭选图失败(); v9发起选图('pickImageFromFiles'); }
+  // 入口二（v1.0.17 唯一入口）：系统「文件管理」选择器（ACTION_OPEN_DOCUMENT）→ Java 端解码重编码成 JPEG
+  // → 以 data URI 返回 → 直接嵌进代码；不写项目 images/、不存相册，不会多出照片副本
+  function v9从系统选图() { v9从文件管理内联选图(); }
+
+  function v9从文件管理内联选图() {
+    v9关闭选图菜单();
+    v9关闭选图失败();
+    const 桥 = v9桥();
+    if (!桥 || typeof 桥.pickImageInline !== 'function') {
+      const inp = $('电脑选图');
+      if (inp) { inp.value = ''; inp.click(); }
+      return;
+    }
+    window.LNYE图片回调 = {
+      onInline: function (size) {
+        let data = '';
+        try { data = 桥.取内联图片(); } catch (e) {}
+        if (!data || data.indexOf('data:image/') !== 0) { v9显示选图失败('没拿到图片数据，请重新选一次'); return; }
+        v9插入图片(data);
+        window.LNYE提示('图片已直接嵌进代码（' + v9格式大小(size || Math.round(data.length * 3 / 4)) + '），没有另存任何文件', 4500);
+      },
+      onError: function (msg) { v9显示选图失败(msg); }
+    };
+    桥.pickImageInline((v9图设置.maxEdge && v9图设置.maxEdge > 0) ? v9图设置.maxEdge : 1280,
+                      (v9图设置.quality && v9图设置.quality > 0) ? v9图设置.quality : 85);
+  }
+
+  // 失败弹层里的「用文件管理器选 / 重试」都走同一个文件管理选图
+  function v9改用文件管理器选图() { v9关闭选图失败(); v9从文件管理内联选图(); }
   function v9发起选图(桥方法) {
     v9关闭选图菜单();
     v9关闭选图失败();
@@ -1764,7 +1843,7 @@
     层.hidden = false;
   }
   function v9关闭选图失败() { const l = $('选图失败层'); if (l) l.hidden = true; }
-  function v9重试相册选图() { v9关闭选图失败(); v9从系统选图(); }
+  function v9重试相册选图() { v9关闭选图失败(); v9从文件管理内联选图(); }
   function v9改用项目内选图() { v9关闭选图失败(); v9打开项目浏览器(); }
 
   // v0.9.6 粘贴网络图地址下载到项目（独立全局弹层，代码页/图片浏览器/选图失败层都能直接用）：
@@ -1910,7 +1989,7 @@
       const 桥 = v9桥();
       const P = v9项目();
       const 目录 = v9当前文件目录();
-      try { 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
+      try { 桥.setCurrentProject(P.当前项目.uri, P.当前项目.根目录 || ''); } catch (e) {}
       const 文档html = v9注入预览Base(html, 目录);
       try { 桥.setPreviewHtml(文档html); } catch (e) {}
       预览.removeAttribute('srcdoc');
@@ -2157,7 +2236,7 @@
   }
 
   async function 导出鸿蒙工程() {
-    // v1.0.12：导出前强制按当前代码重新编译一次，避免自动编译还没跑完时导出旧工程
+    // v1.0.16：导出前强制按当前代码重新编译一次，避免自动编译还没跑完时导出旧工程
     try { await 编译(); } catch (e) { window.LNYE提示('编译失败，无法导出：' + (e.message || e), 5000); return; }
     if (!上次鸿蒙工程) { window.LNYE提示('先点「编译」生成鸿蒙工程，再导出', 4000); return; }
     const 名 = String(上次鸿蒙工程.应用名 || 'LNYE鸿蒙工程').replace(/[\\/:*?"<>|]/g, '_') + '.zip';
@@ -2224,7 +2303,7 @@
     const 旧 = 标签栏.querySelectorAll('.editor-tab[data-tab]');
     for (let i = 0; i < 旧.length; i++) 旧[i].remove();
     const 新按钮 = 标签栏.querySelector('.tab-new');
-    标签.forEach(function (t) {
+    可见标签().forEach(function (t) {
       const el = document.createElement('div');
       el.className = 'editor-tab' + (t.id === 当前标签id ? ' active' : '') + (t.脏 ? ' dirty' : '');
       el.setAttribute('data-tab', t.id);
@@ -2253,14 +2332,17 @@
     v8更新保存UI(t.脏 ? '未保存' : '已保存');
   }
   function 关标签(id, 静默) {
-    const idx = 标签.findIndex(function (t) { return t.id === id; });
+    const 可见 = 可见标签();
+    const idx = 可见.findIndex(function (t) { return t.id === id; });
     if (idx === -1) return;
-    if (标签.length === 1) { if (!静默) LNYE提示('至少保留一个标签'); return; }
-    const 关t = 标签[idx];
+    if (可见.length === 1) { if (!静默) LNYE提示('至少保留一个标签'); return; }
+    const 关t = 可见[idx];
     if (关t && 关t.脏) v8保存标签(关t, { 静默: true });
-    标签.splice(idx, 1);
+    const 全局idx = 标签.indexOf(关t);
+    if (全局idx >= 0) 标签.splice(全局idx, 1);
     if (当前标签id === id) {
-      当前标签id = 标签[Math.max(0, idx - 1)].id;
+      const 剩 = 可见标签();
+      当前标签id = (剩[Math.min(idx, 剩.length - 1)] || 剩[0]).id;
       const t = 当前标签();
       代码.value = t.内容;
       设主标签名(t.名, t.脏);
@@ -2269,10 +2351,12 @@
     }
     渲染标签栏();
   }
-  function 新建标签页(名, 内容, 项目文件, 项目uri) {
+  function 新建标签页(名, 内容, 项目文件, 项目uri, 项目根) {
     标签序号++;
     const id = 't' + 标签序号;
-    const t = { id: id, 名: 名 || ('未命名' + 标签序号 + '.lnye'), 内容: 内容 || '', 脏: false, 项目文件: 项目文件 || null, 项目uri: 项目uri || null };
+    const 归属 = 项目uri === undefined ? 工作区项目uri : (项目uri || null);
+    const 归属根 = 项目根 === undefined ? (工作区项目根 || '') : (项目根 || '');
+    const t = { id: id, 名: 名 || ('未命名' + 标签序号 + '.lnye'), 内容: 内容 || '', 脏: false, 项目文件: 项目文件 || null, 项目uri: 归属, 项目根: 归属根 || null, 项目键: 归属 ? (归属 + '\u0001' + 归属根) : null };
     标签.push(t);
     当前标签id = id;
     代码.value = t.内容;
@@ -2324,8 +2408,11 @@
     if (!t) return;
     t.内容 = 代码.value;
     const P = window.LNYE项目;
-    if ((!t.项目uri || !t.项目文件) && P && P.当前文件 && P.当前项目) {
+    // v1.0.16：只有完全没归属的遗留标签才借用当前文件；项目里的新标签（项目uri 有、文件没绑定）绝不写到别的文件上
+    if (!t.项目uri && !t.项目文件 && P && P.当前文件 && P.当前项目) {
       t.项目uri = P.当前项目.uri;
+      t.项目根 = P.当前项目.根目录 || null;
+      t.项目键 = t.项目uri + '\u0001' + (t.项目根 || '');
       t.项目文件 = P.当前文件.relPath;
       t.名 = P.当前文件.name || t.名;
     }
@@ -2497,7 +2584,7 @@
   document.getElementById('保存').addEventListener('click', 保存);
   // 注意：#面板保存 由项目桥 IIFE 独占绑定（读 #代码.value 写入 P.当前文件.relPath），这里不能再绑，否则递归
   const 格式化 = document.getElementById('格式化'); if (格式化) 格式化.addEventListener('click', 一键格式化);
-  const 新建标签 = document.getElementById('新建标签'); if (新建标签) 新建标签.addEventListener('click', function () { 新建标签页(); });
+  const 新建标签 = document.getElementById('新建标签'); if (新建标签) 新建标签.addEventListener('click', function () { 新建标签页(null, null, null, 工作区项目uri, 工作区项目根); });
 
   const pTabs = document.querySelectorAll('.p-tab');
   for (let i = 0; i < pTabs.length; i++) pTabs[i].addEventListener('click', function () { 切面板(this.getAttribute('data-面板')); });
@@ -2564,6 +2651,8 @@
       if (document.hidden) { v8保存全部(); v8存草稿(); }
     });
     window.addEventListener('pagehide', function () { v8保存全部(); v8存草稿(); });
+    // v1.0.16：项目桥可能先于启动()执行，恢复草稿后强制按当前项目重新对齐标签工作区
+    try { if (window.LNYE项目 && window.LNYE项目.当前项目 && window.LNYE文档 && window.LNYE文档.重新同步项目) window.LNYE文档.重新同步项目(); } catch (e) {}
   }
   // 暴露给项目桥：外部打开文件后把内容灌进主标签
   window.LNYE载入源码 = function (内容, 名, 项目文件) {
@@ -2662,7 +2751,7 @@
       const data = {
         v: 1, 当前id: 当前标签id, 时间: Date.now(),
         标签: 标签.map(function (t) {
-          return { id: t.id, 名: t.名, 内容: t.内容, 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null };
+          return { id: t.id, 名: t.名, 内容: t.内容, 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null, 项目根: t.项目根 || null, 项目键: t.项目键 || null };
         })
       };
       localStorage.setItem(v8草稿键, JSON.stringify(data));
@@ -2678,7 +2767,7 @@
     d.标签.forEach(function (t) {
       const id = String(t.id || ('t' + (++maxN)));
       const m = /^t(\d+)$/.exec(id); if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
-      标签.push({ id: id, 名: t.名 || '未命名.lnye', 内容: t.内容 || '', 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null });
+      标签.push({ id: id, 名: t.名 || '未命名.lnye', 内容: t.内容 || '', 脏: !!t.脏, 项目文件: t.项目文件 || null, 项目uri: t.项目uri || null, 项目根: t.项目根 || null, 项目键: t.项目键 || null });
     });
     标签序号 = maxN;
     当前标签id = (d.当前id && 标签.some(function (t) { return t.id === d.当前id; })) ? d.当前id : 标签[0].id;
@@ -2689,16 +2778,28 @@
   }
 
   // ---------- 保存 ----------
-  function v8桥写(uri, rel, 内容) {
+  function v8物理rel(t, rel) {
+    var root = (t && t.项目根 ? String(t.项目根) : '').replace(/^\/+|\/+$/g, '');
+    rel = String(rel == null ? '' : rel).replace(/^\/+/, '');
+    if (!root) return rel;
+    if (!rel) return root;
+    if (rel === root || rel.indexOf(root + '/') === 0) return rel;
+    return root + '/' + rel;
+  }
+  function v8桥写(uri, rel, 内容, t) {
     try {
-      if (!window.LNYEBridge || !window.LNYEBridge.writeFile) return false;
-      const r = JSON.parse(window.LNYEBridge.writeFile(uri, rel, 内容));
+      // 用原始桥 + 标签自己的项目根：切换项目瞬间保存旧标签时，P.当前项目 已变成新项目，不能走自动前缀
+      var 桥 = window.LNYE原始桥 || window.LNYEBridge;
+      if (!桥 || !桥.writeFile) return false;
+      var 物理 = t ? v8物理rel(t, rel) : (window.LNYE物理rel ? window.LNYE物理rel(rel) : rel);
+      const r = JSON.parse(桥.writeFile(uri, 物理, 内容));
       return !!(r && r.ok);
     } catch (e) { return false; }
   }
   function v8同步项目桥(t) {
     const P = window.LNYE项目;
-    if (P && P.当前文件 && t.项目uri && P.当前项目 && P.当前项目.uri === t.项目uri && P.当前文件.relPath === t.项目文件) {
+    if (P && P.当前文件 && t.项目uri && P.当前项目 && P.当前项目.uri === t.项目uri
+        && (P.当前项目.根目录 || '') === (t.项目根 || '') && P.当前文件.relPath === t.项目文件) {
       P.未保存 = false;
       if (typeof window.LNYE项目刷新状态 === 'function') window.LNYE项目刷新状态();
     }
@@ -2720,7 +2821,7 @@
         return false;
       }
       v8更新保存UI('保存中');
-      const ok = v8桥写(t.项目uri, t.项目文件, t.内容);
+      const ok = v8桥写(t.项目uri, t.项目文件, t.内容, t);
       if (ok) {
         t.脏 = false;
         v8同步项目桥(t);
@@ -2784,12 +2885,65 @@
     });
   }
 
+  // v1.0.16：切换项目工作区（uri + 子文件夹 rootRel 共同确定一个项目）。标签互不可见、互不串写
+  const 项目上次标签 = Object.create(null);
+  function 同步项目工作区(uri, 根, 强制) {
+    uri = uri || null;
+    根 = 根 || '';
+    const 键 = uri ? (uri + '\u0001' + 根) : null;
+    if (!强制 && 键 === 工作区项目键) return;
+    const 旧键 = 工作区项目键;
+    if (旧键 && 标签.some(function (t) { return t.id === 当前标签id; })) 项目上次标签[旧键] = 当前标签id;
+    try { v8保存全部(); v8存草稿(); } catch (e) {}
+    工作区项目uri = uri;
+    工作区项目根 = 根;
+    工作区项目键 = 键;
+    // 主空白标签归属第一个选中的项目，不再跟着所有项目走
+    for (let i = 0; i < 标签.length; i++) {
+      const t0 = 标签[i];
+      if (t0.id === '__main__' && !t0.项目uri && !t0.项目文件 && uri) {
+        t0.项目uri = uri; t0.项目根 = 根 || null; t0.项目键 = 键;
+      }
+    }
+    let 可见 = 可见标签();
+    if (!可见.length) {
+      标签序号++;
+      const 新t = { id: 't' + 标签序号, 名: '未命名.lnye', 内容: '', 脏: false, 项目文件: null, 项目uri: uri, 项目根: 根 || null, 项目键: 键 };
+      标签.push(新t);
+      当前标签id = 新t.id;
+      if (键) 项目上次标签[键] = 新t.id;
+      代码.value = '';
+      设主标签名(新t.名, false);
+      渲染标签栏();
+      刷新编辑();
+      try { 编译(); } catch (e) {}
+      v8更新保存UI('已保存');
+      return;
+    }
+    const 想 = 键 ? 项目上次标签[键] : null;
+    if (想 && 可见.some(function (t) { return t.id === 想; })) 当前标签id = 想;
+    else if (!可见.some(function (t) { return t.id === 当前标签id; })) 当前标签id = 可见[0].id;
+    if (键) 项目上次标签[键] = 当前标签id;
+    const t = 当前标签();
+    代码.value = t.内容 || '';
+    设主标签名(t.名, t.脏);
+    try {
+      const P0 = window.LNYE项目;
+      设面包屑(P0 && P0.当前项目 ? P0.当前项目.name : '', t.项目文件 || t.名);
+    } catch (e) {}
+    渲染标签栏();
+    刷新编辑();
+    try { 编译(); } catch (e) {}
+    v8更新保存UI(t.脏 ? '未保存' : '已保存');
+  }
+
   // ---------- 文档 API（供项目桥 IIFE 调用） ----------
   window.LNYE文档 = {
-    打开项目文件: function (uri, rel, name, content) {
+    打开项目文件: function (uri, rel, name, content, 根目录) {
       v8保存全部();
+      const 根 = 根目录 || '';
       let t = null;
-      for (let i = 0; i < 标签.length; i++) { if (标签[i].项目uri === uri && 标签[i].项目文件 === rel) { t = 标签[i]; break; } }
+      for (let i = 0; i < 标签.length; i++) { if (标签[i].项目uri === uri && (标签[i].项目根 || '') === 根 && 标签[i].项目文件 === rel) { t = 标签[i]; break; } }
       if (t) {
         if (!t.脏) t.内容 = content || '';
         当前标签id = t.id;
@@ -2798,15 +2952,18 @@
         设面包屑(window.LNYE项目 && window.LNYE项目.当前项目 ? window.LNYE项目.当前项目.name : '', t.项目文件 || t.名);
         渲染标签栏(); 刷新编辑(); 编译();
       } else {
-        t = 新建标签页(name, content || '', rel, uri);
+        t = 新建标签页(name, content || '', rel, uri, 根);
         编译(); // v0.9.6：从文件树打开新文件后立即编译预览（与切换已开标签一致）
       }
       const P = window.LNYE项目;
-      if (P) { P.当前文件 = { uri: uri, relPath: rel, name: name }; P.未保存 = false; if (typeof window.LNYE项目刷新状态 === 'function') window.LNYE项目刷新状态(); }
+      if (P) { P.当前文件 = { uri: uri, relPath: rel, name: name, 根目录: 根 }; P.未保存 = false; if (typeof window.LNYE项目刷新状态 === 'function') window.LNYE项目刷新状态(); }
       if (typeof 切页 === 'function') 切页('代码');
       return t;
     },
     切换项目前: function () { v8保存全部(); v8存草稿(); },
+    // v1.0.16：切项目时同步标签工作区——旧项目的标签存起来不再显示，新项目显示它自己的标签（没有就建空白标签）
+    项目已切换: function (uri, 根) { 同步项目工作区(uri || null, 根 || '', false); },
+    重新同步项目: function () { 同步项目工作区(工作区项目uri, 工作区项目根, true); },
     保存当前: function (手动) {
       const t = 当前标签();
       if (!t) return false;
@@ -3155,7 +3312,7 @@
   <div class="m-panel" role="dialog" aria-label="LNYE 鸿蒙手册">
     <div class="m-head">
       <div>
-        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.12</span></div>
+        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.13</span></div>
         <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文写界面 → 编译成鸿蒙原生 ArkTS / ArkUI</div>
       </div>
       <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
@@ -3308,7 +3465,7 @@
         <tr><td>对象适应（object-fit：cover / contain / fill ...）</td><td><code>.objectFit(ImageFit.*)</code>，图片默认 Cover</td></tr>
         <tr><td>位置 = "绝对" + 上/左</td><td><code>.position({ x, y })</code></td></tr>
         <tr><td>变换 = translateX(-50%) / scale(1.5) / rotate(45deg)</td><td><code>.translate()</code> / <code>.scale()</code> / <code>.rotate()</code>；居中写法：<code>左 = "50%"</code> + <code>变换 = "translateX(-50%)"</code></td></tr>
-        <tr><td>居中 = "左上" / "左" / "右上" / "下" …</td><td>v1.0.12 起支持方位值：<code>居中=左上</code> 表示靠左上角，<code>居中=左</code> 垂直居中但靠左；按视觉方位自动落到主轴/交叉轴（行容器自动换轴）</td></tr>
+        <tr><td>居中 = "左上" / "左" / "右上" / "下" …</td><td>v1.0.16 起支持方位值：<code>居中=左上</code> 表示靠左上角，<code>居中=左</code> 垂直居中但靠左；按视觉方位自动落到主轴/交叉轴（行容器自动换轴）</td></tr>
         <tr><td>空心 / 描边文字（锁屏大时间）</td><td>给 <code>&lt;文字&gt;</code> 加 <code>描边宽度=2.5; 描边颜色=white</code> 就是 iOS 锁屏那种空心字（不写 <code>颜色</code> 即内部透明，透出背景；写了 <code>颜色</code> 则是实心字带描边）。预览用 CSS <code>-webkit-text-stroke</code>，鸿蒙工程自动改用 <code>Canvas.strokeText</code> 绘制（API 12 可用，普通 Text 不支持描边）。建议同时给固定 <code>宽</code>（如 <code>宽=300px</code>），画布坐标才准；也可直接写 <code>&lt;空心文字&gt;</code> 标签。输入「锁屏」可插入整套模板。</td></tr>
         <tr><td>锁屏大时间 / 灵动岛指示灯</td><td>大时间：<code>字号=100; 字重=bold; 描边宽度=2.5; 描边颜色=white; 宽=300px; 左="50%"; 变换="translateX(-50%)"</code>；灵动岛里的橙点用独立 <code>&lt;div&gt;</code> 圆点 + <code>位置=绝对; 左=28; 上=10</code>（<code>左</code> 越小越靠左），别用大号文字“.”硬塞（会溢出胶囊、掉到岛外面）</td></tr>
         <tr><td>背景模糊半径 = 18</td><td><code>.backdropBlur(18)</code>，毛玻璃半径（vp），预览用 <code>backdrop-filter:blur()</code> 近似</td></tr>
@@ -3365,7 +3522,7 @@
       <p>只有读不到原图时（没打开项目文件夹、图片在别的目录、文件损坏），工程里才会放一张 64×64 浅灰<b>占位图</b>保证能编译，说明里标 ⚠️，按清单把原图同名覆盖进去即可。代码里直接粘贴的 <code>data:image/...</code> 内联图也会自动打包。</p>
       <p>网络图（http/https）不用打包，直接联网加载（工程已在 module.json5 里声明 <code>ohos.permission.INTERNET</code>）。背景图同理：<code>背景图 = url("images/bg.jpg")</code> → <code>.backgroundImage($r('app.media.bg'))</code>，预览和工程里都按 cover 铺满；直接写 <code>url("data:image/jpeg;base64,...")</code> 的内联图也会自动打包。</p>
       <p><b>图片不显示排查顺序</b>：① 图片要放在当前项目文件夹里（如 <code>images/</code>），代码路径相对当前 .lnye 所在目录，子目录里的文件要用 <code>../images/xxx.jpg</code>；② 用「＋网址下载」或「选图」导入，会自动校验并转成标准 JPEG/PNG，提示成功才是真的存好了；③ 编译后看状态栏「图片 n/n 张已打包」，n 小于总数说明有图没读到，按提示的路径检查；④ 导出工程后看「鸿蒙导入说明.md」，✅ 是已打包、⚠️ 是占位图。</p>
-      <div class="m-note"><b>v1.0.12 选图不卡了</b>：电脑网页点「选图」会先把图压到最长边 1280（JPEG 质量 80，透明图保留 PNG）再插入，超长截图不会再把代码撑成几十 MB；插入的是完整 <code>&lt;图片&gt; { 地址=...; 宽="100%"; 高=220; 对象适配="cover" }</code> 块，导出工程直接是真图。如果代码里已经粘了巨型 base64，点顶部齿轮「图片设置 → 压缩代码里的内嵌大图」一键瘦身。长截图想做手机壁纸效果，优先用固定宽高的盒子 + <code>背景图</code>（自动 cover 铺满），不要直接放无高度的 <code>&lt;图片&gt;</code>，否则预览会被拉得很长。</div>
+      <div class="m-note"><b>v1.0.16 选图不卡了</b>：电脑网页点「选图」会先把图压到最长边 1280（JPEG 质量 80，透明图保留 PNG）再插入，超长截图不会再把代码撑成几十 MB；插入的是完整 <code>&lt;图片&gt; { 地址=...; 宽="100%"; 高=220; 对象适配="cover" }</code> 块，导出工程直接是真图。如果代码里已经粘了巨型 base64，点顶部齿轮「图片设置 → 压缩代码里的内嵌大图」一键瘦身。长截图想做手机壁纸效果，优先用固定宽高的盒子 + <code>背景图</code>（自动 cover 铺满），不要直接放无高度的 <code>&lt;图片&gt;</code>，否则预览会被拉得很长。</div>
 
       <h2 id="m-export">八、导出与 DevEco 导入</h2>
       <div class="m-table-wrap"><table class="m-table">
@@ -3421,7 +3578,7 @@
       </table></div>
 
       <button type="button" class="m-close-bottom" data-close>关闭手册</button>
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:10px;">LNYE 鸿蒙编译器 v1.0.12 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:10px;">LNYE 鸿蒙编译器 v1.0.13 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
     </div>
   </div>
 </div>
@@ -3510,13 +3667,64 @@
 
   /* ---------------- 项目列表 ---------------- */
 
+  // v1.0.16：项目唯一键 = 授权树 uri + 子文件夹 rootRel（同一授权文件夹里的 项目A/项目B 是两个项目）
+  function 项目键(p) { return (p && p.uri ? p.uri : '') + '\u0001' + ((p && p.根目录) || ''); }
+  function 规范化根(根) { return String(根 || '').replace(/^\/+|\/+$/g, ''); }
+
+  // v1.0.16：把 SAF tree uri 解成真实文件夹标识（如 primary:Documents/项目A），用来识别"同一个文件夹被加了两次"
+  function 项目文件夹标识(uri) {
+    try {
+      var s2 = decodeURIComponent(String(uri || ''));
+      var i = s2.indexOf('/tree/');
+      if (i >= 0) {
+        s2 = s2.slice(i + 6);
+        var j = s2.indexOf('/document/');
+        if (j >= 0) s2 = s2.slice(0, j);
+      }
+      return s2.replace(/\/+$/, '');
+    } catch (e) { return String(uri || ''); }
+  }
+
+  // v1.0.16：找出"嵌套"关系——项目B的文件夹在项目A里面（A的文件列表能看到/删到B的文件）
+  function 嵌套信息(p) {
+    var 我 = 项目文件夹标识(p && p.uri);
+    var 结果 = { 在谁里面: '', 包含谁: [] };
+    (P.项目列表 || []).forEach(function (q) {
+      if (!q || q.uri === p.uri) return;
+      var 他 = 项目文件夹标识(q.uri);
+      if (我.indexOf(他 + '/') === 0) 结果.在谁里面 = q.name;
+      else if (他.indexOf(我 + '/') === 0) 结果.包含谁.push(q.name);
+    });
+    return 结果;
+  }
+
+  // v1.0.16：当前项目文件列表里，某个文件夹是不是另一个项目的根（是就隐藏，防止看着像"互通"、误删到那边）
+  function 是其它项目根(当前项目, 项目内相对路径) {
+    var root = 规范化根(当前项目 && 当前项目.根目录);
+    var 物理 = (root ? root + '/' : '') + String(项目内相对路径 || '').replace(/^\/+/, '');
+    return (P.项目列表 || []).some(function (q) {
+      if (!q || q.uri !== 当前项目.uri) return false;
+      var qr = 规范化根(q.根目录);
+      return !!qr && qr === 物理;
+    });
+  }
+
   function 刷新项目() {
     var arr = [];
     try { arr = JSON.parse(桥.listProjects() || '[]'); } catch (e) { arr = []; }
+    // v1.0.16：同一"授权树+子目录"只保留一条（同一棵树的不同子文件夹是不同项目，都保留）
+    var 见过 = {};
+    arr = arr.filter(function (p) {
+      p.根目录 = 规范化根(p.根目录);
+      var k = 项目键(p);
+      if (见过[k]) return false;
+      见过[k] = true;
+      return true;
+    });
     P.项目列表 = arr;
     渲染项目();
     if (P.当前项目) {
-      var 还在 = arr.some(function (p) { return p.uri === P.当前项目.uri; });
+      var 还在 = arr.some(function (p) { return 项目键(p) === 项目键(P.当前项目); });
       if (!还在) { P.当前项目 = null; P.当前目录 = ''; P.当前文件 = null; }
     }
     // 打开面板时若已有项目，自动选中第一个，直接看到文件列表
@@ -3535,19 +3743,21 @@
     }
     var sb项目名El = document.getElementById('sb-项目名');
     if (sb项目名El) sb项目名El.textContent = P.当前项目 ? P.当前项目.name : '未打开项目';
-    // v0.9.6：把当前项目 treeUri 同步给 Java 原生资源拦截器（每次刷新都同步，覆盖选择/自动选中/新建/移除）
-    try { if (桥 && typeof 桥.setCurrentProject === 'function' && P.当前项目 && P.当前项目.uri) 桥.setCurrentProject(P.当前项目.uri); } catch (e) {}
+    // v0.9.6：把当前项目 treeUri + rootRel 同步给 Java 原生资源拦截器（每次刷新都同步，覆盖选择/自动选中/新建/移除）
+    try { if (桥 && typeof 桥.setCurrentProject === 'function' && P.当前项目 && P.当前项目.uri) 桥.setCurrentProject(P.当前项目.uri, P.当前项目.根目录 || ''); } catch (e) {}
+    // v1.0.16：同步标签工作区——切到哪个项目（含子文件夹项目），编辑器里就只显示它的标签/代码
+    try { if (window.LNYE文档 && window.LNYE文档.项目已切换) window.LNYE文档.项目已切换(P.当前项目 ? P.当前项目.uri : null, P.当前项目 ? (P.当前项目.根目录 || '') : ''); } catch (e) {}
   }
 
   function 渲染项目() {
     if (!P.项目列表.length) {
-      列表.innerHTML = '<div class="p-empty">还没有项目。<br>点右上角「＋ 添加文件夹」，选一个手机文件夹当项目。</div>';
+      列表.innerHTML = '<div class="p-empty">还没有项目。<br>点「＋ 新建项目」直接在 App 里建一个独立项目；也可以「添加文件夹」选手机里已有的文件夹。</div>';
       return;
     }
     列表.innerHTML = '';
     P.项目列表.forEach(function (p) {
       var row = document.createElement('div');
-      row.className = 'p-proj' + (P.当前项目 && P.当前项目.uri === p.uri ? ' active' : '');
+      row.className = 'p-proj' + (P.当前项目 && 项目键(P.当前项目) === 项目键(p) ? ' active' : '');
 
       var main = document.createElement('div');
       main.className = 'p-proj-main';
@@ -3557,8 +3767,18 @@
       n.appendChild(document.createTextNode(' ' + p.name));
       var u = document.createElement('div');
       u.className = 'p-proj-uri';
-      u.innerHTML = (window.LNYE图标 ? window.LNYE图标('smartphone') : '📱') + ' 手机文件夹 · 已授权读写';
-      u.title = p.uri;
+      u.innerHTML = (window.LNYE图标 ? window.LNYE图标('smartphone') : '📱') + ' ';
+      var 路径文本 = 项目文件夹标识(p.uri) || '手机文件夹 · 已授权读写';
+      if (p.根目录) 路径文本 += ' / ' + p.根目录;
+      u.appendChild(document.createTextNode(路径文本));
+      u.title = 路径文本;
+      var 嵌 = 嵌套信息(p);
+      if (嵌.在谁里面) {
+        var w = document.createElement('div');
+        w.className = 'p-proj-warn';
+        w.textContent = '⚠ 在项目「' + 嵌.在谁里面 + '」的文件夹里面，两边会共用文件；建议点「＋ 新建项目」建独立的';
+        main.appendChild(w);
+      }
       main.appendChild(n);
       main.appendChild(u);
 
@@ -3569,8 +3789,8 @@
       del.addEventListener('click', function (e) {
         e.stopPropagation();
         确认('从项目列表移除「' + p.name + '」？不会删除手机里的文件，只是取消授权。', function () {
-          桥.removeProject(p.uri);
-          if (P.当前项目 && P.当前项目.uri === p.uri) {
+          桥.removeProject(p.uri, p.根目录 || '');
+          if (P.当前项目 && 项目键(P.当前项目) === 项目键(p)) {
             P.当前项目 = null; P.当前目录 = ''; P.当前文件 = null;
           }
           刷新项目();
@@ -3605,14 +3825,23 @@
     onProjectsChanged: function () {
       var arr = [];
       try { arr = JSON.parse(桥.listProjects() || '[]'); } catch (e) {}
-      if (arr.length && (!P.当前项目 || !arr.some(function (p) { return p.uri === P.当前项目.uri; }))) {
+      if (arr.length && (!P.当前项目 || !arr.some(function (p) { return 项目键(p) === 项目键(P.当前项目); }))) {
         P.当前项目 = arr[arr.length - 1];
         P.当前目录 = '';
         P.当前文件 = null;
       }
       刷新项目();
     },
-    onError: function (msg) { window.LNYE提示(msg || '操作失败'); }
+    onError: function (msg) { window.LNYE提示(msg || '操作失败'); },
+    // v1.0.16：新建项目成功 → 刷新列表并切到新项目
+    onProjectCreated: function (uri) {
+      var arr = [];
+      try { arr = JSON.parse(桥.listProjects() || '[]'); } catch (e) { arr = []; }
+      var 新p = null;
+      for (var i = 0; i < arr.length; i++) { if (arr[i] && arr[i].uri === uri && !arr[i].根目录) { 新p = arr[i]; break; } }
+      刷新项目();
+      if (新p) { 选择项目(新p); window.LNYE提示('已新建并切换到项目：' + 新p.name, 2500); }
+    }
   };
 
   /* ---------------- 目录浏览 ---------------- */
@@ -3665,6 +3894,10 @@
 
   function 渲染文件列表(items) {
     文件列表.innerHTML = '';
+    // v1.0.16：嵌套的其它项目根文件夹不显示（它是另一个项目的地盘，避免看着像互通/误删）
+    items = items.filter(function (it) {
+      return !(it.dir && P.当前项目 && 是其它项目根(P.当前项目, 拼接路径(P.当前目录, it.name)));
+    });
     items.sort(function (a, b) {
       if (a.dir !== b.dir) return a.dir ? -1 : 1;
       return String(a.name).localeCompare(String(b.name), 'zh');
@@ -3687,10 +3920,20 @@
 
       var meta = document.createElement('span');
       meta.className = 'p-meta';
-      meta.textContent = it.dir ? '' : 格式大小(it.size);
+      if (it.dir) { meta.textContent = ''; }
+      else if (/\.lnye\.txt$/i.test(it.name)) { meta.textContent = '系统补了.txt'; meta.title = '这个文件被手机文件选择器自动加了 .txt 后缀；点右侧重命名改成 .lnye 即可'; }
+      else { meta.textContent = 格式大小(it.size); }
 
       var ops = document.createElement('span');
       ops.className = 'p-ops';
+      var mk = null;
+      if (it.dir) {
+        mk = document.createElement('button');
+        mk.className = 'p-iconbtn';
+        mk.title = '把这个文件夹设为独立项目（不用系统选择器）';
+        mk.innerHTML = window.LNYE图标 ? window.LNYE图标('folderPlus') : '📁+';
+        mk.addEventListener('click', function (e) { e.stopPropagation(); 设为独立项目(it); });
+      }
       var rn = document.createElement('button');
       rn.className = 'p-iconbtn';
       rn.title = '重命名';
@@ -3701,6 +3944,7 @@
       del.title = '删除';
       del.innerHTML = window.LNYE图标 ? window.LNYE图标('trash') : '🗑';
       del.addEventListener('click', function (e) { e.stopPropagation(); 删除项(it); });
+      if (mk) ops.appendChild(mk);
       ops.appendChild(rn);
       ops.appendChild(del);
 
@@ -3741,7 +3985,7 @@
 
     // v0.8：走主编辑器多标签（内部先保存当前脏标签，再开/切标签），不再直接覆盖编辑框
     if (window.LNYE文档 && window.LNYE文档.打开项目文件) {
-      window.LNYE文档.打开项目文件(P.当前项目.uri, rel, it.name, r.content || '');
+      window.LNYE文档.打开项目文件(P.当前项目.uri, rel, it.name, r.content || '', P.当前项目.根目录 || '');
     } else {
       P.当前文件 = { uri: P.当前项目.uri, relPath: rel, name: it.name };
       P.未保存 = false;
@@ -3776,11 +4020,80 @@
     输入框.value = '';
   }
 
+  // v1.0.16：找"项目总目录"——一个根级（rootRel 为空）的授权文件夹，新项目都在它里面自动建
+  function 找容器项目() {
+    var 总 = null;
+    try { 总 = JSON.parse(localStorage.getItem('lnye.总目录.v1') || 'null'); } catch (e) { 总 = null; }
+    if (总 && 总.uri) {
+      var f = P.项目列表.find(function (p) { return p.uri === 总.uri && !p.根目录; });
+      if (f) return f;
+    }
+    if (P.当前项目 && !P.当前项目.根目录) return P.当前项目;
+    return P.项目列表.find(function (p) { return !p.根目录; }) || null;
+  }
+
+  // v1.0.16：把当前目录下的某个子文件夹登记成独立项目（同一授权树 + rootRel），全程不弹系统选择器
+  function 设为独立项目(it) {
+    var 项目内rel = 拼接路径(P.当前目录, it.name);
+    var root = 规范化根(P.当前项目.根目录);
+    var 物理 = (root ? root + '/' : '') + 项目内rel;
+    var 原 = window.LNYE原始桥 || 桥;
+    try {
+      var r = JSON.parse(原.添加项目记录(P.当前项目.uri, it.name, 物理) || '{}');
+      if (!r.ok) { window.LNYE提示('设为项目失败：' + (r.error || '')); return; }
+    } catch (e) { window.LNYE提示('设为项目失败：' + e.message); return; }
+    刷新项目();
+    var 新p = P.项目列表.find(function (q) { return q.uri === P.当前项目.uri && 规范化根(q.根目录) === 物理; });
+    if (新p) {
+      选择项目(新p);
+      window.LNYE提示('已把「' + it.name + '」设为独立项目，和其它项目完全分开', 3200);
+    }
+  }
+
+  // v1.0.16：应用内新建项目——在总目录里自动建同名文件夹并登记；没有根级容器时才退回系统选择器
+  function 应用内新建项目(name) {
+    var 容器 = 找容器项目();
+    if (!容器) {
+      try {
+        桥.新建项目(name);
+        window.LNYE提示('第一次使用：选一个存放位置（直接点「使用此文件夹」），以后新建项目都会在 App 内自动完成', 5000);
+      } catch (e) { window.LNYE提示('新建项目失败：' + e.message); }
+      return;
+    }
+    var 原 = window.LNYE原始桥 || 桥;
+    try {
+      var 已存在 = false;
+      try {
+        var lr = JSON.parse(原.listTree(容器.uri, '') || '{}');
+        已存在 = (lr.items || []).some(function (it) { return it.dir && it.name === name; });
+      } catch (e) {}
+      if (!已存在) {
+        var cr = JSON.parse(原.createFolder(容器.uri, name) || '{}');
+        if (!cr.ok) throw new Error(cr.error || '创建文件夹失败');
+      }
+      var ar = JSON.parse(原.添加项目记录(容器.uri, name, name) || '{}');
+      if (!ar.ok) throw new Error(ar.error || '添加项目失败');
+      try { localStorage.setItem('lnye.总目录.v1', JSON.stringify({ uri: 容器.uri, name: 容器.name })); } catch (e) {}
+      刷新项目();
+      var 新p = P.项目列表.find(function (q) { return q.uri === 容器.uri && 规范化根(q.根目录) === name; });
+      if (新p) {
+        选择项目(新p);
+        window.LNYE提示('已在「' + 容器.name + '」里建好独立项目「' + name + '」，以后新建项目都自动建在这里', 3600);
+      }
+    } catch (e) {
+      window.LNYE提示('新建项目失败：' + e.message);
+    }
+  }
+
   $('新建文件').addEventListener('click', function () {
     显示输入('新文件名，如 首页.lnye', '', { type: 'file' });
   });
   $('新建文件夹').addEventListener('click', function () {
-    显示输入('新文件夹名，如 项目A', '', { type: 'folder' });
+    显示输入('新文件夹名，如 图片素材', '', { type: 'folder' });
+  });
+  var 新建项目按钮 = $('新建项目');
+  if (新建项目按钮) 新建项目按钮.addEventListener('click', function () {
+    显示输入('新项目名称，如 项目B', '', { type: 'newproject' });
   });
   $('输入取消').addEventListener('click', 隐藏输入);
   输入框.addEventListener('keydown', function (e) {
@@ -3798,7 +4111,8 @@
       if (r.ok) {
         隐藏输入();
         浏览目录(P.当前目录);
-        打开文件({ name: name });
+        打开文件({ name: r.实际名 || name });
+        if (r.实际名 && r.实际名 !== name) window.LNYE提示('系统把文件名存成了「' + r.实际名 + '」（厂商文件选择器自动补后缀），已按实际文件名打开');
       } else {
         window.LNYE提示('新建失败：' + (r.error || ''));
       }
@@ -3812,6 +4126,9 @@
       } else {
         window.LNYE提示('新建文件夹失败：' + (r2.error || ''));
       }
+    } else if (输入模式.type === 'newproject') {
+      隐藏输入();
+      应用内新建项目(name);
     } else if (输入模式.type === 'rename') {
       var target = 输入模式.target;
       var rel3 = 拼接路径(P.当前目录, target.name);
@@ -3933,7 +4250,7 @@
         <option value="70">70（更小）</option>
       </select>
     </label>
-    <div class="img-tip">选图导入时会自动按上面的参数压缩（超长截图也不会把编辑器卡爆）；PNG 透明图保留透明。已经粘进代码的大图，点下面按钮一键压缩。</div>
+    <div class="img-tip">从文件管理选图时会按上面的参数在手机端压缩（最长边、JPEG 质量），然后直接把 base64 嵌进代码，不保存任何副本；超长截图也不会把编辑器卡爆。已经粘进代码的大图，点下面按钮一键压缩。</div>
     <div class="img-modal-b" style="justify-content:flex-start">
       <button class="tbtn" id="img-compress-code" type="button">压缩代码里的内嵌大图</button>
     </div>
@@ -3960,8 +4277,8 @@
     <button type="button" class="pic-source" id="入口-系统">
       <span class="pic-source-ico" data-ico="smartphone"></span>
       <span class="pic-source-txt">
-        <b>从手机 / 文件选</b>
-        <small>打开系统文件选择器，选相册或其他文件夹的图，自动复制进项目 images/ 并去重</small>
+        <b>从文件管理选</b>
+        <small>打开系统文件管理选择器，选出后压缩成 base64 直接嵌进代码；不复制文件、不新增相册照片</small>
       </span>
       <span class="pic-source-arrow" data-ico="chevronRight"></span>
     </button>
@@ -3996,13 +4313,13 @@
     </div>
     <div class="pic-list">
       <div class="bad-img-reason" id="选图失败正文"></div>
-      <div class="bad-img-tip">常见原因：相册里这张图还是云占位/缩略图（原图没下载到手机）、是 HEIC/HEIF 格式、或文件已损坏。可以先在相册里点开这张图等它加载出原图再选；也可以改用项目里已有的图片。</div>
+      <div class="bad-img-tip">常见原因：这个文件不是真正的图片、是 HEIC/HEIF 格式、云盘占位还没下载到手机、或文件已损坏。可以在文件管理里把它另存为 JPG/PNG 再选；也可以改用项目里已有的图片。</div>
     </div>
     <div class="pic-foot bad-img-actions">
-      <button type="button" class="tbtn" id="失败改用文件">用文件管理器选</button>
+      <button type="button" class="tbtn" id="失败改用文件">从文件管理重新选</button>
       <button type="button" class="tbtn" id="失败改用项目">改用项目内选图</button>
       <button type="button" class="tbtn" id="失败网址下载">粘贴网址下载</button>
-      <button type="button" class="tbtn primary" id="失败重试">重试相册选图</button>
+      <button type="button" class="tbtn primary" id="失败重试">重新选图</button>
     </div>
   </div>
 </div>
@@ -4153,7 +4470,7 @@
         <div class="云提示" id="云状态"></div>
       </div>
 
-      <div class="云脚">LNYE 鸿蒙编译器 v1.0.12 · 云同步</div>
+      <div class="云脚">LNYE 鸿蒙编译器 v1.0.13 · 云同步</div>
     </div>
   </div>
 </div>

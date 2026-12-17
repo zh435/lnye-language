@@ -5,11 +5,13 @@
 | 子目录 | 是什么 |
 | --- | --- |
 | [`DevEco-Project/`](DevEco-Project/) | 生成好的完整 DevEco Stage 工程（**19 个生成文件 + 1 份手写 README，共 20 个文件**，含本地图真实打包 / 占位 PNG，DevEco Studio 直接 Open，可构建 HAP） |
-| [`Compiler-App/`](Compiler-App/) | 「LNYE 鸿蒙编译器」安卓 App 源码（`com.lain.lnye.harmony` **v1.0.12 / versionCode 13**，独立签名，手机上导出鸿蒙工程） |
+| [`Compiler-App/`](Compiler-App/) | 「LNYE 鸿蒙编译器」安卓 App 源码（`com.lain.lnye.harmony` **v1.0.13 / versionCode 18**，独立签名，手机上导出鸿蒙工程） |
 | [`云端服务/`](云端服务/README.md) | **v1.0.4 新增**：零依赖 Node 账号云同步服务（注册 / 登录 / 同账号多设备互通 `.lnye`，运行时 `data/` 不入库） |
 | [`tools/`](tools/) | 鸿蒙工程生成器 CLI、**153 项** Node 无头测试、示例 `.lnye` |
 
-> 鸿蒙编译器 **v1.0.12** 已发布：[Release `harmony-v1.0.12`](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.12)，内含安卓 APK 与 DevEco 工程 zip 两个资产。
+> 鸿蒙编译器 **v1.0.13** 已发布：[Release `harmony-v1.0.13`](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.13)，内含安卓 APK 与 DevEco 工程 zip 两个资产。
+>
+> **版本口径（避免混淆）**：本次对外显示版本号为 **v1.0.13**、内部 `versionCode=18`（可直接覆盖安装旧版）；代码已包含此前 v1.0.14 / v1.0.15 / v1.0.16 的全部修复——子文件夹项目 rootRel 模型、文件管理选图并 base64 内联、标签按项目隔离、嵌套项目拒绝、`.lnye` 防 SAF 自动补 `.txt` 等。显示号按交付要求回退为 1.0.13，**不是**从 1.0.12 倒退，也不是漏发 1.0.14–16。
 
 ---
 
@@ -17,7 +19,7 @@
 
 ### 1. 手机上直接用（安卓 App）
 
-下载 Release 里的 `LNYE-Harmony-Compiler-v1.0.12.apk` 安装。它是一个**独立安卓 App**（包名 `com.lain.lnye.harmony`，versionName `1.0.12` / versionCode `13`，独立 keystore 签名，桌面图标带 HarmonyOS 角标），与旧网页版主 App（`com.lain.lnye`）**包名不同、签名不同，可同时安装、互不覆盖**。
+下载 Release 里的 `LNYE-Harmony-Compiler-v1.0.13.apk` 安装。它是一个**独立安卓 App**（包名 `com.lain.lnye.harmony`，versionName `1.0.13` / versionCode `18`，独立 keystore 签名，桌面图标带 HarmonyOS 角标），与旧网页版主 App（`com.lain.lnye`）**包名不同、签名不同，可同时安装、互不覆盖**。
 
 在 App 里写 `.lnye` → 编译 → 点「鸿蒙工程」导出 DevEco 工程 zip（经原生桥写进当前项目目录），传到电脑解压即可。
 
@@ -25,7 +27,7 @@
 
 ### 2. 电脑上出 HAP（推荐，真机 / 模拟器）
 
-1. 下载 Release 里的 `LNYE-Harmony-DevEco-Project-v1.0.12.zip` 解压，或直接用本仓库的 [`DevEco-Project/`](DevEco-Project/)；
+1. 下载 Release 里的 `LNYE-Harmony-DevEco-Project-v1.0.13.zip` 解压，或直接用本仓库的 [`DevEco-Project/`](DevEco-Project/)；
 2. 安装 **DevEco Studio 5.0**（HarmonyOS NEXT SDK，API 12 / `5.0.0(12)` 及以上）；
 3. `File → Open` 选择工程根目录（含 `AppScope/`、`entry/`、`build-profile.json5` 的那一层，**不要**只选里面的 `entry/`）；
 4. 等 hvigor 同步完成，`File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录华为账号自动签名；
@@ -54,13 +56,14 @@ node HarmonyOS/云端服务/server.js        # 默认 8080，可加端口参数
 
 ---
 
-## 二、能力概览（v1.0.12）
+## 二、能力概览（v1.0.13）
 
 - **组件映射**：页面 / 卡片 / 列 → `Column`，行 / 头部 / 页脚 → `Row`，文字 / 标题 → `Text`，图片 → `Image`，按钮 → `Button`，输入框 → `TextInput`，列表 / 项 → `List` / `ListItem`，分割线 → `Divider` 等。
 - **属性映射**：宽高（数字走 vp、百分比带引号）、颜色（中文 / 英文颜色名自动转十六进制）、圆角 / 内外边距（四边拆分）、边框、阴影、flex 主轴 / 交叉轴 / 自身对齐、透明度、层级、可见性、objectFit；v1.0.9 起支持液态玻璃（`背景模糊半径` / `背景模糊样式` / `沉浸光感`），v1.0.11 起 `居中=左上/左/右上/下` 方位值正确映射，v1.0.8 起 `变换`（平移 / 缩放 / 旋转 / 变换原点）完整生成；未识别的 CSS 收进「未映射」提示而不是报错。
 - **空心 / 描边文字（v1.0.12）**：`<空心文字>` 或 `<文字 描边宽度=.. 描边颜色=..>`，鸿蒙端因 `Text` 在 API 12 无描边属性，自动生成 `Canvas` + `strokeText`（每字独立 context、`onReady` 按 vp 绘制）。
 - **交互 → @State**：鸿蒙没有 DOM，`改文字 / 显示 / 隐藏 / 切换显示 / 改样式` 会预扫描成 `@State` 变量，按钮 `onClick` 改成给状态赋值，点一下界面真变；`提示` → `promptAction.showToast`、`打开` → Want 拉起浏览器、`请求` → `@kit.NetworkKit`、`存储` → `AppStorage`。
-- **图片（v1.0.7 起真实打包）**：网络图原样 URL 直连；本地图导出时把项目里的**真实图片字节**按原格式打进 `media/`（读不到才回退占位 PNG 并标 ⚠️），支持 `data:image/...;base64` 内联图，扩展名按真实编码对齐；v1.0.10 起选图先 canvas 压缩防卡爆，导出前强制重编。
+- **多项目 / 子文件夹项目（v1.0.13）**：一个已授权文件夹（如 LNYE）当项目总目录，里面每个子文件夹是独立项目，文件 / 标签 / 保存按 `uri + rootRel` 完全隔离；文件列表文件夹行右侧 📁+ 一键「设为独立项目」，「＋新建项目」在 App 内自动建文件夹并登记、不再弹系统文件夹选择器；标签工作区按项目隔离（切项目先落盘旧标签），嵌套项目拒绝添加，移除项目按 `uri + rootRel` 精确删除（同一授权树被其它子项目使用时不释放整棵树授权）。
+- **图片（v1.0.7 起真实打包，v1.0.13 选图改内联）**：网络图原样 URL 直连；本地图导出时把项目里的**真实图片字节**按原格式打进 `media/`（读不到才回退占位 PNG 并标 ⚠️），支持 `data:image/...;base64` 内联图，扩展名按真实编码对齐；v1.0.10 起选图先 canvas 压缩防卡爆，导出前强制重编；**v1.0.13 起手机端选图只走系统「文件管理」（ACTION_OPEN_DOCUMENT，不再走相册）**，选中后内存解码 → EXIF 旋转 → 压缩 JPEG，以 `data:image/jpeg;base64` 直接内联进代码（`<图片>{ 地址="data:..." }` 或 `背景图=url("data:...")`），不写项目 `images/`、不写系统相册，新增 Java 桥 `pickImageInline(maxEdge,quality)` / `取内联图片()` / `onInline` 回调。
 - **云同步（v1.0.4）**：零依赖账号服务，PBKDF2 密码哈希 + 随机 token，同账号多设备共享文件。
 - **工程脚手架（19 文件）**：AppScope、build-profile、hvigorfile、oh-package、entry 模块、EntryAbility、module.json5（桌面入口 `ohos.want.action.home` + `ohos.permission.INTERNET`）、string / color / main_pages 资源、内置图标与占位图。
 - 编辑器内的鸿蒙预览是同一份代码的**网页近似渲染**并明确标注，真机效果以 DevEco Run 为准。
@@ -92,7 +95,7 @@ node HarmonyOS/tools/鸿蒙生成测试.js
 2. **鸿蒙编译器 App 是安卓 APK（WebView 壳）**，不是鸿蒙原生应用；纯血 HarmonyOS NEXT 不能安装 APK，但它能在安卓手机上生成鸿蒙工程。
 3. 鸿蒙目标只编**界面**：`服务{}` 后端块会明确报错（v1.0.2 起网页后端已移除）；App 内无法真跑 ArkUI，只做结构校验 + 网页近似预览。
 4. 生成的是**示例级工程**：复杂列表数据源（`ForEach`）、多页面路由、自定义组件、动画、手势、权限申请、本地存储封装、网络封装、多模块 / 多 HAP 等需要在骨架上继续开发。
-5. 鸿蒙生成器与编辑器共用仓库根目录的 [`核心.js`](../核心.js)（v1.0.12 为纯鸿蒙编译器，只导出 `编译鸿蒙()`）；`核心.js` 是共享核心、不移动，鸿蒙专属文件都集中在本目录。
+5. 鸿蒙生成器与编辑器共用仓库根目录的 [`核心.js`](../核心.js)（v1.0.13 为纯鸿蒙编译器，只导出 `编译鸿蒙()`）；`核心.js` 是共享核心、不移动，鸿蒙专属文件都集中在本目录。
 6. **云端服务是轻量账号 / 文件中转**：只做纯文本 `.lnye` 的存取与账号鉴权，不含代码执行、不做编译；公网部署需自行加 HTTPS。
 
 ---
