@@ -52,3 +52,7 @@ HarmonyOS/云端服务/data/
 # ===== 开发备份文件（*.bak.js / *.bak.html）=====
 *.bak.js
 *.bak.html
+
+# ===== 原生 Web 线（native-v1.0.x）：编译输出与依赖 =====
+原生Web/out/
+原生Web/node_modules/

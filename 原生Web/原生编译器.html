@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LNYE 原生编译器</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#0f1218; --panel:#161b24; --line:#232a36; --fg:#e6e9ef; --dim:#8b95a7;
+    --primary:#3b6ef6; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --side:#131821;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}
+  #app{display:grid;grid-template-rows:48px 1fr 30px;height:100%}
+  header{display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+  .logo{font-weight:700;letter-spacing:.5px}
+  .logo b{color:var(--primary)}
+  .ver{font-size:12px;color:var(--dim)}
+  .sp{flex:1}
+  button{font:inherit;color:var(--fg);background:#1f2733;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:#31405a}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  button.primary:hover{filter:brightness(1.08)}
+  button.mini{padding:4px 8px;font-size:12px}
+  select,input[type=text]{font:inherit;color:var(--fg);background:#1f2733;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  input[type=text]{width:100%;font-size:12px}
+
+  main{display:grid;grid-template-columns:220px 1fr 1fr;min-height:0}
+  main.离线{grid-template-columns:1fr 1fr}
+  #侧栏{display:flex;flex-direction:column;min-height:0;background:var(--side);border-right:1px solid var(--line)}
+  main.离线 #侧栏{display:none}
+  #侧栏 .pane-h{gap:6px}
+  #文件列表{flex:1;overflow:auto;padding:6px}
+  .项{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;cursor:pointer;color:#c8d2e2;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .项:hover{background:#1b2230}
+  .项.选中{background:#1e2a44;color:#fff}
+  .项 .dot{width:6px;height:6px;border-radius:50%;background:#3d93ff;flex:0 0 auto}
+  #侧栏底{padding:8px;border-top:1px solid var(--line);display:grid;gap:6px}
+
+  .pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .pane + .pane{border-left:1px solid var(--line)}
+  .pane-h{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--dim);font-size:12px;white-space:nowrap}
+  #当前文件{color:#c8d2e2}
+  textarea{flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;padding:14px 16px;
+    background:#12161e;color:#dbe2ee;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:13.5px;line-height:1.75;tab-size:2}
+  iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
+  footer{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--dim);overflow:hidden}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;margin-right:6px;flex:0 0 auto}
+  .dot.ok{background:var(--ok)} .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
+  #提示{color:var(--dim);cursor:default;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  #提示.可疑{cursor:pointer;text-decoration:underline dotted}
+  #提示.可疑:hover{color:#ffd48a}
+  @media (max-width:960px){
+    main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    main.离线{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    #侧栏{display:none}
+    .pane + .pane{border-left:0;border-top:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">LNYE <b>原生</b> 编译器</div>
+    <div class="ver" id="版本">v0.0.0</div>
+    <select id="示例"><option value="">载入示例…</option></select>
+    <div class="sp"></div>
+    <button id="新建" title="清空并新建">新建</button>
+    <button id="保存" title="存到项目目录">保存</button>
+    <button id="格式化">整理缩进</button>
+    <button id="导出" class="primary">导出 HTML</button>
+  </header>
+  <main id="主区" class="离线">
+    <aside id="侧栏">
+      <div class="pane-h"><span>项目文件</span><span class="sp"></span><span id="计数">0</span></div>
+      <div id="文件列表"></div>
+      <div id="侧栏底">
+        <input type="text" id="文件名" placeholder="新文件名，如 首页.lnye">
+        <div style="display:flex;gap:6px">
+          <button class="mini" id="刷新" style="flex:1">刷新</button>
+          <button class="mini" id="新建2" style="flex:1">新建文件</button>
+        </div>
+        <div style="font-size:11px;color:var(--dim)" id="连库">本地项目模式</div>
+      </div>
+    </aside>
+    <div class="pane">
+      <div class="pane-h"><span>中文源码 .lnye</span><span id="当前文件"></span><span class="sp"></span><span id="行数">1 行</span></div>
+      <textarea id="代码" spellcheck="false"></textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-h"><span>实时预览</span><span class="sp"></span><span id="耗时"></span></div>
+      <iframe id="预览" title="预览"></iframe>
+    </div>
+  </main>
+  <footer>
+    <span><i class="dot" id="状态点"></i><span id="状态">就绪</span></span>
+    <span id="提示" title=""></span>
+  </footer>
+</div>
+
+<script>
+
+/* ===== src/词法分析.js ===== */
+/* ============================================================
+ * LNYE 原生编译器 · 词法分析
+ *   输入：中文界面源码（.lnye）
+ *   输出：token 流
+ * 规则：
+ *   · 中文/英文标识符、数字、字符串（单双引号）、符号
+ *   · 换行、分号、逗号、顿号都当语句分隔
+ *   · 圆括号 / 方括号里的换行不产生分隔符
+ *   · // 与 /* *\/ 注释
+ * ============================================================ */
+'use strict';
+
+const 符号集 = '{}<>()[],;=+-*/%.#:!&|?~';
+
+function 词法分析(源码, 选项) {
+  const 选 = 选项 || {};
+  const 源 = String(源码 == null ? '' : 源码).replace(/\r\n?/g, '\n');
+  const 记号 = [];
+  let i = 0, 行 = 1, 列 = 1;
+  let 括号深 = 0;
+  let 记号始 = 0;
+  const 文件 = 选.文件 || '<输入>';
+
+  function 错(说) {
+    const e = new Error('第 ' + 行 + ' 行第 ' + 列 + ' 列：' + 说);
+    e.name = '词法错误';
+    e.行 = 行; e.列 = 列; e.文件 = 文件;
+    throw e;
+  }
+  function 进(n) {
+    for (let k = 0; k < n; k++) {
+      if (源[i] === '\n') { 行++; 列 = 1; } else { 列++; }
+      i++;
+    }
+  }
+  function 记(类型, 值, 起行, 起列) {
+    记号.push({ 类型: 类型, 值: 值, 行: 起行, 列: 起列, 始: 记号始, 终: i });
+  }
+
+  while (i < 源.length) {
+    记号始 = i;
+    const c = 源[i];
+
+    // 空白
+    if (c === ' ' || c === '\t' || c === '\r') { 进(1); continue; }
+
+    // 注释
+    if (c === '/' && 源[i + 1] === '/') {
+      while (i < 源.length && 源[i] !== '\n') 进(1);
+      continue;
+    }
+    if (c === '/' && 源[i + 1] === '*') {
+      const 起行 = 行, 起列 = 列;
+      进(2);
+      let 闭 = false;
+      while (i < 源.length) {
+        if (源[i] === '*' && 源[i + 1] === '/') { 进(2); 闭 = true; break; }
+        进(1);
+      }
+      if (!闭) { 行 = 起行; 列 = 起列; 错('块注释没有闭合（少了 */）'); }
+      continue;
+    }
+
+    // 换行：括号外才算分隔符
+    // 分号 / 逗号 / 顿号 都当语句或属性之间的分隔（写属性时顺手打逗号的人太多了）
+    if ((c === ';' || c === ',' || c === '，' || c === '、') && 括号深 === 0) {
+      const 末0 = 记号[记号.length - 1];
+      if (!末0 || 末0.类型 !== '分隔符') 记('分隔符', c, 行, 列);
+      进(1);
+      continue;
+    }
+
+    if (c === '\n') {
+      if (括号深 === 0 && 记号.length) {
+        const 末 = 记号[记号.length - 1];
+        if (末.类型 !== '分隔符') 记('分隔符', '\n', 行, 列);
+      }
+      进(1);
+      continue;
+    }
+
+    // 字符串
+    if (c === '"' || c === "'") {
+      const 起行 = 行, 起列 = 列, 引 = c;
+      进(1);
+      let 值 = '';
+      let 闭 = false;
+      while (i < 源.length) {
+        const d = 源[i];
+        if (d === '\\') {
+          const n = 源[i + 1];
+          const 表 = { n: '\n', r: '\r', t: '\t', '\\': '\\', '"': '"', "'": "'", '0': '\0' };
+          值 += (表[n] !== undefined) ? 表[n] : n;
+          进(2);
+          continue;
+        }
+        if (d === 引) { 进(1); 闭 = true; break; }
+        if (d === '\n') 错('字符串里不能直接换行，要换行请用 \\n');
+        值 += d;
+        进(1);
+      }
+      if (!闭) 错('字符串没有闭合（少了结尾的 ' + 引 + '）');
+      记('字符串', 值, 起行, 起列);
+      continue;
+    }
+
+    // 数字
+    if (/[0-9]/.test(c)) {
+      const 起行 = 行, 起列 = 列;
+      let 文 = '';
+      while (i < 源.length && /[0-9]/.test(源[i])) { 文 += 源[i]; 进(1); }
+      if (源[i] === '.' && /[0-9]/.test(源[i + 1])) {
+        文 += '.';
+        进(1);
+        while (i < 源.length && /[0-9]/.test(源[i])) { 文 += 源[i]; 进(1); }
+      }
+      记('数字', Number(文), 起行, 起列);
+      continue;
+    }
+
+    // 标识符（中文 / 字母开头）
+    if (/[\u4e00-\u9fa5A-Za-z_]/.test(c)) {
+      const 起行 = 行, 起列 = 列;
+      let 文 = '';
+      while (i < 源.length && /[\u4e00-\u9fa5A-Za-z0-9_\-]/.test(源[i])) {
+        // '-' 只在中文标识符里当名字的一部分（如 主轴对齐-反向），英文后面跟 '-' 交给符号
+        文 += 源[i]; 进(1);
+      }
+      记('标识符', 文, 起行, 起列);
+      continue;
+    }
+
+    // 符号
+    if (符号集.indexOf(c) >= 0) {
+      const 起行 = 行, 起列 = 列;
+      // 双字符运算符
+      const 双 = 源.substr(i, 2);
+      if (双 === '==' || 双 === '!=' || 双 === '>=' || 双 === '<=' || 双 === '&&' || 双 === '||') {
+        记('符号', 双, 起行, 起列);
+        进(2);
+        continue;
+      }
+      if (c === '(' || c === '[') 括号深++;
+      if (c === ')' || c === ']') 括号深 = Math.max(0, 括号深 - 1);
+      记('符号', c, 起行, 起列);
+      进(1);
+      continue;
+    }
+
+    错('看不懂的字符「' + c + '」');
+  }
+
+  if (记号.length === 0 || 记号[记号.length - 1].类型 !== '分隔符') 记('分隔符', '<结束>', 行, 列);
+  记('结束', '', 行, 列);
+  return 记号;
+}
+
+if (typeof window !== 'undefined') window.LNYE原生 = Object.assign(window.LNYE原生 || {}, { 词法分析 });
+
+/* ===== src/语法分析.js ===== */
+/* ============================================================
+ * LNYE 原生编译器 · 语法分析
+ *   输入：token 流    输出：语法树（纯 JSON，无函数）
+ * 语句：
+ *   让 名字 = 表达式
+ *   名字 = 表达式
+ *   如果 表达式 { ... } 否则 { ... }
+ *   重复 表达式 次 { ... }
+ *   样式 名字 { 属性 = 值; ... }
+ *   组件 名字(参数...) { ... }   ← 可复用片段，用 <名字 参数="值" /> 调用
+ *   <标签> { 属性 = 值; 子元素... }  或  <标签 属性="值"> … </标签>
+ *   原生 css { ... } / 原生 js { ... } / 原生 html { ... }
+ * ============================================================ */
+'use strict';
+
+const 单位表 = { px: 1, '%': 1, em: 1, rem: 1, vw: 1, vh: 1, vmin: 1, vmax: 1, s: 1, ms: 1, deg: 1, fr: 1 };
+
+function 语法分析(记号, 源码, 选项) {
+  const 选 = 选项 || {};
+  const 文件 = 选.文件 || '<输入>';
+  const 源 = String(源码 || '');
+  let p = 0;
+  let 禁比较 = 0;   // 标签头里解析属性值时，'>' 是标签结束符，不能当比较运算符
+
+  function 当前() { return 记号[p]; }
+  function 前看(n) { return 记号[Math.min(p + (n || 1), 记号.length - 1)]; }
+
+  function 错(说, t) {
+    const 处 = t || 当前();
+    const e = new Error('第 ' + ((处 && 处.行) || '?') + ' 行：' + 说);
+    e.name = '语法错误';
+    e.行 = 处 && 处.行;
+    e.列 = 处 && 处.列;
+    e.文件 = 文件;
+    throw e;
+  }
+
+  function 是符号(值) {
+    const t = 当前();
+    return t.类型 === '符号' && t.值 === 值;
+  }
+  function 是词(值) {
+    const t = 当前();
+    return t.类型 === '标识符' && t.值 === 值;
+  }
+  function 吃符号(值) {
+    if (!是符号(值)) 错('这里应该是「' + 值 + '」，但看到的是「' + 当前().值 + '」');
+    const t = 当前(); p++; return t;
+  }
+  function 跳过分隔() {
+    while (当前().类型 === '分隔符') p++;
+  }
+
+  /* ---------------- 表达式 ---------------- */
+
+  function 解析表达式() { return 解析或(); }
+
+  function 解析或() {
+    let 左 = 解析与();
+    while (是符号('||') || 是词('或') || 是词('或者')) {
+      p++;
+      const 右 = 解析与();
+      左 = { 类型: '二元', 运算: '或', 左: 左, 右: 右 };
+    }
+    return 左;
+  }
+  function 解析与() {
+    let 左 = 解析比较();
+    while (是符号('&&') || 是词('与') || 是词('并且')) {
+      p++;
+      const 右 = 解析比较();
+      左 = { 类型: '二元', 运算: '与', 左: 左, 右: 右 };
+    }
+    return 左;
+  }
+  function 解析比较() {
+    let 左 = 解析加法();
+    if (禁比较) return 左;
+    const t = 当前();
+    const 可比 = (t.类型 === '符号') && ['==', '!=', '>', '<', '>=', '<='].indexOf(t.值) >= 0;
+    const 中文比 = (t.类型 === '标识符') && ['大于', '小于', '等于', '不等于', '大于等于', '小于等于'].indexOf(t.值) >= 0;
+    if (可比 || 中文比) {
+      const 映 = { '大于': '>', '小于': '<', '等于': '==', '不等于': '!=', '大于等于': '>=', '小于等于': '<=' };
+      const 运算 = 可比 ? t.值 : 映[t.值];
+      p++;
+      const 右 = 解析加法();
+      return { 类型: '二元', 运算: 运算, 左: 左, 右: 右 };
+    }
+    return 左;
+  }
+  function 解析加法() {
+    let 左 = 解析乘法();
+    while (是符号('+') || 是符号('-')) {
+      const 运算 = 当前().值; p++;
+      const 右 = 解析乘法();
+      左 = { 类型: '二元', 运算: 运算, 左: 左, 右: 右 };
+    }
+    return 左;
+  }
+  function 解析乘法() {
+    let 左 = 解析一元();
+    while (是符号('*') || 是符号('/') || 是符号('%')) {
+      const 运算 = 当前().值; p++;
+      const 右 = 解析一元();
+      左 = { 类型: '二元', 运算: 运算, 左: 左, 右: 右 };
+    }
+    return 左;
+  }
+  function 解析一元() {
+    if (是符号('-')) { p++; return { 类型: '一元', 运算: '负', 子: 解析一元() }; }
+    if (是符号('!') || 是词('非')) { p++; return { 类型: '一元', 运算: '非', 子: 解析一元() }; }
+    return 解析基本();
+  }
+  function 解析基本() {
+    const t = 当前();
+
+    if (t.类型 === '数字') {
+      p++;
+      // 数字 + 单位
+      if (当前().类型 === '标识符' && 单位表[当前().值] && t.终 === 当前().始) {
+        const 单位 = 当前().值; p++;
+        return { 类型: '字面', 值: String(t.值) + 单位 };
+      }
+      return { 类型: '字面', 值: t.值 };
+    }
+    if (t.类型 === '字符串') { p++; return { 类型: '字面', 值: t.值 }; }
+
+    // 颜色 #rrggbb / #rgb
+    if (t.类型 === '符号' && t.值 === '#') {
+      p++;
+      let 文 = '#';
+      while (当前().类型 === '标识符' || 当前().类型 === '数字') {
+        文 += String(当前().值); p++;
+      }
+      return { 类型: '字面', 值: 文 };
+    }
+
+    if (t.类型 === '符号' && t.值 === '(') {
+      p++;
+      const 内 = 解析表达式();
+      吃符号(')');
+      return 内;
+    }
+
+    if (t.类型 === '标识符') {
+      if (t.值 === '真') { p++; return { 类型: '字面', 值: true }; }
+      if (t.值 === '假') { p++; return { 类型: '字面', 值: false }; }
+      if (t.值 === '空') { p++; return { 类型: '字面', 值: null }; }
+      p++;
+      return { 类型: '变量', 名: t.值 };
+    }
+
+    错('这里应该是一个值（数字 / 字符串 / 变量 / 颜色），但看到的是「' + t.值 + '」');
+  }
+
+  /* ---------------- 样式声明（属性 = 值） ---------------- */
+
+  function 解析声明表(到符号) {
+    const 表 = [];
+    for (;;) {
+      跳过分隔();
+      if (是符号(到符号)) break;
+      if (当前().类型 === '结束') 错('样式块没有闭合');
+      if (当前().类型 !== '标识符' && 当前().类型 !== '字符串') 错('样式里应该是「属性 = 值」');
+      const 名 = String(当前().值); p++;
+      吃符号('=');
+      const 值 = 解析表达式();
+      表.push({ 名: 名, 值: 值 });
+      跳过分隔();
+    }
+    return 表;
+  }
+
+  /* ---------------- 元素 ---------------- */
+
+  /* 往后找找有没有同名闭合标签，用来判断 <x> 是花括号写法还是 </x> 写法 */
+  function 有闭合(名) {
+    for (let k = p; k < 记号.length; k++) {
+      const a = 记号[k], b = 记号[k + 1], c = 记号[k + 2];
+      if (a && a.类型 === '符号' && a.值 === '<' && b && b.类型 === '符号' && b.值 === '/' &&
+          c && c.类型 === '标识符' && c.值 === 名) return true;
+    }
+    return false;
+  }
+
+  function 解析元素() {
+    const 始 = 吃符号('<');
+    if (当前().类型 !== '标识符') 错('标签名不能为空');
+    const 名 = 当前().值; p++;
+    const 内联属性 = [];
+    // <标签 属性="值" ...> 形式
+    let 自闭合 = false;
+    while (!是符号('>')) {
+      if (当前().类型 === '分隔符') { p++; continue; }
+      if (当前().类型 === '标识符') {
+        const 属名 = 当前().值; p++;
+        let 值 = { 类型: '字面', 值: true };
+        if (是符号('=')) {
+          p++;
+          禁比较++;
+          try { 值 = 解析表达式(); } finally { 禁比较--; }
+        }
+        内联属性.push({ 名: 属名, 值: 值 });
+        continue;
+      }
+      if (是符号('/')) { p++; 自闭合 = true; continue; }
+      错('标签「' + 名 + '」没写完，应该是「>」结尾');
+    }
+    if (是符号('>')) p++;
+
+    // 三种写法都认：<x> { … }   /   <x> … </x>   /   <x />
+    let 下 = p;
+    while (记号[下] && 记号[下].类型 === '分隔符') 下++;
+    const 下个 = 记号[下];
+
+    let 属性 = 内联属性;
+    let 子 = [];
+    if (下个 && 下个.类型 === '符号' && 下个.值 === '{') {
+      p = 下 + 1;
+      const 解 = 解析元素体('}');
+      属性 = 属性.concat(解.属性);
+      子 = 解.子;
+    } else if (!自闭合 && 有闭合(名)) {
+      p = 下;
+      const 解 = 解析元素体(名);
+      属性 = 属性.concat(解.属性);
+      子 = 解.子;
+    } else {
+      p = 下;   // 空元素：跳过后面的换行，别把它当语句
+    }
+    return { 类型: '元素', 标签: 名, 属性: 属性, 子: 子, 行: 始.行 };
+  }
+
+  /* 元素体：闭式是 '}'（花括号写法）或标签名（<x>…</x> 写法） */
+  function 解析元素体(闭式) {
+    const 属性 = [];
+    const 子 = [];
+    const 是花括号 = (闭式 === '}');
+    for (;;) {
+      跳过分隔();
+      const t = 当前();
+      if (t.类型 === '结束') 错(是花括号 ? '元素没闭合，少了 }' : ('元素「</' + 闭式 + '>」没闭合'));
+      if (是花括号 && t.类型 === '符号' && t.值 === '}') { p++; break; }
+      if (!是花括号 && 是符号('<') && 前看(1).类型 === '符号' && 前看(1).值 === '/') {
+        p += 2;
+        if (当前().类型 === '标识符') {
+          const 闭名 = 当前().值; p++;
+          if (闭名 !== 闭式) 错('闭合标签「</' + 闭名 + '>」和开头的「<' + 闭式 + '>」对不上', t);
+        }
+        if (是符号('>')) p++;
+        break;
+      }
+      if (是符号('<')) { 子.push(解析元素()); continue; }
+      // 「名字 = 值」优先当属性（含 样式 = 甲 这种引用）
+      if (t.类型 === '标识符' && 前看(1).类型 === '符号' && 前看(1).值 === '=') {
+        const 属名 = String(t.值); p += 2;
+        const 值 = 解析表达式();
+        属性.push({ 名: 属名, 值: 值 });
+        continue;
+      }
+      if (t.类型 === '标识符' && ['如果', '重复', '让', '样式', '组件'].indexOf(t.值) >= 0) {
+        const s = 解析语句();
+        if (s.类型 === '样式定义') { 属性.push({ 名: '__样式引用', 值: { 类型: '字面', 值: s.名 }, 声明: s.表 }); }
+        else 子.push(s);
+        continue;
+      }
+      if (t.类型 === '标识符' || t.类型 === '字符串') {
+        const 属名 = String(t.值); p++;
+        if (!是符号('=')) { 错('属性「' + 属名 + '」后面要写 = 值'); }
+        p++;
+        const 值 = 解析表达式();
+        属性.push({ 名: 属名, 值: 值 });
+        continue;
+      }
+      错('元素里看不懂这个记号「' + t.值 + '」');
+    }
+    return { 属性: 属性, 子: 子 };
+  }
+
+  /* ---------------- 语句 ---------------- */
+
+  function 解析语句() {
+    const t = 当前();
+
+    if (t.类型 === '符号' && t.值 === '<' && 前看(1).类型 === '符号' && 前看(1).值 === '/') {
+      错('闭合标签「</' + ((前看(2) || {}).值 || '') + '>」没有对应的开头');
+    }
+    if (t.类型 === '符号' && t.值 === '<') return 解析元素();
+
+    if (t.类型 === '标识符') {
+      // 原生 css / js / html 块
+      if (t.值 === '原生' || t.值 === '原文') {
+        p++;
+        if (当前().类型 !== '标识符') 错('「原生」后面要写 css / js / html');
+        const 类 = 当前().值; p++;
+        吃符号('{');
+        // 用字符偏移把原样内容切出来
+        const 起 = 记号[p] && 记号[p].始 !== undefined ? 记号[p].始 : 0;
+        let 深 = 1;
+        let 止 = 源.length;
+        while (当前().类型 !== '结束') {
+          if (是符号('{')) 深++;
+          else if (是符号('}')) {
+            深--;
+            if (深 === 0) { 止 = 当前().始; p++; break; }
+          }
+          p++;
+        }
+        return { 类型: '原文', 类: 类, 内容: 源.slice(起, 止), 行: t.行 };
+      }
+
+      if (t.值 === '组件') {
+        p++;
+        if (当前().类型 !== '标识符') 错('「组件」后面要写组件名');
+        const 名 = 当前().值; p++;
+        const 参数 = [];
+        if (是符号('(')) {
+          p++;
+          for (;;) {
+            if (是符号(')')) break;
+            if (当前().类型 === '结束') 错('组件「' + 名 + '」的参数没写完，少了 )');
+            if (当前().类型 === '分隔符' || 是符号(',')) { p++; continue; }
+            if (当前().类型 === '标识符') { 参数.push(当前().值); p++; continue; }
+            错('组件参数只能是名字，看到的是「' + 当前().值 + '」');
+          }
+          吃符号(')');
+        }
+        吃符号('{');
+        const 体 = 解析块体();
+        吃符号('}');
+        return { 类型: '组件定义', 名: 名, 参数: 参数, 体: 体, 行: t.行 };
+      }
+
+      if (t.值 === '让') {
+        p++;
+        if (当前().类型 !== '标识符') 错('「让」后面要写变量名');
+        const 名 = 当前().值; p++;
+        吃符号('=');
+        const 值 = 解析表达式();
+        return { 类型: '变量声明', 名: 名, 值: 值, 行: t.行 };
+      }
+
+      if (t.值 === '样式') {
+        // 顶层 样式 名字 { ... }（可当 CSS 用）/ 元素里当内联样式复用
+        if (前看(1).类型 === '标识符' && 前看(2).类型 === '符号' && 前看(2).值 === '{') {
+          p++;
+          const 名 = 当前().值; p++;
+          吃符号('{');
+          const 表 = 解析声明表('}');
+          吃符号('}');
+          return { 类型: '样式定义', 名: 名, 表: 表, 行: t.行 };
+        }
+      }
+
+      if (t.值 === '如果') {
+        p++;
+        const 条件 = 解析表达式();
+        吃符号('{');
+        const 真支 = 解析块体();
+        吃符号('}');
+        let 假支 = null;
+        跳过分隔();
+        if (是词('否则')) {
+          p++;
+          跳过分隔();
+          if (是词('如果')) {
+            假支 = [解析语句()];
+          } else {
+            吃符号('{');
+            假支 = 解析块体();
+            吃符号('}');
+          }
+        }
+        return { 类型: '如果', 条件: 条件, 真支: 真支, 假支: 假支, 行: t.行 };
+      }
+
+      if (t.值 === '重复') {
+        p++;
+        const 次数 = 解析表达式();
+        if (是词('次')) p++;
+        吃符号('{');
+        const 体 = 解析块体();
+        吃符号('}');
+        return { 类型: '重复', 次数: 次数, 体: 体, 行: t.行 };
+      }
+
+      if (t.值 === '输出') {
+        p++;
+        return { 类型: '输出', 值: 解析表达式(), 行: t.行 };
+      }
+
+      // 赋值 / 元素内属性（顶层写 标题 = "x" 也算文档级配置）
+      if (前看(1).类型 === '符号' && 前看(1).值 === '=') {
+        const 名 = t.值; p += 2;
+        const 值 = 解析表达式();
+        return { 类型: '赋值', 名: 名, 值: 值, 行: t.行 };
+      }
+    }
+
+    错('不认识的语句开头「' + t.值 + '」，这里应该是 <标签>、让、如果、重复、样式、原生');
+  }
+
+  function 解析块体() {
+    const 语句 = [];
+    for (;;) {
+      跳过分隔();
+      if (当前().类型 === '结束') 错('代码块没闭合，少了 }');
+      if (是符号('}')) break;
+      语句.push(解析语句());
+    }
+    return 语句;
+  }
+
+  /* ---------------- 顶层 ---------------- */
+
+  const 语句 = [];
+  跳过分隔();
+  while (当前().类型 !== '结束') {
+    语句.push(解析语句());
+    跳过分隔();
+  }
+  return { 类型: '程序', 语句: 语句, 文件: 文件 };
+}
+
+if (typeof window !== 'undefined') window.LNYE原生 = Object.assign(window.LNYE原生 || {}, { 语法分析 });
+
+/* ===== src/代码生成.js ===== */
+/* ============================================================
+ * LNYE 原生编译器 · 代码生成
+ *   语法树 → 原生 HTML + CSS + 少量 JS（零框架、零构建依赖，双击就能开）
+ *   能力：中文标签、中文 CSS 属性、样式类复用、变量、如果/否则、重复、文字插值 {{}}、
+ *        事件（点击/输入/…→ on*）、组件（组件 名(参数){} + <名 参数="值"> + <槽>）、原生 css/js/html 直通
+ * ============================================================ */
+'use strict';
+
+/* 中文标签 → HTML 标签 */
+const 标签表 = {
+  '页面': 'div', '容器': 'div', '块': 'div', '行': 'div', '列': 'div', '卡片': 'div', '面板': 'div',
+  '文字': 'span', '文本': 'span', '标题': 'h1', '小标题': 'h2', '段落': 'p', '强调': 'strong', '弱化': 'em',
+  '按钮': 'button', '链接': 'a', '图片': 'img', '图标': 'i',
+  '输入框': 'input', '多行输入': 'textarea', '下拉框': 'select', '选项': 'option', '开关': 'input',
+  '列表': 'ul', '项': 'li', '分割线': 'hr',
+  '表格': 'table', '表头': 'thead', '表体': 'tbody', '行2': 'tr', '单元格': 'td', '表头格': 'th',
+  '表单': 'form', '标签': 'label',
+  '视频': 'video', '音频': 'audio', '画布': 'canvas', '内联框': 'iframe',
+  '页头': 'header', '页脚': 'footer', '主体': 'main', '区段': 'section', '文章': 'article', '旁注': 'aside',
+  '导航': 'nav', '详情': 'details', '摘要': 'summary'
+};
+
+/* 中文属性 → CSS（值为字符串则直接拼；特殊值在 生成样式 里处理） */
+const 样式表 = {
+  '宽': 'width', '高': 'height', '最大宽': 'max-width', '最小宽': 'min-width', '最大高': 'max-height', '最小高': 'min-height',
+  '背景': 'background', '背景色': 'background-color', '背景图': 'background-image', '背景大小': 'background-size',
+  '背景位置': 'background-position', '背景重复': 'background-repeat',
+  '颜色': 'color', '字号': 'font-size', '字重': 'font-weight', '字体': 'font-family', '行高': 'line-height',
+  '字距': 'letter-spacing', '文字对齐': 'text-align', '行内对齐': 'vertical-align', '白空格': 'white-space',
+  '装饰': 'text-decoration', '首行缩进': 'text-indent',
+  '圆角': 'border-radius', '边框': 'border', '边框宽': 'border-width', '边框色': 'border-color', '边框样式': 'border-style',
+  '内边距': 'padding', '上内边距': 'padding-top', '右内边距': 'padding-right', '下内边距': 'padding-bottom', '左内边距': 'padding-left',
+  '外边距': 'margin', '上外边距': 'margin-top', '右外边距': 'margin-right', '下外边距': 'margin-bottom', '左外边距': 'margin-left',
+  '位置': 'position', 'top': 'top', 'left': 'left', 'right': 'right', 'bottom': 'bottom', '层级': 'z-index',
+  '透明度': 'opacity', '阴影': 'box-shadow', '文字阴影': 'text-shadow', '变换': 'transform', '变换原点': 'transform-origin',
+  '过渡': 'transition', '动画': 'animation', '滤镜': 'filter', '模糊': 'backdrop-filter',
+  '溢出': 'overflow', '显示': 'display', '光标': 'cursor', '弹性': 'flex-direction', '换行': 'flex-wrap',
+  '主轴对齐': 'justify-content', '交叉轴对齐': 'align-items', '自身对齐': 'align-self', '间隔': 'gap',
+  '网格列': 'grid-template-columns', '网格行': 'grid-template-rows', '列数': 'column-count',
+  '描边宽度': 'text-stroke-width', '描边颜色': 'text-stroke-color',
+  '浮动': 'float', '清除': 'clear', '排列': 'order', '伸缩': 'flex', '伸缩比例': 'flex-grow'
+};
+
+/* 中文值 → CSS 值 */
+const 值表 = {
+  '居中': 'center', '左对齐': 'left', '右对齐': 'right', '两端对齐': 'justify',
+  '横排': 'row', '竖排': 'column', '横排反向': 'row-reverse', '竖排反向': 'column-reverse',
+  '居中显示': 'center', '横向居中': 'center', '纵向居中': 'center',
+  '相对': 'relative', '绝对': 'absolute', '固定': 'fixed', '静止': 'static', '粘性': 'sticky',
+  '隐藏': 'none', '块级': 'block', '行内': 'inline', '行内块': 'inline-block', '弹性盒': 'flex', '网格': 'grid',
+  '自动': 'auto', '粗体': 'bold', '常规': 'normal', '细体': '300',
+  '覆盖': 'cover', '包含': 'contain', '不重复': 'no-repeat', '重复': 'repeat',
+  '手型': 'pointer', '默认光标': 'default', '可移动': 'move',
+  '横向滚动': 'auto', '不换行': 'nowrap', '换行显示': 'pre-wrap', '换行': 'wrap', '无': 'none', '实线': 'solid', '虚线': 'dashed', '点线': 'dotted'
+};
+
+/* 中文事件 → DOM 事件 */
+const 事件表 = {
+  '点击': 'click', '双击': 'dblclick', '输入': 'input', '改变': 'change', '提交': 'submit',
+  '获得焦点': 'focus', '失去焦点': 'blur', '按下': 'mousedown', '抬起': 'mouseup',
+  '移入': 'mouseenter', '移出': 'mouseleave', '移动': 'mousemove',
+  '载入': 'load', '滚动': 'scroll', '右键': 'contextmenu'
+};
+
+/* 不是 CSS、要当 HTML 属性直传的 */
+const 原生属性表 = {
+  '类名': 'class', 'id': 'id', '类型': 'type', '名称': 'name', '值': 'value', '占位': 'placeholder',
+  '链接': 'href', '目标': 'target', '地址': 'src', '替代文字': 'alt', '提示': 'title',
+  '禁用': 'disabled', '只读': 'readonly', '必填': 'required', '多选': 'multiple', '已选': 'checked',
+  '行数': 'rows', '列数2': 'cols', '步长': 'step', '最小': 'min', '最大': 'max',
+  '动作': 'action', '方法': 'method', '编号': 'for', '语言': 'lang'
+};
+
+const 自闭合标签 = { img: 1, input: 1, hr: 1, br: 1, meta: 1, link: 1, source: 1 };
+
+function 是颜色(v) {
+  return typeof v === 'string' && (/^#[0-9a-f]{3,8}$/i.test(v) || /^(rgb|rgba|hsl|hsla)\(/i.test(v) || /^[a-z]+$/i.test(v) && v.length <= 20);
+}
+
+/* ---------------- 表达式求值（编译期） ---------------- */
+function 求值(节点, 环境) {
+  switch (节点.类型) {
+    case '字面': return 节点.值;
+    case '变量': {
+      if (Object.prototype.hasOwnProperty.call(环境, 节点.名)) return 环境[节点.名];
+      // 中文值词（居中 / 粗体 / 绝对 …）当字面量用，不算变量
+      if (值表[节点.名] || 节点.名 === '换行') return 节点.名;
+      throw new Error('用了没定义的变量「' + 节点.名 + '」，先用「让 ' + 节点.名 + ' = ...」声明');
+    }
+    case '一元': {
+      const v = 求值(节点.子, 环境);
+      if (节点.运算 === '非') return !v;
+      if (节点.运算 === '负') return -Number(v);
+      return v;
+    }
+    case '二元': {
+      const a = 求值(节点.左, 环境);
+      if (节点.运算 === '与') return a ? 求值(节点.右, 环境) : a;
+      if (节点.运算 === '或') return a ? a : 求值(节点.右, 环境);
+      const b = 求值(节点.右, 环境);
+      switch (节点.运算) {
+        case '+':
+          if (typeof a === 'string' || typeof b === 'string') return String(a) + String(b);
+          return Number(a) + Number(b);
+        case '-': return Number(a) - Number(b);
+        case '*': return Number(a) * Number(b);
+        case '/': return Number(a) / Number(b);
+        case '%': return Number(a) % Number(b);
+        case '==': return String(a) === String(b) || a === b;
+        case '!=': return !(String(a) === String(b) || a === b);
+        case '>': return Number(a) > Number(b);
+        case '<': return Number(a) < Number(b);
+        case '>=': return Number(a) >= Number(b);
+        case '<=': return Number(a) <= Number(b);
+      }
+      return null;
+    }
+  }
+  throw new Error('算不了这个表达式');
+}
+
+/* 字符串插值：文字 = "共 {{ 数量 }} 个" */
+function 插值(s, 环境) {
+  if (typeof s !== 'string') return s;
+  return s.replace(/\{\{\s*([^}]+?)\s*\}\}/g, function (_, 名) {
+    const k = 名.trim();
+    if (Object.prototype.hasOwnProperty.call(环境, k)) {
+      const v = 环境[k];
+      return v === null || v === undefined ? '' : String(v);
+    }
+    return _;
+  });
+}
+
+function 转义(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function 小写转横线(s) {
+  return String(s).replace(/[A-Z]/g, function (m) { return '-' + m.toLowerCase(); });
+}
+
+/* ---------------- 主流程 ---------------- */
+function 编译原生(源码, 选项) {
+  const 选 = 选项 || {};
+  const t0 = Date.now();
+  const 词 = (typeof module !== 'undefined' ? require('./词法分析.js') : window.LNYE原生);
+  const 法 = (typeof module !== 'undefined' ? require('./语法分析.js') : window.LNYE原生);
+  const 记号 = 词.词法分析(源码, { 文件: 选.文件 });
+  const 树 = 法.语法分析(记号, 源码, { 文件: 选.文件 });
+
+  const 警告 = [];
+  const 警告集 = Object.create(null);
+  function 警(文) { if (!警告集[文]) { 警告集[文] = 1; 警告.push(文); } }
+  const 环境 = Object.create(null);
+  const 类表 = Object.create(null);   // 样式名 → 声明数组
+  const 附加CSS = [];
+  const 附加JS = [];
+  const 附加HTML头 = [];
+  let 文档标题 = 选.标题 || 'LNYE 页面';
+  let 文档语言 = 'zh-CN';
+  let 页面节点 = null;
+  const 统计 = { 元素: 0, 样式类: 0, 条件: 0, 循环: 0, 组件: 0 };
+  const 组件表 = Object.create(null);   // 组件名 → { 参数, 体 }
+  const 槽栈 = [];                      // 组件调用时的子元素，用 <槽> 插进来
+  let 组件深度 = 0;
+  const 组件嵌套上限 = 16;
+
+  function 取值(节点) {
+    let v;
+    try {
+      v = 求值(节点, 环境);
+    } catch (e) {
+      // 属性值里写裸词（white / 居中 / 绝对 …）当字符串用；条件里写错变量仍然报错
+      if (节点 && 节点.类型 === '变量') return 插值(节点.名, 环境);
+      throw e;
+    }
+    return 插值(v, 环境);
+  }
+
+  function 类名样式(声明表) {
+    const 名 = 'ly-' + (Object.keys(类表).length + 1) + '-' + Math.random().toString(36).slice(2, 6);
+    类表[名] = 声明表;
+    return 名;
+  }
+
+  /* 组件调用：把组件体在当前环境下展开 */
+  function 展开组件(节点, 缩进) {
+    统计.组件++;
+    if (组件深度 >= 组件嵌套上限) {
+      throw new Error('第 ' + (节点.行 || '?') + ' 行：组件「' + 节点.标签 + '」套得太深了（' + 组件嵌套上限 + ' 层），是不是自己套自己了');
+    }
+    const 定 = 组件表[节点.标签];
+    const 传入 = Object.create(null);
+    let 子文字 = null;
+    (节点.属性 || []).forEach(function (a) {
+      if (a.名 === '文字' || a.名 === '内容') { 子文字 = String(取值(a.值)); return; }
+      传入[a.名] = 取值(a.值);
+    });
+    定.参数.forEach(function (p) {
+      if (!(p in 传入)) 警('组件「' + 节点.标签 + '」没给参数「' + p + '」，已当空值');
+    });
+    Object.keys(传入).forEach(function (k) {
+      if (定.参数.indexOf(k) < 0) 警('组件「' + 节点.标签 + '」没有参数「' + k + '」，已忽略');
+    });
+
+    // 给参数换上新值，退出时原样还回去（不污染外面的同名变量）
+    const 键们 = 定.参数.concat(['内容', '循环序号']);
+    const 备份 = 键们.map(function (k) {
+      return [k, Object.prototype.hasOwnProperty.call(环境, k), 环境[k]];
+    });
+    定.参数.forEach(function (p) {
+      环境[p] = (p in 传入) ? 传入[p] : '';
+    });
+    环境['内容'] = 子文字 === null ? '' : 子文字;
+
+    组件深度++;
+    槽栈.push(节点.子 || []);
+    let 片;
+    try {
+      片 = 定.体.map(function (s) { return 生成语句(s, 缩进); }).filter(Boolean);
+    } finally {
+      槽栈.pop();
+      组件深度--;
+      备份.forEach(function (b) {
+        if (b[1]) 环境[b[0]] = b[2];
+        else delete 环境[b[0]];
+      });
+    }
+    return 片.length ? 片.join('\n') : null;
+  }
+
+  /* 生成一个元素的 HTML */
+  function 生成元素(节点, 缩进) {
+    // 组件比内置标签优先
+    if (组件表[节点.标签]) return 展开组件(节点, 缩进);
+
+    // <槽>：组件调用处传进来的子元素
+    if (节点.标签 === '槽' || 节点.标签 === '插槽') {
+      if (!槽栈.length) { 警('「<槽>」只能写在组件里'); return null; }
+      return 槽栈[槽栈.length - 1].map(function (c) { return 生成语句(c, 缩进); }).filter(Boolean).join('\n') || null;
+    }
+
+    统计.元素++;
+    let 标签 = 标签表[节点.标签];
+    if (!标签) {
+      if (/[\u4e00-\u9fa5]/.test(节点.标签)) {
+        标签 = 'div';
+        警('标签「' + 节点.标签 + '」没有内置（按 div 处理，有同名「样式」会自动套上）');
+      } else {
+        标签 = 节点.标签;   // 直接写 <div> <section> 这类原生标签就原样输出
+      }
+    }
+    const 样式 = [];
+    const 属性 = [];
+    const 类 = [];
+    let 文字 = null;
+    const 子HTML = [];
+
+    (节点.属性 || []).forEach(function (a) {
+      const 名 = a.名;
+
+      if (名 === '__样式引用') {
+        const 引用名 = String(a.值.值);
+        if (!类表[引用名]) {
+          // 元素内写的 样式 名字 { } 直接落成类
+          if (a.声明) { 类表[引用名] = a.声明; }
+          else { 警('用了没定义的样式「' + 引用名 + '」'); return; }
+        }
+        // 把类里的声明展开到当前元素（更可控，不污染全局同名类）
+        a.声明 = 类表[引用名];
+        a.声明.forEach(function (d) {
+          const r = 处理样式(d.名, 求值(d.值, 环境));
+          if (r) { 样式.push(r[0]); if (r[1]) 属性.push(r[1]); }
+        });
+        return;
+      }
+
+      if (名 === '文字' || 名 === '内容') { 文字 = String(取值(a.值)); return; }
+      if (名 === '样式') {
+        const 引 = String(取值(a.值));
+        const 表2 = 类表[引];
+        if (!表2) { 警('用了没定义的样式「' + 引 + '」'); return; }
+        表2.forEach(function (d) {
+          const rr = 处理样式(d.名, 求值(d.值, 环境));
+          if (rr) { 样式.push(rr[0]); if (rr[1]) 属性.push(rr[1]); }
+        });
+        return;
+      }
+      if (名 === '类名' || 名 === '类') { 类.push(String(取值(a.值))); return; }
+
+      if (事件表[名]) {
+        const 代码 = String(取值(a.值));
+        属性.push('on' + 事件表[名] + '="' + 转义(代码) + '"');
+        return;
+      }
+
+      if (原生属性表[名]) {
+        const v = 取值(a.值);
+        if (v === true) 属性.push(原生属性表[名]);
+        else if (v === false || v == null) { /* 不输出 */ }
+        else 属性.push(原生属性表[名] + '="' + 转义(v) + '"');
+        return;
+      }
+
+      const r = 处理样式(名, 取值(a.值));
+      if (r) { 样式.push(r[0]); if (r[1]) 属性.push(r[1]); }
+    });
+
+    // 标签名和某个「样式」同名 → 自动带上那个类（<卡片> 就用 样式 卡片 的样式）
+    if (类表[节点.标签] && 类.indexOf(节点.标签) < 0) 类.push(节点.标签);
+
+    // 行 / 列 默认弹性
+    if (节点.标签 === '行' && !样式.some(function (s) { return s.indexOf('display') === 0; })) 样式.unshift('display:flex');
+    if (节点.标签 === '列' && !样式.some(function (s) { return s.indexOf('display') === 0; })) 样式.unshift('display:flex;flex-direction:column');
+    if (节点.标签 === '卡片') { /* 预留：主题化 */ }
+
+    // 子节点
+    let 子 = 节点.子 || [];
+    子.forEach(function (c) {
+      if (!c) return;
+      const r = 生成语句(c, 缩进 + '  ');
+      if (r) 子HTML.push(r);
+    });
+
+    if (节点.标签 === '图片' && !属性.some(function (x) { return x.indexOf('src=') === 0; })) {
+      属性.push('alt=""');
+    }
+
+    const 行缩 = 缩进;
+    const 内 = [];
+    if (样式.length) 内.push('style="' + 转义(样式.join(';')) + '"');
+    const 类串 = 类.length ? 'class="' + 转义(类.join(' ')) + '"' : '';
+    const 属性串 = (类串 ? ' ' + 类串 : '') + (属性.length ? ' ' + 属性.join(' ') : '') + (内.length ? ' ' + 内.join(' ') : '');
+
+    if (自闭合标签[标签] && !子HTML.length && 文字 === null) {
+      return 行缩 + '<' + 标签 + 属性串 + '>';
+    }
+    const 内文 = (文字 !== null ? 转义(文字) : '') + (子HTML.length ? '\n' + 子HTML.join('\n') + '\n' + 行缩 : '');
+    return 行缩 + '<' + 标签 + 属性串 + '>' + 内文 + '</' + 标签 + '>';
+  }
+
+  /* 中文属性/值 → "css: 值" 或 HTML 属性 */
+  function 处理样式(名, 值) {
+    if (值 === undefined) return null;
+    if (值 === null || 值 === false) return null;
+    if (值 === true) return null;
+
+    const 键 = 样式表[名] || (/^[a-z-]+$/.test(名) ? 名 : null);
+    if (!键) { 警('不认识的属性「' + 名 + '」，已忽略（想直传 HTML 属性请用 类名/id/地址/链接 等）'); return null; }
+
+    let 值串 = 值;
+    if (typeof 值 === 'number') {
+      // 无单位数字：长度类补 px，其余保持数字
+      const 无单位类 = /^(opacity|z-index|order|flex-grow|line-height|font-weight|column-count|flex)$/.test(键);
+      值串 = 无单位类 ? String(值) : (值 === 0 ? '0' : 值 + 'px');
+    } else {
+      值串 = String(值);
+      if (值表[值串]) 值串 = 值表[值串];
+      if (键 === 'opacity' && /^[0-9.]+$/.test(值串)) { /* 保持数字 */ }
+      if (键 === 'z-index' && /^[0-9-]+$/.test(值串)) { /* 保持数字 */ }
+      if (键 === 'font-weight' && /^[0-9]+$/.test(值串)) { /* 保持数字 */ }
+    }
+
+    // text-stroke 是 WebKit 私有，补前缀
+    if (键 === 'text-stroke-width') return ['-webkit-text-stroke-width:' + 值串, null];
+    if (键 === 'text-stroke-color') return ['-webkit-text-stroke-color:' + 值串, null];
+
+    // 背景图：纯文件名自动补 url()
+    if (键 === 'background-image' && 值串 && 值串.indexOf('url(') !== 0 && 值串.indexOf('http') !== 0 && 值串.indexOf('linear-gradient') !== 0 && 值串.indexOf('radial-gradient') !== 0) {
+      值串 = 'url("' + 值串.replace(/"/g, '') + '")';
+    }
+
+    return [键 + ':' + 值串, null];
+  }
+
+  /* 执行一条语句，返回 HTML 片段或 null */
+  function 生成语句(节点, 缩进) {
+    switch (节点.类型) {
+      case '变量声明':
+        环境[节点.名] = 求值(节点.值, 环境);
+        return null;
+      case '赋值': {
+         // 顶层属性：标题 / 语言
+        if (节点.名 === '标题' || 节点.名 === '文档标题') { 文档标题 = String(取值(节点.值)); return null; }
+        if (节点.名 === '语言') { 文档语言 = String(取值(节点.值)); return null; }
+        环境[节点.名] = 求值(节点.值, 环境);
+        return null;
+      }
+      case '样式定义':
+        类表[节点.名] = 节点.表;
+        统计.样式类++;
+        return null;
+      case '组件定义':
+        组件表[节点.名] = { 参数: 节点.参数.slice(), 体: 节点.体 };
+        return null;
+      case '如果': {
+        统计.条件++;
+        const 真 = 求值(节点.条件, 环境);
+        const 支 = 真 ? 节点.真支 : 节点.假支;
+        if (!支) return null;
+        const 片 = 支.map(function (s) { return 生成语句(s, 缩进); }).filter(Boolean);
+        return 片.length ? 片.join('\n') : null;
+      }
+      case '重复': {
+        统计.循环++;
+        const n = Number(求值(节点.次数, 环境));
+        if (!isFinite(n) || n <= 0) return null;
+        if (n > 2000) throw new Error('重复次数太大（' + n + '），编译期展开最多 2000 次');
+        const 片 = [];
+        for (let i = 0; i < n; i++) {
+          环境['循环序号'] = i + 1;
+          片.push(节点.体.map(function (s) { return 生成语句(s, 缩进); }).filter(Boolean).join('\n'));
+        }
+        return 片.filter(Boolean).join('\n');
+      }
+      case '输出':
+        return null;
+      case '原文':
+        if (节点.类 === 'css') { 附加CSS.push(节点.内容); return null; }
+        if (节点.类 === 'js') { 附加JS.push(节点.内容); return null; }
+        if (节点.类 === 'html') { 附加HTML头.push(节点.内容); return null; }
+        警('「原生 ' + 节点.类 + '」只支持 css / js / html');
+        return null;
+      case '元素': {
+        const html = 生成元素(节点, 缩进);
+        if (节点.标签 === '页面' && !页面节点) 页面节点 = 节点;
+        return html;
+      }
+    }
+    return null;
+  }
+
+  /* 顶层：先跑变量/样式，再生成 DOM，保证顺序无关 */
+  const 顶片 = [];
+  树.语句.forEach(function (s) {
+    if (s.类型 === '变量声明' || s.类型 === '赋值' || s.类型 === '样式定义' || s.类型 === '组件定义') {
+      const r = 生成语句(s, '  ');
+      if (r) 顶片.push(r);
+    }
+  });
+  树.语句.forEach(function (s) {
+    if (s.类型 === '变量声明' || s.类型 === '赋值' || s.类型 === '样式定义' || s.类型 === '组件定义') return;
+    const r = 生成语句(s, '  ');
+    if (r) 顶片.push(r);
+  });
+
+  const 类CSS = Object.keys(类表).filter(function (k) { return !k.match(/^ly-/); }).map(function (k) {
+    const 声明 = 类表[k].map(function (d) {
+      const r = 处理样式(d.名, 求值(d.值, 环境));
+      return r ? r[0] : null;
+    }).filter(Boolean).join(';');
+    return '.' + k + '{' + 声明 + '}';
+  }).join('\n');
+
+  const 基础CSS = [
+    '*,*::before,*::after{box-sizing:border-box}',
+    'html,body{margin:0;padding:0}',
+    'body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6;color:#1f2430;background:#fff}',
+    'button{font:inherit;cursor:pointer}',
+    'img{max-width:100%;display:block}'
+  ].join('\n');
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="' + 转义(文档语言) + '">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<title>' + 转义(文档标题) + '</title>',
+    附加HTML头.join('\n'),
+    '<style>',
+    基础CSS,
+    类CSS,
+    附加CSS.join('\n'),
+    '</style>',
+    '</head>',
+    '<body>',
+    顶片.join('\n'),
+    附加JS.length ? '<script>\n' + 附加JS.join('\n') + '\n<\/script>' : '',
+    '</body>',
+    '</html>',
+    ''
+  ].filter(function (x) { return x !== ''; }).join('\n');
+
+  return {
+    类型: '原生HTML',
+    html: html,
+    标题: 文档标题,
+    警告: 警告,
+    统计: 统计,
+    变量: Object.assign({}, 环境),
+    耗时: Date.now() - t0,
+    节点数: 统计.元素
+  };
+}
+
+if (typeof window !== 'undefined') window.LNYE原生 = Object.assign(window.LNYE原生 || {}, { 编译原生, 标签表, 样式表, 值表, 事件表 });
+
+</script>
+<script>
+(function () {
+  const 码 = document.getElementById('代码');
+  const 预览 = document.getElementById('预览');
+  const 状态 = document.getElementById('状态');
+  const 状态点 = document.getElementById('状态点');
+  const 提示 = document.getElementById('提示');
+  const 耗时 = document.getElementById('耗时');
+  const 行数 = document.getElementById('行数');
+  const 主区 = document.getElementById('主区');
+  const 列表 = document.getElementById('文件列表');
+  const 文件名框 = document.getElementById('文件名');
+  const 当前文件标签 = document.getElementById('当前文件');
+  const 连库 = document.getElementById('连库');
+  const 版本号 = 'v1.1.0';
+  document.getElementById('版本').textContent = 版本号;
+
+  const 示例表 = {"个人主页":"// LNYE 原生示例：个人主页\n标题 = \"张三 · 个人主页\"\n让 主色 = \"#3b6ef6\"\n让 深色 = \"#1f2430\"\n让 项目数 = 3\n\n样式 卡片 {\n  背景 = \"#ffffff\";\n  圆角 = 16px;\n  内边距 = 24px;\n  阴影 = \"0 8px 24px rgba(31,36,48,.08)\";\n}\n\n<页面> {\n  背景 = #f6f7fb;\n  内边距 = 32px;\n  最小高 = 100vh;\n\n  <卡片> {\n    最大宽 = 560px;\n    上外边距 = 24px;\n\n    <行> {\n      交叉轴对齐 = 居中;\n      间隔 = 16px;\n\n      <图片> {\n        地址 = \"https://aka.doubaocdn.com/s/1kNiresmCa\";\n        宽 = 64px;\n        高 = 64px;\n        圆角 = 32px;\n      }\n      <列> {\n        <标题> { 文字 = \"张三\"; 字号 = 26px; 颜色 = 深色; 下外边距 = 4px }\n        <段落> { 文字 = \"前端 / 鸿蒙 / 喜欢折腾编译器\"; 颜色 = \"#7a8494\"; 上外边距 = 0 }\n      }\n    }\n\n    <分割线> { 上外边距 = 20px; 下外边距 = 20px; 边框宽 = 0; 背景 = \"#eef1f6\"; 高 = 1px }\n\n    <段落> { 文字 = \"已经做了 {{ 项目数 }} 个开源小项目，下面随便看看。\" }\n\n    <行> { 间隔 = 12px; 上外边距 = 16px;\n      <按钮> { 文字 = \"看项目\"; 内边距 = \"10px 18px\"; 圆角 = 10px; 背景 = 主色; 颜色 = white; 边框宽 = 0; 点击 = \"location.hash='#projects'\" }\n      <按钮> { 文字 = \"发邮件\"; 内边距 = \"10px 18px\"; 圆角 = 10px; 背景 = \"#eef1f6\"; 颜色 = 深色; 边框宽 = 0; 点击 = \"location.href='mailto:hi@example.com'\" }\n    }\n  }\n}\n","卡片列表":"// LNYE 原生示例：循环生成卡片列表\n标题 = \"作品列表\"\n让 每行 = 2\n\n样式 小卡 {\n  背景 = \"#ffffff\";\n  圆角 = 14px;\n  内边距 = 16px;\n  边框 = \"1px solid #e6eaf2\";\n}\n\n<页面> { 内边距 = 28px; 背景 = #fafbfd;\n  <标题> { 文字 = \"我的作品\"; 字号 = 24px; 下外边距 = 6px }\n  <段落> { 文字 = \"一共 4 个，两列排\"; 颜色 = \"#7a8494\"; 上外边距 = 0; 下外边距 = 18px }\n\n  <行> { 换行 = 换行; 间隔 = 14px;\n    重复 4 次 {\n      <小卡> {\n        宽 = \"calc(50% - 7px)\";\n        <文字> { 文字 = \"作品 {{ 循环序号 }}\"; 字号 = 16px; 字重 = 粗体; 颜色 = \"#1f2430\" }\n        <段落> { 文字 = \"第 {{ 循环序号 }} 个作品的说明文字。\"; 字号 = 13px; 颜色 = \"#7a8494\"; 上外边距 = 6px; 下外边距 = 0 }\n      }\n    }\n  }\n}\n","组件页面":"让 站名 = \"林野\"\n让 简介 = \"写中文，出网页。\"\n让 成员数 = 3\n\n样式 面板 {\n  背景 = \"#101828\"\n  颜色 = \"#e7ecf5\"\n  圆角 = 16\n  内边距 = 22\n  下外边距 = 14\n}\n\n/* 组件：写一次，到处用；括号里是参数名，调用时传值 */\n组件 名片(名字, 一句话, 角标) {\n  <卡片> {\n    类名 = \"名片\"\n    内边距 = 18\n    背景 = \"#ffffff\"\n    圆角 = 12\n    下外边距 = 10\n    边框 = \"1px solid #e8ebf2\"\n    阴影 = \"0 2px 10px rgba(16,24,40,.05)\"\n    <行> {\n      间隔 = 10\n      交叉轴对齐 = 居中\n      <文字> {\n        文字 = \"{{ 名字 }}\"\n        字重 = 粗体\n        字号 = 18\n      }\n      <文字> {\n        文字 = \"{{ 角标 }}\"\n        字号 = 12\n        颜色 = \"#3b6ef6\"\n        背景 = \"#eaf0ff\"\n        内边距 = \"2px 8px\"\n        圆角 = 999\n      }\n    }\n    <段落> {\n      文字 = \"{{ 一句话 }}\"\n      颜色 = \"#5b6675\"\n      外边距 = \"6px 0 0\"\n      字号 = 14\n    }\n    <槽>\n  }\n}\n\n<页面>\n  最大宽 = 720\n  外边距 = \"0 auto\"\n  内边距 = 24\n  最小高 = \"100vh\"\n  背景 = \"#f3f5f9\"\n\n  <面板> {\n    <标题> { 文字 = \"{{ 站名 }}\", 字号 = 30, 外边距 = 0 }\n    <段落> { 文字 = \"{{ 简介 }}\", 颜色 = \"#9fb0c9\", 上外边距 = 8 }\n    <按钮> {\n      文字 = \"数一下有几张名片\"\n      背景 = \"#3b6ef6\"\n      颜色 = \"#ffffff\"\n      边框 = 无\n      内边距 = \"10px 18px\"\n      圆角 = 10\n      点击 = \"alert('这一页一共 ' + document.querySelectorAll('.名片').length + ' 张名片')\"\n    }\n  }\n\n  <小标题> { 文字 = \"团队成员\", 上外边距 = 6 }\n\n  重复 成员数 次 {\n    <名片>\n      名字 = \"成员 {{ 循环序号 }}\"\n      一句话 = \"第 {{ 循环序号 }} 位，负责把想法写成页面。\"\n      角标 = \"在岗\"\n      <段落> { 文字 = \"· 这段是通过 <槽> 插进来的\", 字号 = 12, 颜色 = \"#8b95a7\", 外边距 = \"4px 0 0\" }\n    </名片>\n  }\n\n  <分割线> { 上外边距 = 18, 边框 = 无, 边框宽 = 1, 边框色 = \"#e6e9ef\" }\n  <段落> {\n    文字 = \"组件 + 重复 + 插槽：改一处，十处跟着变。\"\n    文字对齐 = 居中\n    字号 = 13\n    颜色 = \"#8b95a7\"\n  }\n</页面>"};
+
+  const 应用 = {
+    在线: false,
+    当前: null,        // 当前项目里的相对路径
+    错行: 0,
+    保存计时: null
+  };
+
+  function 设状态(类, 文) { 状态点.className = 'dot ' + 类; 状态.textContent = 文; }
+  function 提示文字(文) {
+    提示.textContent = 文 || '';
+    提示.title = 文 || '';
+    提示.className = 应用.错行 ? '可疑' : '';
+  }
+
+  /* ---------- 编译 ---------- */
+  function 编译() {
+    const 原文 = 码.value;
+    行数.textContent = 原文.split('\n').length + ' 行';
+    try {
+      const r = window.LNYE原生.编译原生(原文, { 文件: 应用.当前 || '在线编辑' });
+      预览.srcdoc = r.html;
+      应用.错行 = 0;
+      设状态(r.警告.length ? 'warn' : 'ok', r.警告.length ? ('编译通过，' + r.警告.length + ' 条提示') : '编译通过');
+      提示文字(r.警告.join('；'));
+      耗时.textContent = r.耗时 + 'ms · ' + r.统计.元素 + ' 个元素' + (r.统计.组件 ? ' · ' + r.统计.组件 + ' 次组件' : '');
+      if (应用.在线 && 应用.当前) 排保存();
+    } catch (e) {
+      设状态('err', '编译失败');
+      const 配 = /第\s*(\d+)\s*行/.exec(e.message);
+      应用.错行 = 配 ? Number(配[1]) : 0;
+      提示文字(e.message);
+      耗时.textContent = '';
+    }
+  }
+
+  let 计时 = null;
+  function 排编译() { clearTimeout(计时); 计时 = setTimeout(编译, 180); }
+
+  /* 点提示跳到出错那一行 */
+  function 跳行(n) {
+    if (!n) return;
+    const 行们 = 码.value.split('\n');
+    let 起 = 0;
+    for (let i = 0; i < n - 1 && i < 行们.length; i++) 起 += 行们[i].length + 1;
+    const 止 = 起 + (行们[n - 1] || '').length;
+    码.focus();
+    码.setSelectionRange(起, 止);
+    const 行高 = 13.5 * 1.75;
+    码.scrollTop = Math.max(0, (n - 1) * 行高 - 码.clientHeight / 2 + 行高);
+  }
+  提示.addEventListener('click', function () { if (应用.错行) 跳行(应用.错行); });
+
+  码.addEventListener('input', 排编译);
+  码.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = 码.selectionStart, t = 码.selectionEnd;
+      码.value = 码.value.slice(0, s) + '  ' + 码.value.slice(t);
+      码.selectionStart = 码.selectionEnd = s + 2;
+      排编译();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      存盘();
+    }
+  });
+
+  document.getElementById('格式化').addEventListener('click', function () {
+    码.value = 码.value.split('\n').map(function (l) { return l.replace(/\s+$/, ''); })
+      .join('\n').replace(/\n{3,}/g, '\n\n');
+    编译();
+    设状态('ok', '已整理');
+  });
+
+  document.getElementById('导出').addEventListener('click', function () {
+    try {
+      const r = window.LNYE原生.编译原生(码.value, { 文件: 应用.当前 || '在线编辑' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([r.html], { type: 'text/html;charset=utf-8' }));
+      a.download = (r.标题 || '页面').replace(/[\\/:*?"<>|]/g, '_') + '.html';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+      设状态('ok', '已导出 ' + a.download);
+    } catch (e) {
+      设状态('err', '导出失败：' + e.message);
+    }
+  });
+
+  /* ---------- 示例 ---------- */
+  const 选择 = document.getElementById('示例');
+  Object.keys(示例表).forEach(function (k) {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = k;
+    选择.appendChild(o);
+  });
+  选择.addEventListener('change', function () {
+    if (!选择.value) return;
+    码.value = 示例表[选择.value];
+    应用.当前 = null;
+    当前文件标签.textContent = '示例：' + 选择.value;
+    编译();
+  });
+
+  /* ---------- 后端：项目文件 ---------- */
+  function 接口(路, 参) {
+    return fetch(路, 参).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function 画列表(条目) {
+    列表.innerHTML = '';
+    document.getElementById('计数').textContent = 条目.length + ' 个';
+    条目.filter(function (x) { return !x.目录; }).forEach(function (x) {
+      const d = document.createElement('div');
+      d.className = '项' + (应用.当前 === x.名 ? ' 选中' : '');
+      d.title = x.名 + '（' + Math.max(1, Math.round(x.大小 / 1024)) + ' KB）';
+      const dot = document.createElement('i'); dot.className = 'dot';
+      const 文 = document.createElement('span'); 文.textContent = x.名;
+      d.appendChild(dot); d.appendChild(文);
+      d.addEventListener('click', function () { 打开(x.名); });
+      列表.appendChild(d);
+    });
+  }
+
+  function 刷新列表() {
+    if (!应用.在线) return;
+    接口('api/list?path=').then(function (j) {
+      if (j && j.ok) 画列表(j.条目 || []);
+    }).catch(function () { 连库.textContent = '后端没响应'; });
+  }
+
+  function 打开(名) {
+    接口('api/read?path=' + encodeURIComponent(名)).then(function (j) {
+      if (!j || !j.ok) throw new Error(j && j.错误 || '读不到');
+      码.value = j.内容;
+      应用.当前 = 名;
+      当前文件标签.textContent = 名;
+      编译();
+      刷新列表();
+    }).catch(function (e) { 设状态('err', '打开失败：' + e.message); });
+  }
+
+  function 存盘(静默) {
+    if (!应用.在线) { if (!静默) 设状态('warn', '离线模式：用「导出 HTML」或下载文件'); return; }
+    const 名 = 文件名框.value.trim() || 应用.当前 || '新页面.lnye';
+    const 带扩展 = /\.lnye$/i.test(名) ? 名 : 名 + '.lnye';
+    接口('api/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 带扩展, content: 码.value })
+    }).then(function (j) {
+      if (!j || !j.ok) throw new Error(j && j.错误 || '保存失败');
+      应用.当前 = 带扩展;
+      当前文件标签.textContent = 带扩展;
+      if (!静默) 设状态('ok', '已保存 ' + 带扩展);
+      刷新列表();
+    }).catch(function (e) { 设状态('err', '保存失败：' + e.message); });
+  }
+
+  function 排保存() {
+    clearTimeout(应用.保存计时);
+    应用.保存计时 = setTimeout(function () { if (应用.当前) 存盘(true); }, 1200);
+  }
+
+  document.getElementById('保存').addEventListener('click', function () { 存盘(false); });
+  document.getElementById('刷新').addEventListener('click', 刷新列表);
+  function 新建() {
+    码.value = '<页面>\n  内边距 = 24\n  <标题> { 文字 = "新页面" }\n</页面>';
+    应用.当前 = null;
+    当前文件标签.textContent = '未保存的新文件';
+    编译();
+  }
+  document.getElementById('新建').addEventListener('click', 新建);
+  document.getElementById('新建2').addEventListener('click', 新建);
+
+  /* ---------- 启动 ---------- */
+  function 启动() {
+    // 双击打开的本地文件没有后端，别去发请求（file:// 下 fetch 会刷一条 CORS 报错）
+    if (location.protocol === 'file:') {
+      应用.在线 = false;
+      主区.classList.add('离线');
+      连库.textContent = '离线单文件模式';
+      return;
+    }
+    接口('api/info').then(function (j) {
+      if (!j || !j.ok) throw new Error('offline');
+      应用.在线 = true;
+      主区.classList.remove('离线');
+      连库.textContent = '项目：' + (j.项目目录 || '').split('/').pop();
+      刷新列表();
+    }).catch(function () {
+      应用.在线 = false;
+      主区.classList.add('离线');
+      连库.textContent = '离线单文件模式';
+    });
+  }
+
+  码.value = 示例表['组件页面'] || 示例表['个人主页'] || '';
+  编译();
+  启动();
+})();
+</script>
+</body>
+</html>

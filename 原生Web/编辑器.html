@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LNYE 原生编译器</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --bg:#0f1218; --panel:#161b24; --line:#232a36; --fg:#e6e9ef; --dim:#8b95a7;
+    --primary:#3b6ef6; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --side:#131821;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}
+  #app{display:grid;grid-template-rows:48px 1fr 30px;height:100%}
+  header{display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+  .logo{font-weight:700;letter-spacing:.5px}
+  .logo b{color:var(--primary)}
+  .ver{font-size:12px;color:var(--dim)}
+  .sp{flex:1}
+  button{font:inherit;color:var(--fg);background:#1f2733;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:#31405a}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  button.primary:hover{filter:brightness(1.08)}
+  button.mini{padding:4px 8px;font-size:12px}
+  select,input[type=text]{font:inherit;color:var(--fg);background:#1f2733;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  input[type=text]{width:100%;font-size:12px}
+
+  main{display:grid;grid-template-columns:220px 1fr 1fr;min-height:0}
+  main.离线{grid-template-columns:1fr 1fr}
+  #侧栏{display:flex;flex-direction:column;min-height:0;background:var(--side);border-right:1px solid var(--line)}
+  main.离线 #侧栏{display:none}
+  #侧栏 .pane-h{gap:6px}
+  #文件列表{flex:1;overflow:auto;padding:6px}
+  .项{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;cursor:pointer;color:#c8d2e2;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .项:hover{background:#1b2230}
+  .项.选中{background:#1e2a44;color:#fff}
+  .项 .dot{width:6px;height:6px;border-radius:50%;background:#3d93ff;flex:0 0 auto}
+  #侧栏底{padding:8px;border-top:1px solid var(--line);display:grid;gap:6px}
+
+  .pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .pane + .pane{border-left:1px solid var(--line)}
+  .pane-h{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--dim);font-size:12px;white-space:nowrap}
+  #当前文件{color:#c8d2e2}
+  textarea{flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;padding:14px 16px;
+    background:#12161e;color:#dbe2ee;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:13.5px;line-height:1.75;tab-size:2}
+  iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
+  footer{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--dim);overflow:hidden}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;margin-right:6px;flex:0 0 auto}
+  .dot.ok{background:var(--ok)} .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
+  #提示{color:var(--dim);cursor:default;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  #提示.可疑{cursor:pointer;text-decoration:underline dotted}
+  #提示.可疑:hover{color:#ffd48a}
+  @media (max-width:960px){
+    main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    main.离线{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+    #侧栏{display:none}
+    .pane + .pane{border-left:0;border-top:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">LNYE <b>原生</b> 编译器</div>
+    <div class="ver" id="版本">v0.0.0</div>
+    <select id="示例"><option value="">载入示例…</option></select>
+    <div class="sp"></div>
+    <button id="新建" title="清空并新建">新建</button>
+    <button id="保存" title="存到项目目录">保存</button>
+    <button id="格式化">整理缩进</button>
+    <button id="导出" class="primary">导出 HTML</button>
+  </header>
+  <main id="主区" class="离线">
+    <aside id="侧栏">
+      <div class="pane-h"><span>项目文件</span><span class="sp"></span><span id="计数">0</span></div>
+      <div id="文件列表"></div>
+      <div id="侧栏底">
+        <input type="text" id="文件名" placeholder="新文件名，如 首页.lnye">
+        <div style="display:flex;gap:6px">
+          <button class="mini" id="刷新" style="flex:1">刷新</button>
+          <button class="mini" id="新建2" style="flex:1">新建文件</button>
+        </div>
+        <div style="font-size:11px;color:var(--dim)" id="连库">本地项目模式</div>
+      </div>
+    </aside>
+    <div class="pane">
+      <div class="pane-h"><span>中文源码 .lnye</span><span id="当前文件"></span><span class="sp"></span><span id="行数">1 行</span></div>
+      <textarea id="代码" spellcheck="false"></textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-h"><span>实时预览</span><span class="sp"></span><span id="耗时"></span></div>
+      <iframe id="预览" title="预览"></iframe>
+    </div>
+  </main>
+  <footer>
+    <span><i class="dot" id="状态点"></i><span id="状态">就绪</span></span>
+    <span id="提示" title=""></span>
+  </footer>
+</div>
+
+<script>
+/* ===== 编译器内核（构建时自动内联 src/*.js，这里不用改） ===== */
+</script>
+<script>
+(function () {
+  const 码 = document.getElementById('代码');
+  const 预览 = document.getElementById('预览');
+  const 状态 = document.getElementById('状态');
+  const 状态点 = document.getElementById('状态点');
+  const 提示 = document.getElementById('提示');
+  const 耗时 = document.getElementById('耗时');
+  const 行数 = document.getElementById('行数');
+  const 主区 = document.getElementById('主区');
+  const 列表 = document.getElementById('文件列表');
+  const 文件名框 = document.getElementById('文件名');
+  const 当前文件标签 = document.getElementById('当前文件');
+  const 连库 = document.getElementById('连库');
+  const 版本号 = 'v__VERSION__';
+  document.getElementById('版本').textContent = 版本号;
+
+  const 示例表 = __示例__;
+
+  const 应用 = {
+    在线: false,
+    当前: null,        // 当前项目里的相对路径
+    错行: 0,
+    保存计时: null
+  };
+
+  function 设状态(类, 文) { 状态点.className = 'dot ' + 类; 状态.textContent = 文; }
+  function 提示文字(文) {
+    提示.textContent = 文 || '';
+    提示.title = 文 || '';
+    提示.className = 应用.错行 ? '可疑' : '';
+  }
+
+  /* ---------- 编译 ---------- */
+  function 编译() {
+    const 原文 = 码.value;
+    行数.textContent = 原文.split('\n').length + ' 行';
+    try {
+      const r = window.LNYE原生.编译原生(原文, { 文件: 应用.当前 || '在线编辑' });
+      预览.srcdoc = r.html;
+      应用.错行 = 0;
+      设状态(r.警告.length ? 'warn' : 'ok', r.警告.length ? ('编译通过，' + r.警告.length + ' 条提示') : '编译通过');
+      提示文字(r.警告.join('；'));
+      耗时.textContent = r.耗时 + 'ms · ' + r.统计.元素 + ' 个元素' + (r.统计.组件 ? ' · ' + r.统计.组件 + ' 次组件' : '');
+      if (应用.在线 && 应用.当前) 排保存();
+    } catch (e) {
+      设状态('err', '编译失败');
+      const 配 = /第\s*(\d+)\s*行/.exec(e.message);
+      应用.错行 = 配 ? Number(配[1]) : 0;
+      提示文字(e.message);
+      耗时.textContent = '';
+    }
+  }
+
+  let 计时 = null;
+  function 排编译() { clearTimeout(计时); 计时 = setTimeout(编译, 180); }
+
+  /* 点提示跳到出错那一行 */
+  function 跳行(n) {
+    if (!n) return;
+    const 行们 = 码.value.split('\n');
+    let 起 = 0;
+    for (let i = 0; i < n - 1 && i < 行们.length; i++) 起 += 行们[i].length + 1;
+    const 止 = 起 + (行们[n - 1] || '').length;
+    码.focus();
+    码.setSelectionRange(起, 止);
+    const 行高 = 13.5 * 1.75;
+    码.scrollTop = Math.max(0, (n - 1) * 行高 - 码.clientHeight / 2 + 行高);
+  }
+  提示.addEventListener('click', function () { if (应用.错行) 跳行(应用.错行); });
+
+  码.addEventListener('input', 排编译);
+  码.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = 码.selectionStart, t = 码.selectionEnd;
+      码.value = 码.value.slice(0, s) + '  ' + 码.value.slice(t);
+      码.selectionStart = 码.selectionEnd = s + 2;
+      排编译();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      存盘();
+    }
+  });
+
+  document.getElementById('格式化').addEventListener('click', function () {
+    码.value = 码.value.split('\n').map(function (l) { return l.replace(/\s+$/, ''); })
+      .join('\n').replace(/\n{3,}/g, '\n\n');
+    编译();
+    设状态('ok', '已整理');
+  });
+
+  document.getElementById('导出').addEventListener('click', function () {
+    try {
+      const r = window.LNYE原生.编译原生(码.value, { 文件: 应用.当前 || '在线编辑' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([r.html], { type: 'text/html;charset=utf-8' }));
+      a.download = (r.标题 || '页面').replace(/[\\/:*?"<>|]/g, '_') + '.html';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+      设状态('ok', '已导出 ' + a.download);
+    } catch (e) {
+      设状态('err', '导出失败：' + e.message);
+    }
+  });
+
+  /* ---------- 示例 ---------- */
+  const 选择 = document.getElementById('示例');
+  Object.keys(示例表).forEach(function (k) {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = k;
+    选择.appendChild(o);
+  });
+  选择.addEventListener('change', function () {
+    if (!选择.value) return;
+    码.value = 示例表[选择.value];
+    应用.当前 = null;
+    当前文件标签.textContent = '示例：' + 选择.value;
+    编译();
+  });
+
+  /* ---------- 后端：项目文件 ---------- */
+  function 接口(路, 参) {
+    return fetch(路, 参).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function 画列表(条目) {
+    列表.innerHTML = '';
+    document.getElementById('计数').textContent = 条目.length + ' 个';
+    条目.filter(function (x) { return !x.目录; }).forEach(function (x) {
+      const d = document.createElement('div');
+      d.className = '项' + (应用.当前 === x.名 ? ' 选中' : '');
+      d.title = x.名 + '（' + Math.max(1, Math.round(x.大小 / 1024)) + ' KB）';
+      const dot = document.createElement('i'); dot.className = 'dot';
+      const 文 = document.createElement('span'); 文.textContent = x.名;
+      d.appendChild(dot); d.appendChild(文);
+      d.addEventListener('click', function () { 打开(x.名); });
+      列表.appendChild(d);
+    });
+  }
+
+  function 刷新列表() {
+    if (!应用.在线) return;
+    接口('api/list?path=').then(function (j) {
+      if (j && j.ok) 画列表(j.条目 || []);
+    }).catch(function () { 连库.textContent = '后端没响应'; });
+  }
+
+  function 打开(名) {
+    接口('api/read?path=' + encodeURIComponent(名)).then(function (j) {
+      if (!j || !j.ok) throw new Error(j && j.错误 || '读不到');
+      码.value = j.内容;
+      应用.当前 = 名;
+      当前文件标签.textContent = 名;
+      编译();
+      刷新列表();
+    }).catch(function (e) { 设状态('err', '打开失败：' + e.message); });
+  }
+
+  function 存盘(静默) {
+    if (!应用.在线) { if (!静默) 设状态('warn', '离线模式：用「导出 HTML」或下载文件'); return; }
+    const 名 = 文件名框.value.trim() || 应用.当前 || '新页面.lnye';
+    const 带扩展 = /\.lnye$/i.test(名) ? 名 : 名 + '.lnye';
+    接口('api/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 带扩展, content: 码.value })
+    }).then(function (j) {
+      if (!j || !j.ok) throw new Error(j && j.错误 || '保存失败');
+      应用.当前 = 带扩展;
+      当前文件标签.textContent = 带扩展;
+      if (!静默) 设状态('ok', '已保存 ' + 带扩展);
+      刷新列表();
+    }).catch(function (e) { 设状态('err', '保存失败：' + e.message); });
+  }
+
+  function 排保存() {
+    clearTimeout(应用.保存计时);
+    应用.保存计时 = setTimeout(function () { if (应用.当前) 存盘(true); }, 1200);
+  }
+
+  document.getElementById('保存').addEventListener('click', function () { 存盘(false); });
+  document.getElementById('刷新').addEventListener('click', 刷新列表);
+  function 新建() {
+    码.value = '<页面>\n  内边距 = 24\n  <标题> { 文字 = "新页面" }\n</页面>';
+    应用.当前 = null;
+    当前文件标签.textContent = '未保存的新文件';
+    编译();
+  }
+  document.getElementById('新建').addEventListener('click', 新建);
+  document.getElementById('新建2').addEventListener('click', 新建);
+
+  /* ---------- 启动 ---------- */
+  function 启动() {
+    // 双击打开的本地文件没有后端，别去发请求（file:// 下 fetch 会刷一条 CORS 报错）
+    if (location.protocol === 'file:') {
+      应用.在线 = false;
+      主区.classList.add('离线');
+      连库.textContent = '离线单文件模式';
+      return;
+    }
+    接口('api/info').then(function (j) {
+      if (!j || !j.ok) throw new Error('offline');
+      应用.在线 = true;
+      主区.classList.remove('离线');
+      连库.textContent = '项目：' + (j.项目目录 || '').split('/').pop();
+      刷新列表();
+    }).catch(function () {
+      应用.在线 = false;
+      主区.classList.add('离线');
+      连库.textContent = '离线单文件模式';
+    });
+  }
+
+  码.value = 示例表['组件页面'] || 示例表['个人主页'] || '';
+  编译();
+  启动();
+})();
+</script>
+</body>
+</html>

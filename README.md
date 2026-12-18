@@ -12,16 +12,17 @@
 | 产品线 | 版本号 | 是什么 | 在哪 / 怎么下载 |
 | --- | --- | --- | --- |
 | **① 主板块：LNYE 玲语言编译器**（网页版 / Electron 桌面版 / 安卓主 App） | **v0.9.6（GitHub Latest 稳定版）** | 用中文写页面 / 接口，编译成 HTML + CSS + JS 与零依赖 Node 服务；安卓是 WebView 壳主 App（包名 `com.lain.lnye`，versionName 0.9.6） | [Release `v0.9.6`](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)（单文件网页 + 安卓 APK）；完整源码冻结在 tag `v0.9.6`，旧安卓工程在 [`安卓/`](安卓/) |
-| **② 鸿蒙子版块：LNYE 鸿蒙编译器**（ArkTS / ArkUI / DevEco / HAP） | **v1.0.x（独立版本线，最新 `harmony-v1.0.13`，Pre-release）** | 同一份 `.lnye` 编成鸿蒙原生 ArkTS / ArkUI 工程，含 DevEco 工程、鸿蒙安卓导出 App（包名 `com.lain.lnye.harmony`）与可选云同步 | 全部内容在 [`HarmonyOS/`](HarmonyOS/README.md)；Release 用 `harmony-v1.0.x` tag，见 [Releases 列表](https://github.com/zh435/lnye-language/releases) |
+| **② 鸿蒙子版块：LNYE 鸿蒙编译器**（ArkTS / ArkUI / DevEco / HAP） | **v1.0.x（独立版本线，最新 `harmony-v1.0.15`，Pre-release）** | 同一份 `.lnye` 编成鸿蒙原生 ArkTS / ArkUI 工程，含 DevEco 工程、鸿蒙安卓导出 App（包名 `com.lain.lnye.harmony`）与可选云同步 | 全部内容在 [`HarmonyOS/`](HarmonyOS/README.md)；Release 用 `harmony-v1.0.x` tag，见 [Releases 列表](https://github.com/zh435/lnye-language/releases) |
 | **③ 独立语言子版块：玲语言 · 独立版（LNYE Language）**（自研编译器 + 栈式虚拟机） | **v1.1.0（独立版本线，tag `lang-v1.1.0`，Pre-release）** | 一门独立的中文编程语言：词法→语法/AST→字节码→栈式 VM + 中文标准库（文件 / 内存 / 网络 / 系统 / 界面），`.ly` 编译成自己的 `.lyc` 字节码、由自带虚拟机执行，**不依赖鸿蒙、不转译 ArkTS**；含 LNYE Studio IDE、Kotlin Compose 安卓原生 IDE 与三端 POC | 全部内容在 [`独立语言/`](独立语言/README.md)；Release 用 `lang-v1.1.x` tag，见 [Releases 列表](https://github.com/zh435/lnye-language/releases) |
+| **④ 原生 Web 线：LNYE 原生编译器**（HTML / CSS / JS + Node） | **v1.0.0（独立版本线，`native-v1.0.x`，源码快照，暂未发 Release）** | 重新自研的词法 / 语法 / 代码生成，中文写界面直接产出原生 HTML / CSS / JS 与零依赖 Node 后端，不依赖框架、不转译 ArkTS | 全部内容在 [`原生Web/`](原生Web/README.md)；Release 预留 `native-v1.0.x` tag，见 [Releases 列表](https://github.com/zh435/lnye-language/releases) |
 
 **务必注意：**
 
-- **主板块的版本是 `v0.9.6`，不是 `v1.0.13`，也不是 `v1.1.0`。** `harmony-v1.0.x` 是**鸿蒙子版块自己的版本号**、`lang-v1.1.x` 是**独立语言子版块自己的版本号**，它们和主板块 `v0.9.x` 是各自独立的版本线，**都不是**主编译器从 0.9.6 升级到了 1.0.13 / 1.1.0。
+- **主板块的版本是 `v0.9.6`，不是 `v1.0.15`、`v1.1.0`，也不是 `native-v1.0.0`。** 四条线各有独立号段：`harmony-v1.0.x` 是鸿蒙线、`lang-v1.1.x` 是独立语言线、`native-v1.0.x` 是原生 Web 线，它们和主板块 `v0.9.x` 互不占用，**都不是**主编译器从 0.9.6 升级到了 1.0.15 / 1.1.0 / 1.0.0。
 - 想下载**原来的网页版 / 安卓主 App**：去 [Release v0.9.6](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)，资产为 `LNYE-Compiler-v0.9.6-single-file.html`（双击即用的单文件网页）和 `LNYE-Compiler-v0.9.6.apk`（旧主 App，同签名可覆盖安装）。
 - 想做**鸿蒙 / HarmonyOS NEXT / DevEco Studio / HAP**：进 [`HarmonyOS/`](HarmonyOS/README.md) 子版块，那里有独立使用文档、DevEco 工程和 `harmony-v1.0.x` 安装包；鸿蒙 Release 标记为 **Pre-release**，**不占用主板块的 Latest**。
 - 想玩**独立的中文编程语言「玲语言 · 独立版」**（自研编译器 + 字节码虚拟机，`.ly`→`.lyc`，不依赖鸿蒙 / ArkTS）：进 [`独立语言/`](独立语言/README.md) 子版块，那里有完整语言手册、111 项测试、LNYE Studio IDE、Kotlin Compose 安卓原生 IDE 与三端 POC；Release 用 `lang-v1.1.x` tag，同样标记为 **Pre-release**，**不占用主板块的 Latest**。
-- **关于当前 `main` 分支代码**：`main` 根目录的 `核心.js` / `编辑器.html` / `LNYE编译器.html`（以及 `桌面版/` 内的单文件）目前是**鸿蒙编译器**的开发主线（v1.0.13；自 v1.0.2 起网页后端已从主线移除）。**网页版 v0.9.6 的完整源码冻结在 `v0.9.6` tag / Release**——要看或改网页版，请 `git checkout v0.9.6`，或直接用 v0.9.6 Release 里的单文件 HTML / APK；旧安卓主 App 源码另存于 [`安卓/`](安卓/)。
+- **关于当前 `main` 分支代码**：`main` 根目录的 `核心.js` / `编辑器.html` / `LNYE编译器.html`（以及 `桌面版/` 内的单文件）目前是**鸿蒙编译器**的开发主线（v1.0.15；自 v1.0.2 起网页后端已从主线移除）。**网页版 v0.9.6 的完整源码冻结在 `v0.9.6` tag / Release**——要看或改网页版，请 `git checkout v0.9.6`，或直接用 v0.9.6 Release 里的单文件 HTML / APK；旧安卓主 App 源码另存于 [`安卓/`](安卓/)。
 
 > 下面「一～九」是**主板块 v0.9.6 稳定版**的完整使用文档（语法、用法、限制、版本记录、文件说明）。鸿蒙子版块的文档在 [`HarmonyOS/README.md`](HarmonyOS/README.md)，独立语言子版块的文档在 [`独立语言/README.md`](独立语言/README.md)，根 README 不再重复这两个子版块的更新日志。
 
@@ -343,7 +344,7 @@ node 服务.js
 2. 没有数组、函数定义、对象嵌套（后端 `返回 = { }` 只支持一层）。
 3. 同一个元素重复写 `文字`/`内容`，**后者覆盖前者**，暂不支持 `内容 +=` 追加；多段文字请拆成多个子元素或多个卡片。
 4. 接口暂不支持路径参数（`/api/user/:id`）、Cookie、数据库。
-5. （v0.9.6 当时）后端只生成 Node 版本，还没有 ArkTS / 鸿蒙那一支。**鸿蒙 ArkTS / HAP 生成已在独立的[鸿蒙子版块 `HarmonyOS/`](HarmonyOS/README.md)落地（独立版本线 v1.0.x，最新 `harmony-v1.0.13`），与主板块版本号互不影响。**
+5. （v0.9.6 当时）后端只生成 Node 版本，还没有 ArkTS / 鸿蒙那一支。**鸿蒙 ArkTS / HAP 生成已在独立的[鸿蒙子版块 `HarmonyOS/`](HarmonyOS/README.md)落地（独立版本线 v1.0.x，最新 `harmony-v1.0.15`），与主板块版本号互不影响。**
 6. APK 是 WebView 壳：能通过 SAF 读写**你授权的文件夹**、管理多项目，但手机里仍不能跑 Node 后端（后端要回电脑 `node 服务.js`）；纯血鸿蒙 HarmonyOS NEXT 不能装 APK（需要 HAP，后续做）。**鸿蒙原生工程 / HAP 已由[鸿蒙子版块](HarmonyOS/README.md)提供 DevEco 工程与手机端导出 App（`com.lain.lnye.harmony`）；注意该鸿蒙 App 同样是安卓 WebView 壳，用来在安卓手机上导出鸿蒙工程，本身不是 HAP。**
 7. `css {}` / `js {}` 块目前只支持写在顶层；块内花括号配对按字符串/注释识别，特别复杂的 JS 建议拆独立文件。
 
@@ -372,7 +373,7 @@ node 服务.js
 
 - 数组 + `遍历 列表 用 项`、函数、`内容 +=` 追加、样式块继承
 - 接口路径参数、请求体解析、JSON 返回自动识别
-- ~~ArkTS / HAP 生成器（同一份 `.lnye` 出鸿蒙页面）~~ **已在[鸿蒙子版块 `HarmonyOS/`](HarmonyOS/README.md)落地，作为独立版本线 v1.0.x 维护（最新 `harmony-v1.0.13`），不再属于主板块 v0.9.x 的规划。**
+- ~~ArkTS / HAP 生成器（同一份 `.lnye` 出鸿蒙页面）~~ **已在[鸿蒙子版块 `HarmonyOS/`](HarmonyOS/README.md)落地，作为独立版本线 v1.0.x 维护（最新 `harmony-v1.0.15`），不再属于主板块 v0.9.x 的规划。**
 - VSCode 语法高亮插件
 - 真桌面 IDE（Electron，文件树、多标签、调试）
 
@@ -426,21 +427,33 @@ lnye-language/
 鸿蒙编译器是与主板块**版本号独立**的子产品线，全部内容集中在 [`HarmonyOS/`](HarmonyOS/README.md)，本根 README 不再重复其更新日志与能力清单：
 
 - [`HarmonyOS/DevEco-Project/`](HarmonyOS/DevEco-Project/README.md)：可直接用 DevEco Studio 打开的完整 ArkTS / ArkUI 工程（20 个文件，可构建 HAP）。
-- [`HarmonyOS/Compiler-App/`](HarmonyOS/Compiler-App/README.md)：「LNYE 鸿蒙编译器」安卓导出 App 源码（包名 `com.lain.lnye.harmony`，v1.0.13 / versionCode 18，独立签名，与旧主 App `com.lain.lnye` 可同时安装、互不覆盖）。
+- [`HarmonyOS/Compiler-App/`](HarmonyOS/Compiler-App/README.md)：「LNYE 鸿蒙编译器」安卓导出 App 源码（包名 `com.lain.lnye.harmony`，v1.0.15 / versionCode 22，独立签名，与旧主 App `com.lain.lnye` 可同时安装、互不覆盖）。
 - [`HarmonyOS/云端服务/`](HarmonyOS/云端服务/README.md)：可选的零依赖 Node 账号 / 文件云同步服务。
 - [`HarmonyOS/tools/`](HarmonyOS/tools/)：鸿蒙工程生成器 CLI 与 153 项 Node 无头测试。
 
-鸿蒙版 Release 统一使用 `harmony-v1.0.x` tag（当前最新 [`harmony-v1.0.13`](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.13)），在 Releases 列表中标记为 **Pre-release**，**不占用主板块的 Latest**；主板块 Latest 始终是 [`v0.9.6`](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)。
+鸿蒙版 Release 统一使用 `harmony-v1.0.x` tag（当前最新 [`harmony-v1.0.15`](https://github.com/zh435/lnye-language/releases/tag/harmony-v1.0.15)），在 Releases 列表中标记为 **Pre-release**，**不占用主板块的 Latest**；主板块 Latest 始终是 [`v0.9.6`](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)。
 
 ---
 
 ## 十一、独立语言子版块（独立编程语言，lang-v1.1.x）
 
-「玲语言 · 独立版（LNYE Language）」是与主板块、鸿蒙子版块**平级的第三条产品线**，全部内容集中在 [`独立语言/`](独立语言/README.md)，本根 README 不重复其语言手册与更新日志：
+「玲语言 · 独立版（LNYE Language）」是与主板块、鸿蒙子版块、原生 Web 线**平级的产品线**，全部内容集中在 [`独立语言/`](独立语言/README.md)，本根 README 不重复其语言手册与更新日志：
 
 - [`独立语言/玲语言.js`](独立语言/玲语言.js) 与 [`独立语言/src/`](独立语言/src/)：自研中文编译器（词法 → 语法/AST → 字节码）+ 栈式虚拟机 + 中文标准库（文件 / 内存 / 网络 / 系统 / 界面），`.ly` → `.lyc`，零第三方依赖。
 - [`独立语言/测试.js`](独立语言/测试.js)：**111 项自动化测试全部通过**；[`独立语言/语言手册.md`](独立语言/语言手册.md) 是完整语法与标准库 API 手册。
 - [`独立语言/玲语言编译器IDE.html`](独立语言/玲语言编译器IDE.html)：LNYE Studio 自包含单文件 IDE（浏览器直接打开），工程源码在 [`独立语言/IDE/`](独立语言/IDE/)。
-- [`独立语言/安卓原生版/`](独立语言/安卓原生版/)：Kotlin + Jetpack Compose 原生 Android IDE（内置解释器内核，实验性，签名与 `local.properties` 不入库）；[`独立语言/原生三端POC/`](独立语言/原生三端POC/)：网页 WASM / Windows EXE / Android APK 三端可行性验证（实验性）。
+- [`独立语言/安卓原生版/`](独立语言/安卓原生版/)：Kotlin + Jetpack Compose 原生 Android IDE（v1.3.10 快照，内置解释器内核，实验性；签名与 `local.properties` 不入库，口令走环境变量）；[`独立语言/原生三端POC/`](独立语言/原生三端POC/)：网页 WASM / Windows EXE / Android APK 三端可行性验证（实验性）。
 
 独立语言 Release 统一使用 `lang-v1.1.x` tag（当前最新 [`lang-v1.1.0`](https://github.com/zh435/lnye-language/releases/tag/lang-v1.1.0)），在 Releases 列表中标记为 **Pre-release**，**不占用主板块的 Latest**；主板块 Latest 始终是 [`v0.9.6`](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)。
+
+---
+
+## 十二、原生 Web 线（独立产品线，native-v1.0.x）
+
+原生 Web 编译器是与主板块、鸿蒙、独立语言**平级的第四条产品线**，全部内容集中在 [`原生Web/`](原生Web/README.md)：
+
+- [`原生Web/原生.js`](原生Web/原生.js) 与 [`原生Web/src/`](原生Web/src/)：自研词法 / 语法分析 + 代码生成（HTML/CSS/JS），零第三方依赖；Node 标准库后端在 [`原生Web/后端/server.js`](原生Web/后端/server.js)。
+- [`原生Web/测试.js`](原生Web/测试.js)：**90 项自动化测试全部通过**；[`原生Web/语言手册.md`](原生Web/语言手册.md) 是完整语法与属性手册。
+- [`原生Web/原生编译器.html`](原生Web/原生编译器.html)：离线单文件编辑器（浏览器直接打开）。
+
+原生 Web 线 Release 预留 `native-v1.0.x` tag（当前为 main 源码快照，尚未单独发 Release）；后续如发布同样标记为 **Pre-release**，**不占用主板块的 Latest**；主板块 Latest 始终是 [`v0.9.6`](https://github.com/zh435/lnye-language/releases/tag/v0.9.6)。

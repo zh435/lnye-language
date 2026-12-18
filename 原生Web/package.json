@@ -1,0 +1,15 @@
+{
+  "name": "lnye-native",
+  "version": "1.0.0",
+  "description": "LNYE 原生编译器（native-v1.0.x 线）：中文写界面，直接产出原生 HTML/CSS/JS",
+  "main": "原生.js",
+  "bin": {
+    "lnye": "原生.js"
+  },
+  "scripts": {
+    "测试": "node 测试.js",
+    "构建": "node 构建.js",
+    "服务": "node 原生.js 服务"
+  },
+  "license": "MIT"
+}
