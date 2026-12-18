@@ -8,7 +8,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { 编译鸿蒙 } = require('../../核心.js');
+const { 编译鸿蒙 } = require('../web/核心.js');
 
 const 参数 = process.argv.slice(2);
 if (!参数.length) {

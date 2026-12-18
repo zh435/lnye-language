@@ -23,13 +23,13 @@ Compiler-App/
     └── 资源路径.java              # 预览虚拟域名 URL 规范化 / MIME 猜测
 ```
 
-构建时脚本会从**仓库根目录**复制 `核心.js` → `assets/core.js`、`编辑器.html`（把 `src="核心.js"` 改成 `src="core.js"`）→ `assets/editor.html`。前端的唯一数据源是仓库根的这两个文件，本目录不重复存放前端。
+构建时脚本会从上级 [`web/`](../web/) 目录复制 `核心.js` → `assets/core.js`、`编辑器.html`（把 `src="核心.js"` 改成 `src="core.js"`）→ `assets/editor.html`。前端的唯一数据源是 `web/` 目录这两个文件，本目录不重复存放前端。
 
 ## 构建环境
 
 - JDK 17（`javac --release 8`）
 - Android SDK：build-tools `34.0.0`（`aapt2` / `d8` / `zipalign` / `apksigner`）+ platforms `android-34`
-- 不需要 Node（前端已在仓库根，脚本只做复制与打包）
+- 不需要 Node（前端已在上级 `web/` 目录，脚本只做复制与打包）
 
 工具路径默认按 `$HOME/android-sdk/...`、`$HOME/tools/jdk17/...` 推断，可用环境变量覆盖：`ANDROID_BUILD_TOOLS`、`ANDROID_JAR`、`JAVAC`、`KEYTOOL`。
 

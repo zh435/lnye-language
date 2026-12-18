@@ -6,7 +6,7 @@
 # 在手机上把同一份中文 .lnye 代码编译成鸿蒙 ArkTS/ArkUI 工程，并导出 DevEco 工程 zip。
 # 它与主「LNYE 编译器」(com.lain.lnye) 包名不同、签名不同，可同时安装。
 #
-# 用法（在本目录或仓库根目录均可）：
+# 用法（在本目录 HarmonyOS/Compiler-App 运行；前端从上级 web/ 目录取用）：
 #   1) 准备 Android SDK（build-tools 34.0.0 + platforms/android-34）与 JDK 17
 #   2) 准备签名 keystore（生成方法见同目录 README.md），通过环境变量传入：
 #        export HARMONY_KEYSTORE=/path/to/lnye-harmony.keystore
@@ -45,15 +45,15 @@ done
 
 # ---- 目录定位 ----
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# 仓库根：HarmonyOS/Compiler-App -> 上两级
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# 前端内核在 HarmonyOS/web/（编辑器.html + 核心.js）
+WEB="$(cd "$SCRIPT_DIR/../web" && pwd)"
 BUILD="$SCRIPT_DIR/build"
 mkdir -p "$BUILD/assets" "$BUILD/classes" "$BUILD/out"
 
-echo "== 同步最新前端（仓库根 核心.js + 编辑器.html）到 assets =="
-cp "$ROOT/核心.js" "$BUILD/assets/core.js"
+echo "== 同步最新前端（web/ 核心.js + 编辑器.html）到 assets =="
+cp "$WEB/核心.js" "$BUILD/assets/core.js"
 # 编辑器.html 里以 <script src="核心.js"> 引用，打进 APK 时改名为 core.js
-sed 's#src="核心.js"#src="core.js"#' "$ROOT/编辑器.html" > "$BUILD/assets/editor.html"
+sed 's#src="核心.js"#src="core.js"#' "$WEB/编辑器.html" > "$BUILD/assets/editor.html"
 echo "  assets/core.js $(wc -c < "$BUILD/assets/core.js") B；assets/editor.html $(wc -c < "$BUILD/assets/editor.html") B"
 
 echo "== 1/8 清理旧产物 =="

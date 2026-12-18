@@ -103,10 +103,9 @@ function 校名(名) {
 
 const 页面候选 = [
   path.join(根, 'index.html'),
-  path.join(根, '..', '..', 'LNYE编译器.html'),        // 仓库根单文件网页（核心已内联）
-  path.join(根, '..', '..', 'LNYE编译器-单文件.html'),  // 兼容旧命名
-  path.join(根, '..', '..', '编辑器.html'),            // 兜底：源码版编辑器（需同目录 核心.js）
-  path.join(根, '..', 'LNYE编译器.html')               // 兼容：服务若放在 HarmonyOS/ 同级目录
+  path.join(根, '..', 'web', 'LNYE编译器.html'),        // web/ 单文件网页（核心已内联）
+  path.join(根, '..', 'web', 'LNYE编译器-单文件.html'),  // 兼容旧命名
+  path.join(根, '..', 'web', '编辑器.html')             // 兜底：源码版编辑器（需同目录 核心.js）
 ];
 
 const 服务器 = http.createServer(async (req, res) => {

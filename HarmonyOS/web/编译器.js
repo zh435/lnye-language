@@ -15,7 +15,7 @@ const path = require('path');
 const { 编译鸿蒙, 编译错误 } = require('./核心.js');
 
 function 主程序() {
-  const 源码路径 = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, 'HarmonyOS', 'tools', '示例.lnye');
+  const 源码路径 = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '..', 'tools', '示例.lnye');
   if (!fs.existsSync(源码路径)) { console.error(`找不到源码文件：${源码路径}`); process.exit(1); }
   const 基名 = path.basename(源码路径, '.lnye');
   const 输出目录 = path.resolve(process.argv[3] || ('./鸿蒙工程_' + 基名));

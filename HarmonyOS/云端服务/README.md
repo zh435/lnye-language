@@ -3,7 +3,7 @@
 给 LNYE 鸿蒙编译器提供「账号 + 同账号多设备互通文件」。
 **零依赖**，只要装了 Node.js（14 以上）就能跑，不需要 npm install。
 
-> 开源仓库内路径为 `HarmonyOS/云端服务/`。服务启动后会自动挂载**仓库根目录**的单文件编辑器 `../../LNYE编译器.html`（核心已内联），一个命令跑起整站。
+> 开源仓库内路径为 `HarmonyOS/云端服务/`。服务启动后会自动挂载 [`../web/LNYE编译器.html`](../web/LNYE编译器.html)（`web/` 目录下核心已内联的单文件编辑器），一个命令跑起整站。
 
 ## 一、启动
 
@@ -17,7 +17,7 @@ Windows 双击 `启动.bat`，macOS / Linux 跑 `bash 启动.sh`。
 
 启动后：
 
-- 本机打开 <http://localhost:8080/>（会自动挂载仓库根目录里的单文件网页）
+- 本机打开 <http://localhost:8080/>（会自动挂载 `web/` 目录里的单文件网页）
 - 手机和电脑连**同一个 Wi-Fi**，手机浏览器 / App 里地址填 `http://电脑局域网IP:8080`
   （Windows 用 `ipconfig` 看 IPv4，macOS/Linux 用 `ifconfig` 或 `ip addr`）
 

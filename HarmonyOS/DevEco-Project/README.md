@@ -54,7 +54,7 @@ DevEco-Project/
 
 ## 三、怎么改界面 / 重新生成
 
-`entry/src/main/ets/pages/Index.ets` 是**生成产物**，直接手改会在下次生成时被覆盖。正确做法是改 `.lnye` 源码后，在**仓库根目录**重新生成：
+`entry/src/main/ets/pages/Index.ets` 是**生成产物**，直接手改会在下次生成时被覆盖。正确做法是改 `.lnye` 源码后，用下面的命令重新生成：
 
 ```bash
 node HarmonyOS/tools/构建鸿蒙工程.js HarmonyOS/tools/示例.lnye HarmonyOS/DevEco-Project "玲音 Demo" Index
@@ -62,10 +62,10 @@ node HarmonyOS/tools/构建鸿蒙工程.js HarmonyOS/tools/示例.lnye HarmonyOS
 
 参数依次为：输入 `.lnye`、输出工程目录、应用名、页面名。生成器会把完整工程（ArkTS、配置、图标、图片 / 占位图、说明，共 **19 个生成文件**）写入输出目录；它不生成也不删除本手写 `README.md`，若输出到本目录，README 会保留。
 
-也可以在 Node 里直接调用编译器核心（在仓库根目录）：
+也可以在 Node 里直接调用编译器核心（核心在 [`../web/核心.js`](../web/核心.js)）：
 
 ```js
-const { 编译鸿蒙 } = require('./核心.js');
+const { 编译鸿蒙 } = require('../../web/核心.js');
 const fs = require('fs');
 const r = 编译鸿蒙(fs.readFileSync('HarmonyOS/tools/示例.lnye', 'utf8'), {
   应用名: '玲音 Demo', 页面名: 'Index',
@@ -73,7 +73,7 @@ const r = 编译鸿蒙(fs.readFileSync('HarmonyOS/tools/示例.lnye', 'utf8'), {
 // r.ets 是 ArkTS 页面代码；r.文件 是整个工程的 [{路径, 文本|base64}]
 ```
 
-跑生成器测试（在仓库根目录）：
+跑生成器测试：
 
 ```bash
 node HarmonyOS/tools/鸿蒙生成测试.js

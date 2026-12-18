@@ -4,7 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const 核心 = require(path.join(__dirname, '..', '..', '核心.js'));
+const 核心 = require(path.join(__dirname, '..', 'web', '核心.js'));
 const { 编译鸿蒙 } = 核心;
 
 let 通过 = 0;

@@ -1,6 +1,6 @@
-/* 把 编辑器.html + 核心.js 内联成单文件网页（v0.8）
+/* 把 编辑器.html + 核心.js 内联成单文件网页
    用法：node 构建单文件.js
-   产物：02/LNYE编译器.html 与 交付根/LNYE编译器-单文件.html */
+   产物：同目录 LNYE编译器.html（核心已内联，双击即用） */
 const fs = require('fs');
 const path = require('path');
 const ROOT = __dirname;
@@ -22,8 +22,5 @@ html = html.split(tag).join(inline);
 
 const out1 = path.join(ROOT, 'LNYE编译器.html');
 fs.writeFileSync(out1, html);
-const out2 = path.join(ROOT, '..', 'LNYE编译器-单文件.html');
-fs.writeFileSync(out2, html);
 
 console.log('✓ 单文件网页已生成：' + out1 + '（' + Buffer.byteLength(html) + ' 字节）');
-console.log('✓ 交付副本：' + out2);

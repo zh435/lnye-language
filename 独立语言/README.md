@@ -9,17 +9,18 @@
 
 ---
 
-## 一、三条版本线，别搞混
+## 一、四条版本线，别搞混
 
-本仓库同时维护三条相互独立的线，版本号、Release 标签、发布状态都分开：
+本仓库同时维护四条相互独立的线，版本号、Release 标签、发布状态都分开：
 
 | 线 | 目录 | 版本 / 标签 | 发布状态 | 本质 |
 | --- | --- | --- | --- | --- |
-| 主板块（网页版 / Electron / 安卓主 App） | 仓库根目录 | `v0.9.6` | **Latest 正式版** | 中文写界面/逻辑 → 编译为 HTML/CSS/JS 与零依赖 Node 服务 |
+| 历史主板块（网页版 / Electron / 安卓主 App） | 已冻结在 tag `v0.9.6` | `v0.9.6` | **Latest 正式版** | 中文写界面/逻辑 → 编译为 HTML/CSS/JS 与零依赖 Node 服务 |
 | 鸿蒙编译器 | [`HarmonyOS/`](../HarmonyOS/README.md) | `harmony-v1.0.x` | Pre-release | 中文写界面 → 转译 ArkTS/ArkUI，生成 DevEco HAP 工程 |
 | **玲语言 · 独立版（本目录）** | **`独立语言/`** | **`lang-v1.1.x`** | **Pre-release** | **独立编程语言：词法→语法/AST→字节码→栈式 VM + 中文标准库，`.ly`→`.lyc`** |
+| 原生 Web 编译器 | [`原生Web/`](../原生Web/README.md) | `native-v1.0.x` | 源码快照 | 自研词法 / 语法 / 代码生成，产出原生 HTML/CSS/JS 与 Node 后端 |
 
-> 主板块的 Latest 始终是稳定版 **v0.9.6**；鸿蒙线与独立语言线的 Release 均为 **Pre-release**，不占用 Latest，避免使用者把三条线的版本混为一谈。
+> 主板块的 Latest 始终是稳定版 **v0.9.6**；鸿蒙线、独立语言线与原生 Web 线的 Release 均为 **Pre-release**，不占用 Latest，避免使用者把四条线的版本混为一谈。
 
 ---
 

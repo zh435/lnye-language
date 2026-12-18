@@ -4,17 +4,12 @@
 *.p12
 *.idsig
 *.apk
-安卓/build/out/
-安卓/build/classes/
-安卓/build/assets/
-安卓/build/res.zip
-安卓/build/LNYE编译器.apk
 
 # ===== 桌面版 / Electron =====
-桌面版/node_modules/
-桌面版/dist/
-桌面版/out/
-桌面版/release/
+HarmonyOS/桌面版/node_modules/
+HarmonyOS/桌面版/dist/
+HarmonyOS/桌面版/out/
+HarmonyOS/桌面版/release/
 
 # ===== Node =====
 node_modules/
