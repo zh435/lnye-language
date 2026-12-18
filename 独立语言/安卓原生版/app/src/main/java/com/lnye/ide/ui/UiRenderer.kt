@@ -2,6 +2,7 @@ package com.lnye.ide.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,18 +14,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.lnye.ide.lang.ArrV
 import com.lnye.ide.lang.MapV
 import com.lnye.ide.lang.StrV
@@ -92,7 +103,7 @@ fun UiRenderer(ui: MapV, p: Palette, modifier: Modifier = Modifier, onEvent: (St
 }
 
 @Composable
-private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, String) -> Unit, isRoot: Boolean) {
+private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, String) -> Unit, isRoot: Boolean, parentW: Float = -1f, parentH: Float = -1f) {
     val attrs = (block.map["属性"] as? MapV)?.map ?: emptyMap()
     fun a(key: String): String? = (attrs[key] as? StrV)?.v
     val name = (block.map["名"] as? StrV)?.v ?: ""
@@ -102,6 +113,7 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
     if (display == "隐藏" || display == "none") return
 
     val text = a("文字") ?: a("内容") ?: a("文本") ?: ""
+    val imageSrc = (a("图片") ?: a("图像") ?: a("图片地址"))?.trim().orEmpty()
     val pos = (a("位置") ?: a("定位") ?: a("定位方式"))?.trim() ?: ""
     val isAbs = pos == "绝对" || pos == "absolute"
     val isFixed = pos == "固定" || pos == "fixed"
@@ -142,9 +154,29 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
 
     val boundClick = remember(ui, name) { name.isNotEmpty() && UiRuntime.hasBoundEvent(ui, name) }
 
+    val leftV = parsePx(a("左") ?: a("左边"))
+    val rightV = parsePx(a("右") ?: a("右边"))
+    val topV = parsePx(a("上") ?: a("上边"))
+    val bottomV = parsePx(a("下") ?: a("下边"))
+    var selfW by remember { mutableStateOf(0) }
+    var selfH by remember { mutableStateOf(0) }
+    val density = LocalDensity.current.density
     var m: Modifier = Modifier
-    if (isRoot) m = m.offset(x = (parsePx(a("左")) ?: 0f).dp, y = (parsePx(a("上")) ?: 0f).dp)
-    else if (isAbs) m = m.offset(x = ((parsePx(a("左")) ?: 0f) - (if (parsePx(a("右")) != null && w == null) 0f else 0f)).dp, y = (parsePx(a("上")) ?: 0f).dp)
+    if (isRoot) {
+        m = m.offset(x = (leftV ?: 0f).dp, y = (topV ?: 0f).dp)
+    } else if (isAbs) {
+        val x = when {
+            leftV != null -> leftV
+            rightV != null && parentW > 0f -> (parentW - rightV - (w ?: 0f)).coerceAtLeast(0f)
+            else -> 0f
+        }
+        val y = when {
+            topV != null -> topV
+            bottomV != null && parentH > 0f -> (parentH - bottomV - (h ?: 0f)).coerceAtLeast(0f)
+            else -> 0f
+        }
+        m = m.offset(x = x.dp, y = y.dp)
+    }
     if (w != null) m = m.width(w.dp)
     if (h != null) m = m.height(h.dp)
     if (radius > 0f) m = m.clip(RoundedCornerShape(radius.dp))
@@ -161,7 +193,16 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
     val flowChildren = children.filter { !isAbsChild(it) }
     val absChildren = children.filter { isAbsChild(it) }
 
-    Box(modifier = m, contentAlignment = boxAlign) {
+    val childParentW = w ?: (if (selfW > 0) selfW / density else parentW)
+    val childParentH = h ?: (if (selfH > 0) selfH / density else parentH)
+
+    Box(modifier = m.onSizeChanged { size ->
+        if (selfW != size.width) selfW = size.width
+        if (selfH != size.height) selfH = size.height
+    }, contentAlignment = boxAlign) {
+        if (imageSrc.isNotEmpty()) {
+            UiImage(imageSrc, a("裁剪") ?: a("填充"), Modifier.fillMaxSize())
+        }
         if (text.isNotEmpty()) {
             Text(
                 text = text,
@@ -175,9 +216,9 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
         }
         // 子块：普通流按 Column 竖排，位置=绝对的用 offset 叠在父盒子上
         if (flowChildren.isNotEmpty()) {
-            androidx.compose.foundation.layout.Column { for (c in flowChildren) BlockView(ui, c, p, onEvent, isRoot = false) }
+            androidx.compose.foundation.layout.Column { for (c in flowChildren) BlockView(ui, c, p, onEvent, isRoot = false, parentW = childParentW, parentH = childParentH) }
         }
-        for (c in absChildren) BlockView(ui, c, p, onEvent, isRoot = false)
+        for (c in absChildren) BlockView(ui, c, p, onEvent, isRoot = false, parentW = childParentW, parentH = childParentH)
     }
 }
 
@@ -185,4 +226,35 @@ private fun isAbsChild(c: MapV): Boolean {
     val attrs = (c.map["属性"] as? MapV)?.map ?: return false
     val pos = ((attrs["位置"] ?: attrs["定位"]) as? StrV)?.v?.trim() ?: return false
     return pos == "绝对" || pos == "absolute"
+}
+
+/* 图片盒子：支持 相对路径（工作区）/ 绝对路径 / assets / http(s) 网址。
+   网址走后台线程下载，失败时显示一个占位提示，不崩界面。 */
+@Composable
+private fun UiImage(src: String, scaleRaw: String?, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val scale = when {
+        scaleRaw == null -> ContentScale.Crop
+        scaleRaw.contains("contain", true) || scaleRaw.contains("完整") || scaleRaw.contains("适应") -> ContentScale.Fit
+        scaleRaw.contains("fill", true) || scaleRaw.contains("拉伸") -> ContentScale.FillBounds
+        else -> ContentScale.Crop
+    }
+    var bmp by remember(src) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(src) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(src) {
+        bmp = null; failed = false
+        // 解码/下载必须离开主线程：网络在主线程会直接抛 NetworkOnMainThreadException
+        val b = withContext(Dispatchers.IO) {
+            try { ImageLoader.load(ctx, src) } catch (e: Throwable) { null }
+        }
+        if (b != null) bmp = b else failed = true
+    }
+    val cur = bmp
+    if (cur != null) {
+        Image(bitmap = cur.asImageBitmap(), contentDescription = null, contentScale = scale, modifier = modifier)
+    } else {
+        Box(modifier.background(Color(0x22888888)), contentAlignment = Alignment.Center) {
+            Text(if (failed) "图片加载失败" else "加载中…", color = Color(0xFF999999), fontSize = 11.sp)
+        }
+    }
 }

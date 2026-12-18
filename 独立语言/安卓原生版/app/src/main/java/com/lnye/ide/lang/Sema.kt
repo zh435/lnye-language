@@ -57,7 +57,7 @@ class Sema(private val builtinNames: Set<String>) {
         // 2. 预声明顶层 定义/常量（按源码顺序）
         for (s in program.stmts) {
             if (s !is SDefine) continue
-            if (globals.containsKey(s.name)) err(s.line, "名字「${s.name}」已经定义过了，换一个名字")
+            if (globals.containsKey(s.name)) err(s.line, "名字「${s.name}」已经定义过了，换一个名字（不能和函数名/另一个变量重名）")
             globals[s.name] = Entry(s.isConst)
             preDeclared[s] = true
         }
@@ -75,6 +75,10 @@ class Sema(private val builtinNames: Set<String>) {
             }
             scopes.add(HashMap())   // 函数体块
             for (st in f.body) checkStmt(st)
+            // 返回路径完整性：只要函数里有带值返回，就必须所有分支都返回，避免静默给空
+            if (hasValueReturn(f.body) && !alwaysReturns(f.body)) {
+                err(f.line, "函数「${f.name}」有分支可能不返回值（要么补上 返回 空，要么让每条路径都 返回）")
+            }
             scopes.clear()
         }
         // 4. 检查顶层代码
@@ -84,6 +88,49 @@ class Sema(private val builtinNames: Set<String>) {
         scopes.clear()
         for (st in program.stmts) checkStmt(st)
         return SemaResult(globals.keys.toList(), functions)
+    }
+
+    /* ---------- 返回路径分析 ---------- */
+
+    /** 函数体里是否出现过「返回 某个值」 */
+    private fun hasValueReturn(stmts: List<Stmt>): Boolean {
+        for (s in stmts) {
+            when (s) {
+                is SReturn -> if (s.value != null) return true
+                is SIf -> {
+                    for ((_, b) in s.branches) if (hasValueReturn(b)) return true
+                    s.elseBody?.let { if (hasValueReturn(it)) return true }
+                }
+                is SWhile -> if (hasValueReturn(s.body)) return true
+                is SForRange -> if (hasValueReturn(s.body)) return true
+                is SForEach -> if (hasValueReturn(s.body)) return true
+                is STry -> if (hasValueReturn(s.body) || hasValueReturn(s.catchBody)) return true
+                else -> {}
+            }
+        }
+        return false
+    }
+
+    /** 这段语句是否无论走哪条分支都会返回 */
+    private fun alwaysReturns(stmts: List<Stmt>): Boolean {
+        for (s in stmts) {
+            when (s) {
+                is SReturn -> return true
+                is SIf -> {
+                    val allBranches = s.branches.all { alwaysReturns(it.second) }
+                    val elseBody = s.elseBody
+                    if (elseBody != null && allBranches && alwaysReturns(elseBody)) return true
+                }
+                is STry -> if (alwaysReturns(s.body) && alwaysReturns(s.catchBody)) return true
+                is SWhile -> {
+                    // 「当 真 循环 … 返回」这种死循环也算一定返回
+                    val cond = s.cond
+                    if (cond is EBool && cond.v && alwaysReturns(s.body)) return true
+                }
+                else -> {}
+            }
+        }
+        return false
     }
 
     private fun checkBlock(stmts: List<Stmt>) {
@@ -122,17 +169,22 @@ class Sema(private val builtinNames: Set<String>) {
                 loopDepth--
             }
             is SForRange -> {
-                declareLocal(s.name, s.line, false)
+                // 边界表达式在外层作用域求值，循环变量只活在循环体作用域内
                 checkExpr(s.start); checkExpr(s.end); s.step?.let { checkExpr(it) }
                 loopDepth++
-                checkBlock(s.body)
+                scopes.add(HashMap())
+                declareLocal(s.name, s.line, false)
+                for (st in s.body) checkStmt(st)
+                scopes.removeAt(scopes.size - 1)
                 loopDepth--
             }
             is SForEach -> {
-                declareLocal(s.name, s.line, false)
                 checkExpr(s.iter)
                 loopDepth++
-                checkBlock(s.body)
+                scopes.add(HashMap())
+                declareLocal(s.name, s.line, false)
+                for (st in s.body) checkStmt(st)
+                scopes.removeAt(scopes.size - 1)
                 loopDepth--
             }
             is SFunc -> {

@@ -133,6 +133,7 @@ class Stdlib(private val rt: Interpreter) {
             val d = arg(a, 0)
             if (d !is MapV) throw StdError("注册界面 需要一个界面描述表（由 #lnye 块生成）")
             rt.uiList.add(d)
+            rt.notifyUiChanged(d)
             d
         }
         b["界面"] = buildUi()
@@ -750,6 +751,8 @@ class Stdlib(private val rt: Interpreter) {
         "保存到下载" to bi("系统.保存到下载") { a ->
             callBridge("保存到下载", listOf(str(textOf(arg(a, 0))), str(textOf(arg(a, 1) ?: NullV))))
         },
+        "拍照" to bi("系统.拍照") { a -> callBridge("拍照", listOf(str(if (isNullish(arg(a, 0))) "" else textOf(arg(a, 0))))) },
+        "相机" to bi("系统.相机") { a -> callBridge("拍照", listOf(str(if (isNullish(arg(a, 0))) "" else textOf(arg(a, 0))))) },
         "应用目录" to bi("系统.应用目录") { _ -> str(cwdBase.absolutePath) }
     )
 
@@ -823,6 +826,41 @@ class Stdlib(private val rt: Interpreter) {
             val ui = pickUi(arg(a, 0)) ?: return@bi ArrV()
             val evs = ui.map["事件"] as? ArrV ?: return@bi ArrV()
             ArrV(ArrayList(evs.list))
+        },
+        "设置" to bi("界面.设置") { a ->
+            val ui = rt.uiList.lastOrNull() ?: throw StdError("界面.设置：还没有 #lnye 界面")
+            val roots = (ui.map["根"] as? ArrV)?.list ?: emptyList()
+            val name = textOf(arg(a, 0)); val attr = textOf(arg(a, 1))
+            if (attr.isEmpty()) throw StdError("界面.设置：要说明改哪个属性（文字/背景色/宽…）")
+            val blk = UiDsl.findBlock(roots, name)
+                ?: throw StdError("界面.设置：界面里没有叫「$name」的盒子（名字要和 #lnye 里的块名一致）")
+            val props = (blk.map["属性"] as? MapV) ?: MapV().also { blk.map["属性"] = it }
+            props.map[attr] = StrV(textOf(arg(a, 2)))
+            rt.notifyUiChanged(ui)
+            BoolV(true)
+        },
+        "文字" to bi("界面.文字") { a ->
+            val ui = rt.uiList.lastOrNull() ?: throw StdError("界面.文字：还没有 #lnye 界面")
+            val roots = (ui.map["根"] as? ArrV)?.list ?: emptyList()
+            val name = textOf(arg(a, 0))
+            val blk = UiDsl.findBlock(roots, name)
+                ?: throw StdError("界面.文字：界面里没有叫「$name」的盒子（名字要和 #lnye 里的块名一致）")
+            val props = (blk.map["属性"] as? MapV) ?: MapV().also { blk.map["属性"] = it }
+            props.map["文字"] = StrV(textOf(arg(a, 1)))
+            rt.notifyUiChanged(ui)
+            BoolV(true)
+        },
+        "取值" to bi("界面.取值") { a ->
+            val ui = rt.uiList.lastOrNull() ?: return@bi NullV
+            val roots = (ui.map["根"] as? ArrV)?.list ?: return@bi NullV
+            val blk = UiDsl.findBlock(roots, textOf(arg(a, 0))) ?: return@bi NullV
+            val props = blk.map["属性"] as? MapV ?: return@bi NullV
+            props.map[textOf(arg(a, 1))] ?: NullV
+        },
+        "刷新" to bi("界面.刷新") { _ ->
+            val ui = rt.uiList.lastOrNull() ?: throw StdError("界面.刷新：还没有 #lnye 界面")
+            rt.notifyUiChanged(ui)
+            BoolV(true)
         },
         "查找" to bi("界面.查找") { a ->
             val ui = pickUi(arg(a, 0)) ?: return@bi NullV

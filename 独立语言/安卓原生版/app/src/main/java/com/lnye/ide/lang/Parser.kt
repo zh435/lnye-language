@@ -5,8 +5,9 @@ package com.lnye.ide.lang
 class Parser(private val toks: List<Token>) {
     private var p = 0
 
-    private fun cur(): Token = toks[p]
-    private fun look(off: Int = 0): Token = if (p + off < toks.size) toks[p + off] else toks[toks.size - 1]
+    private fun cur(): Token = if (p < toks.size) toks[p] else toks.last()
+    private fun look(off: Int = 0): Token = if (toks.isEmpty()) cur()
+        else if (p + off < toks.size) toks[p + off] else toks[toks.size - 1]
     private fun isSym(v: String, off: Int = 0): Boolean { val t = look(off); return t.type == "符号" && t.value == v }
     private fun isKw(v: String, off: Int = 0): Boolean { val t = look(off); return t.type == "关键字" && t.value == v }
     private fun isNl(): Boolean = cur().type == "换行"

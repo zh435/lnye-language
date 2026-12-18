@@ -99,7 +99,7 @@ node 测试.js                             # 111 项自动化测试
 │   ├── screenshots/           桌面 / 手机端截图
 │   ├── build-runtime.js       把 ../src 打包进浏览器运行包
 │   └── build-ide.js           打包生成 ../玲语言编译器IDE.html
-├── 安卓原生版/                 【实验】Kotlin + Jetpack Compose 原生 IDE（解释器内核 + 编辑器/高亮/渲染，v1.2.0 快照）
+├── 安卓原生版/                 【实验】Kotlin + Jetpack Compose 原生 IDE（解释器内核 + 编辑器/高亮/渲染，v1.3.10 快照，14 个示例）
 └── 原生三端POC/               【实验】网页 WASM / Windows EXE / Android APK 三端可行性验证
     ├── 玲语言三端原生可行性报告.md
     ├── poc-go/                Go 原生核心 POC（交叉编译 exe / wasm）
@@ -171,13 +171,13 @@ node build-ide.js       # 生成 ../玲语言编译器IDE.html
 
 ---
 
-## 八、安卓原生版（实验性 · Compose IDE v1.2.0 快照）
+## 八、安卓原生版（实验性 · Compose IDE v1.3.10 快照）
 
-[`安卓原生版/`](./安卓原生版/) 是用 **Kotlin + Jetpack Compose** 写的 Android 原生 IDE：内置解释器内核（`Lexer / Parser / Ast / Sema / Interpreter / Stdlib / UiDsl / Values` 共 8 个模块 + `CoreTest.kt` 单测），并在其上实现了完整 Compose 编辑器界面（`ui/` 主题、语法高亮、代码编辑、声明式界面渲染、`Workspace` 工作区）与 `AndroidHost` 系统能力桥（剪贴板 / 震动 / Toast / 设备信息 / 网络 / Intent），可直接在安卓上编辑、运行 `.ly`，**不依赖 Node**。
+[`安卓原生版/`](./安卓原生版/) 是用 **Kotlin + Jetpack Compose** 写的 Android 原生 IDE：内置解释器内核（`lang/` 下 `Lexer / Ast / Parser / Sema / Interpreter / Stdlib / UiDsl / Values` 共 8 个模块），并在其上实现了完整 Compose 编辑器界面（`ui/` 主题、语法高亮、代码编辑、声明式界面渲染、图片加载、`Workspace` 工作区）与 `AndroidHost` 系统能力桥（剪贴板 / 震动 / Toast / 设备信息 / 网络 / Intent / 手电筒 / 定位 / 传感器 / 音频 / 通知 / 定位等），可直接在安卓上编辑、运行 `.ly`，**不依赖 Node**。
 
-- 用 Android Studio 打开 `安卓原生版/` 即可构建（需 JDK 17 + Android SDK 34，命令行 Gradle 步骤见该目录 `README.md`）；`app/src/main/assets/samples/` 内置 10 个示例（含手电筒、系统能力演示）。
-- **签名文件 `*.jks` 与 `local.properties` 不入库**（见 [`.gitignore`](./.gitignore)），构建时请使用自己的签名与 SDK 路径。
-- 该子项目仍在活跃开发，`main` 上为最新源码快照（安卓 IDE 自身版本 **v1.2.0**），**暂未单独发布 APK / Release**；语言核心版本仍为 v1.1.0（见 `lang-v1.1.0`），接口可能调整。
+- 用 Android Studio 打开 `安卓原生版/` 即可构建（需 JDK 17 + Android SDK 34，命令行 Gradle 步骤见该目录 `README.md`）；`app/src/main/assets/samples/` 内置 **14 个示例**（手电筒、系统能力演示、拍照、电池实时、传感器实时、图片界面、网络请求等）；`CoreTest.kt` 含 **20 个单测 / 144 条断言**。
+- **签名文件 `*.jks` 与 `local.properties` 不入库**（见 [`.gitignore`](./.gitignore)），签名口令走环境变量、不写明文；构建时请使用自己的签名与 SDK 路径。
+- 该子项目仍在活跃开发，`main` 上为最新源码快照（安卓 IDE 自身版本 **v1.3.10 / versionCode 140**），**暂未单独发布 APK / Release**；语言核心版本仍为 v1.1.0（见 `lang-v1.1.0`），接口可能调整。
 
 ---
 

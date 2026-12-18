@@ -112,7 +112,12 @@ object Lexer {
                     if (d == '\n') line++
                     sb.append(d); i++
                 }
-                if (!closed) throw LnyeException("词法错误", "第 $startLine 行的文本没有用引号收尾", startLine)
+                if (!closed) throw LnyeException(
+                    "词法错误",
+                    "第 $startLine 行开始的那段文本没有收尾：开头是「$c」，后面一直没找到配对的「$closeQ」" +
+                        "（检查是不是漏了右引号，或者把中文「”」和英文 \" 弄混了）",
+                    startLine
+                )
                 add("文本", sb.toString(), startLine, st, i)
                 continue
             }

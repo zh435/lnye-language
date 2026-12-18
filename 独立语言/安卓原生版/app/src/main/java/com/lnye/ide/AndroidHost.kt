@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -39,11 +40,13 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import com.lnye.ide.lang.ArrV
 import com.lnye.ide.lang.BoolV
 import com.lnye.ide.lang.Host
 import com.lnye.ide.lang.MapV
+import com.lnye.ide.lang.NullV
 import com.lnye.ide.lang.NumV
 import com.lnye.ide.lang.StdError
 import com.lnye.ide.lang.StrV
@@ -72,44 +75,75 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         activity.runOnUiThread {
             try { result = block() } catch (t: Throwable) { err = t } finally { latch.countDown() }
         }
-        latch.await(8, TimeUnit.SECONDS)
+        val done = latch.await(8, TimeUnit.SECONDS)
         err?.let { throw it }
+        if (!done) throw StdError("等待界面线程执行超时（界面可能卡住或已关闭）")
         @Suppress("UNCHECKED_CAST")
         return result as T
     }
 
-    /** 运行时危险权限申请（弹窗由 MainActivity 回调），脚本线程阻塞等待结果 */
-    private fun requestRuntimePerm(perm: String): Boolean {
-        if (ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED) return true
-        val latch = CountDownLatch(1)
-        var ok = false
-        activity.runOnUiThread {
-            MainActivity.permissionCallback = { granted -> ok = granted; latch.countDown() }
-            try {
-                activity.requestPermissions(arrayOf(perm), MainActivity.REQ_PERMISSION)
-            } catch (e: Exception) {
-                latch.countDown()
-            }
-        }
-        latch.await(60, TimeUnit.SECONDS)
-        return ok
+    /** 宿主销毁时统一清理：注销手电筒回调、释放播放器、唤醒卡在弹窗上的脚本线程 */
+    fun release() {
+        try { torchRegistered?.let { cm0?.unregisterTorchCallback(it) } } catch (_: Exception) {}
+        torchRegistered = null
+        try { mediaPlayer?.release() } catch (_: Exception) {}
+        mediaPlayer = null
+        uiGone.countDown()
     }
 
-    /** 「修改系统设置」特殊权限：跳系统设置页，返回后检查 */
-    private fun ensureWriteSettings(): Boolean {
-        if (Settings.System.canWrite(ctx)) return true
+    private val uiGone = CountDownLatch(1)
+
+    /** 运行时危险权限申请（弹窗由 MainActivity 回调），脚本线程阻塞等待结果。
+        用互斥锁保证同一时刻只有一个挂起的授权请求，避免回调被覆盖后线程永久卡死。 */
+    private fun requestRuntimePerm(perm: String): Boolean {
+        if (ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED) return true
+        if (activity.isFinishing || activity.isDestroyed) throw StdError("界面已关闭，无法申请权限")
         val latch = CountDownLatch(1)
+        var granted = false
+        var reqErr: String? = null
         activity.runOnUiThread {
-            MainActivity.settingsCallback = { latch.countDown() }
-            try {
-                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                activity.startActivityForResult(intent, MainActivity.REQ_WRITE_SETTINGS)
-            } catch (e: Exception) {
-                latch.countDown()
+            synchronized(MainActivity.permLock) {
+                MainActivity.permissionCallback = { ok -> granted = ok; latch.countDown() }
+                try {
+                    activity.requestPermissions(arrayOf(perm), MainActivity.REQ_PERMISSION)
+                } catch (e: Exception) {
+                    reqErr = e.message ?: e.javaClass.simpleName
+                    MainActivity.permissionCallback = null
+                    latch.countDown()
+                }
             }
         }
-        latch.await(60, TimeUnit.SECONDS)
-        return Settings.System.canWrite(ctx)
+        val done = latch.await(120, TimeUnit.SECONDS)
+        MainActivity.permissionCallback = null
+        if (reqErr != null) throw StdError("申请权限失败：$reqErr")
+        if (!done) throw StdError("等待授权超时（约 2 分钟没有操作），请重新运行")
+        return granted
+    }
+
+    /** 「修改系统设置」特殊权限：跳系统设置页，返回后检查。打不开或超时都给出明确错误，不静默失败。 */
+    private fun ensureWriteSettings() {
+        if (Settings.System.canWrite(ctx)) return
+        if (activity.isFinishing || activity.isDestroyed) throw StdError("界面已关闭，无法打开系统设置页")
+        val latch = CountDownLatch(1)
+        var openErr: String? = null
+        activity.runOnUiThread {
+            synchronized(MainActivity.permLock) {
+                MainActivity.settingsCallback = { latch.countDown() }
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    activity.startActivityForResult(intent, MainActivity.REQ_WRITE_SETTINGS)
+                } catch (e: Exception) {
+                    openErr = e.message ?: e.javaClass.simpleName
+                    MainActivity.settingsCallback = null
+                    latch.countDown()
+                }
+            }
+        }
+        val done = latch.await(180, TimeUnit.SECONDS)
+        MainActivity.settingsCallback = null
+        if (openErr != null) throw StdError("打不开「修改系统设置」页面（部分系统没有这个页面）：$openErr")
+        if (!done) throw StdError("等待授权超时：请回到系统设置页把「允许修改系统设置」打开后再运行")
+        if (!Settings.System.canWrite(ctx)) throw StdError("没有拿到「修改系统设置」权限：请在系统设置里打开玲语言的该开关后重试")
     }
 
     override fun readLine(prompt: String): String? {
@@ -131,7 +165,8 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
                 result = ""; latch.countDown()
             }
         }
-        latch.await()
+        val done = latch.await(5, TimeUnit.MINUTES)
+        if (!done) throw StdError("读入等待超时（5 分钟没有输入），程序已中止")
         return result ?: ""
     }
 
@@ -242,13 +277,21 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             /* ---------------- 音频播放 ---------------- */
             "播放音频" -> playAudio(args.getOrNull(0)?.let { (it as? StrV)?.v } ?: "")
             "停止音频" -> onMain {
-                try { mediaPlayer?.let { it.stop(); it.release() } } catch (_: Exception) {}
+                val mp = mediaPlayer
                 mediaPlayer = null
+                if (mp != null) {
+                    try { mp.stop() } catch (_: Exception) {}
+                    try { mp.reset() } catch (_: Exception) {}
+                    try { mp.release() } catch (_: Exception) {}
+                }
                 BoolV(true)
             }
 
             /* ---------------- 保存到下载 ---------------- */
             "保存到下载" -> saveToDownloads(args.getOrNull(0)?.let { (it as? StrV)?.v } ?: "未命名.txt", args.getOrNull(1)?.let { (it as? StrV)?.v } ?: "")
+
+            /* ---------------- 系统相机拍照 ---------------- */
+            "拍照" -> takePhoto(args.getOrNull(0)?.let { (it as? StrV)?.v } ?: "")
 
             else -> null
         }
@@ -256,6 +299,8 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
 
     /* ---------- 手电筒（CameraManager.setTorchMode，Android 6+ 无需 CAMERA 权限） ---------- */
     private var torchCamId: String? = null
+    private var cm0: CameraManager? = null
+    private var torchRegistered: CameraManager.TorchCallback? = null
     private var torchOn = false
     private var mediaPlayer: MediaPlayer? = null
     private val torchCallback = object : CameraManager.TorchCallback() {
@@ -267,6 +312,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
     private fun torch(actionRaw: String): Value {
         val action = actionRaw.trim()
         val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        cm0 = cm
         if (torchCamId == null) {
             val id = try {
                 cm.cameraIdList.firstOrNull { cid ->
@@ -275,7 +321,12 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             } catch (_: Exception) { null }
             if (id == null) throw StdError("这台设备没有闪光灯（手电筒），无法控制")
             torchCamId = id
-            try { cm.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper())) } catch (_: Exception) {}
+            try {
+                cm.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
+                torchRegistered = torchCallback
+            } catch (e: Exception) {
+                // 注册不上不影响开关，只是状态不会跟随系统变化
+            }
         }
         val camId = torchCamId!!
         return when (action) {
@@ -333,16 +384,23 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
     private fun volume(kind: String, value: Value?): Value {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val stream = audioStream(kind)
-        if (value == null) {
+        // 注意：玲语言侧省略第二个参数时传进来的是 NullV（不是 Kotlin null），
+        // 必须一起当成「只读」，否则会被当成 0% 而把音量调到静音。
+        if (value == null || value is NullV) {
             val max = am.getStreamMaxVolume(stream)
             val cur = am.getStreamVolume(stream)
             return NumV(if (max <= 0) 0.0 else Math.round(cur.toDouble() / max * 100).toDouble())
         }
-        val pct = (value as? NumV)?.v ?: 0.0
+        val pct = (value as? NumV)?.v
+            ?: throw StdError("设置音量需要数字（0-100），当前收到的是${when (value) {
+                is StrV -> "文本「${value.v}」"; is BoolV -> "真假值"; is ArrV -> "数组"; is MapV -> "表"; else -> "空值"
+            }}")
         val max = am.getStreamMaxVolume(stream)
         val target = Math.round(pct.coerceIn(0.0, 100.0) / 100.0 * max).toInt()
         try {
             am.setStreamVolume(stream, target, 0)
+        } catch (e: SecurityException) {
+            throw StdError("系统不允许改这个音量：可能处于勿扰模式或音量被固定，请先关闭勿扰")
         } catch (e: Exception) {
             throw StdError("设置音量失败：${e.message}")
         }
@@ -374,7 +432,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
     /* ============================================================ 亮度 */
 
     private fun brightness(value: NumV?): Value {
-        if (!ensureWriteSettings()) throw StdError("没有「修改系统设置」权限：请在弹出的系统页面里允许玲语言修改系统设置，再运行一次")
+        ensureWriteSettings()   // 已内置「打不开 / 超时 / 被拒绝」三种明确错误提示
         val resolver = ctx.contentResolver
         if (value == null) {
             val auto = try {
@@ -404,7 +462,8 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
             val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
             val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-            m.map["电量"] = NumV(if (level >= 0 && scale > 0) Math.round(level * 100.0 / scale).toDouble() else 0.0)
+            if (intent == null || level < 0 || scale <= 0) throw StdError("读不到电量信息（系统没有返回电池广播）")
+            m.map["电量"] = NumV(Math.round(level * 100.0 / scale).toDouble())
             m.map["充电中"] = BoolV(status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
             m.map["充满"] = BoolV(status == BatteryManager.BATTERY_STATUS_FULL)
             m.map["充电方式"] = StrV(when (plugged) {
@@ -418,6 +477,8 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
     }
 
     /* ============================================================ 通知 */
+
+    private val notifySeq = java.util.concurrent.atomic.AtomicInteger(1000)
 
     private fun notify(title: String, content: String): Value {
         if (Build.VERSION.SDK_INT >= 33 && !requestRuntimePerm(Manifest.permission.POST_NOTIFICATIONS)) {
@@ -435,7 +496,11 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
                 .setContentText(content)
                 .setAutoCancel(true)
                 .build()
-            nm.notify((System.currentTimeMillis() % 100000).toInt(), n)
+            try {
+                nm.notify(notifySeq.incrementAndGet(), n)
+            } catch (e: SecurityException) {
+                throw StdError("发送通知被系统拒绝：通知权限可能已被关闭")
+            }
         }
         return BoolV(true)
     }
@@ -521,8 +586,12 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
                 latch.countDown()
             }
         }
-        latch.await(15, TimeUnit.SECONDS)
-        if (err != null) throw StdError("播放失败：$err")
+        if (!latch.await(15, TimeUnit.SECONDS)) throw StdError("播放超时：这个地址 15 秒内没能加载，请检查路径或网络")
+        if (err != null) {
+            try { mediaPlayer?.release() } catch (_: Exception) {}
+            mediaPlayer = null
+            throw StdError("播放失败：$err")
+        }
         return BoolV(true)
     }
 
@@ -555,9 +624,92 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         return StrV("已保存到：下载/玲语言/$name")
     }
 
+    /* ============================================================ 拍照（调起系统相机） */
+
+    private fun takePhoto(nameArg: String): Value {
+        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            throw StdError("这台设备没有相机")
+        }
+        if (!requestRuntimePerm(Manifest.permission.CAMERA)) {
+            throw StdError("没有相机权限：请在弹窗里允许玲语言使用相机")
+        }
+        val dir = File(ctx.filesDir, "photos")
+        if (!dir.exists()) dir.mkdirs()
+        val safe = nameArg.trim().substringAfterLast('/').removeSuffix(".jpg").removeSuffix(".jpeg").ifEmpty {
+            "IMG_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.CHINA).format(java.util.Date())
+        }
+        val fileName = "$safe.jpg"
+        val out = File(dir, fileName)
+        if (out.exists()) out.delete()
+        val uri = try {
+            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", out)
+        } catch (e: Exception) {
+            throw StdError("准备拍照文件失败：${e.message}")
+        }
+        val latch = CountDownLatch(1)
+        var ok = false
+        var err: String? = null
+        activity.runOnUiThread {
+            MainActivity.photoCallback = { success -> ok = success; latch.countDown() }
+            try {
+                val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                    clipData = ClipData.newRawUri("photo", uri)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivityForResult(intent, MainActivity.REQ_TAKE_PHOTO)
+            } catch (e: Exception) {
+                err = e.message ?: e.javaClass.simpleName
+                MainActivity.photoCallback = null
+                latch.countDown()
+            }
+        }
+        val done = latch.await(180, TimeUnit.SECONDS)
+        MainActivity.photoCallback = null
+        if (!done) throw StdError("等待拍照超时（相机界面是不是一直没关？）")
+        if (err != null) throw StdError("没有可用的相机应用：$err")
+        if (!ok || !out.exists() || out.length() == 0L) {
+            try { out.delete() } catch (_: Exception) {}
+            throw StdError("没有拍到照片（可能取消了拍摄）")
+        }
+        val gallery = try { copyToGallery(out, fileName) } catch (_: Exception) { "" }
+        val m = MapV()
+        m.map["成功"] = BoolV(true)
+        m.map["文件名"] = StrV(fileName)
+        m.map["路径"] = StrV(out.absolutePath)
+        m.map["相册"] = StrV(gallery.ifEmpty { "未保存到相册" })
+        return m
+    }
+
+    /** 拍完同步复制一份到系统相册，方便在相册里直接看到 */
+    private fun copyToGallery(src: File, name: String): String {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val cv = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/玲语言")
+            }
+            val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return ""
+            ctx.contentResolver.openOutputStream(uri)?.use { os -> src.inputStream().use { os.write(it.readBytes()) } } ?: return ""
+            return "相册/玲语言/$name"
+        } else {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                if (!requestRuntimePerm(Manifest.permission.WRITE_EXTERNAL_STORAGE)) return ""
+            }
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "玲语言")
+            if (!dir.exists()) dir.mkdirs()
+            val dst = File(dir, name)
+            src.inputStream().use { ins -> dst.outputStream().use { ins.copyTo(it) } }
+            return dst.absolutePath
+        }
+    }
+
     private fun startIntent(intent: Intent, errMsg: String) {
+        if (activity.isFinishing || activity.isDestroyed) throw StdError("界面已关闭，无法$errMsg")
         try {
             activity.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            throw StdError("$errMsg：这台设备上没有能打开它的应用")
         } catch (e: Exception) {
             throw StdError("$errMsg：${e.message}")
         }
@@ -583,7 +735,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         try {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
             m.map["应用"] = StrV("玲语言")
-            m.map["版本"] = StrV(pi.versionName ?: "1.3.0")
+            m.map["版本"] = StrV(pi.versionName ?: "1.3.2")
             m.map["包名"] = StrV(ctx.packageName)
         } catch (_: Exception) {}
         m.map["工作目录"] = StrV(workDir.absolutePath)

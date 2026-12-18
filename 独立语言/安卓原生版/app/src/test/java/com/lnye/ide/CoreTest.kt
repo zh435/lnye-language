@@ -2,6 +2,9 @@ package com.lnye.ide
 
 import com.lnye.ide.lang.Host
 import com.lnye.ide.lang.Interpreter
+import com.lnye.ide.lang.Lexer
+import com.lnye.ide.lang.Parser
+import com.lnye.ide.lang.Sema
 import com.lnye.ide.lang.NumV
 import com.lnye.ide.lang.RunOutcome
 import org.junit.Assert.assertEquals
@@ -359,5 +362,67 @@ class CoreTest {
 输出(数组.连接(快排(原始), ", "))
 """)
         assertEquals("1, 2, 3, 5, 7, 8, 9", sortOut)
+    }
+
+    /* 所有内置示例必须能通过 词法 → 语法 → 语义 三关。
+       以后改内核或改示例，这里挂了就说明有示例写坏了。 */
+    @Test fun allSamplesPassSema() {
+        val dir = File("src/main/assets/samples")
+        assertTrue("找不到示例目录：" + dir.absolutePath, dir.isDirectory)
+        val files = dir.listFiles { f -> f.name.endsWith(".ly") }!!.sortedBy { it.name }
+        assertTrue("示例目录是空的", files.isNotEmpty())
+        val host = object : Host {
+            override fun write(s: String) {}
+            override fun readLine(prompt: String): String? = null
+        }
+        val interp = Interpreter(host)          // 只为拿到完整内置函数名表
+        var bad = ""
+        for (f in files) {
+            val src = f.readText()
+            try {
+                val prog = Parser(Lexer.lex(src)).parseProgram()
+                Sema(interp.builtins.keys).check(prog)
+            } catch (e: Throwable) {
+                bad += "\n【" + f.name + "】" + (e.message ?: e.javaClass.simpleName)
+            }
+        }
+        assertEquals("有示例没通过语法/语义检查：$bad", "", bad)
+    }
+
+    /* 12. 作用域与重复定义（语义检查回归） */
+    @Test fun loopVarDoesNotLeak() {
+        val e1 = err("遍历 x 在 [1, 2, 3] 中 结束\n输出(x)")
+        assertTrue("应提示 x 未定义", e1.errorMessage?.contains("x") == true)
+        val e2 = err("循环 i 从 1 到 3 步长 1 结束\n输出(i)")
+        assertTrue("应提示 i 未定义", e2.errorMessage?.contains("i") == true)
+    }
+
+    @Test fun duplicateDefineRejected() {
+        val e = err("定义 a = 1\n定义 a = 2\n输出(a)")
+        assertTrue("应提示重复定义", e.errorMessage?.contains("已经定义过") == true)
+    }
+
+    @Test fun loopVarShadowingAllowed() {
+        assertEquals("0", out("定义 a = 0\n遍历 a 在 [3] 中 结束\n输出(a)"))
+    }
+    /* 13. 返回路径与边界提示 */
+    @Test fun missingReturnOnSomePath() {
+        val e = err("函数 f(n)\n    如果 n > 0 那么\n        返回 1\n    结束\n结束\n输出(f(1))")
+        assertTrue("应提示有分支没返回", e.errorMessage?.contains("分支") == true)
+    }
+
+    @Test fun allPathsReturnOk() {
+        assertEquals("1", out("函数 f(n)\n    如果 n > 0 那么\n        返回 1\n    否则\n        返回 0\n    结束\n结束\n输出(f(1))"))
+        // 死循环里的返回也算一定返回
+        assertEquals("7", out("函数 g()\n    当 真 循环\n        返回 7\n    结束\n结束\n输出(g())"))
+        // 纯无返回值函数不受限制
+        assertEquals("ok", out("函数 h()\n    输出(\"ok\")\n结束\nh()"))
+    }
+
+    @Test fun unclosedQuotesGiveHint() {
+        val e = err("输出(\"没有收尾)")
+        assertTrue("应提示引号没配对", e.errorMessage?.contains("收尾") == true)
+        val e2 = err("#lnye (\n  “盒子\n  宽=100px;\n)\n输出(1)")
+        assertTrue("应提示界面块没闭合", e2.errorMessage?.contains("界面块") == true)
     }
 }

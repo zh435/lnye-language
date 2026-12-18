@@ -126,12 +126,13 @@ object UiDsl {
         val first = trimBlank(lines[start])
         val blk = UiBlock(blockName(first), baseLine + start)
         var i = start + 1
+        var closed = false
         while (i < lines.size) {
             val raw = lines[i]
             val t = trimBlank(raw)
             val lineNo = baseLine + i
             if (t.isEmpty()) { i++; continue }
-            if (isBlockEnd(t)) { i++; break }
+            if (isBlockEnd(t)) { closed = true; i++; break }
             if (isBlockStart(t)) {
                 val sub = parseBlock(lines, i, baseLine, startIdx)
                 blk.children.add(sub.block)
@@ -144,6 +145,14 @@ object UiDsl {
             if (at != null) { blk.attrs.add(at); i++; continue }
             blk.notes.add(t)
             i++
+        }
+        if (!closed) {
+            throw LnyeException(
+                "语法错误",
+                "第 ${baseLine + start} 行的界面块「${blk.name}」没有收尾：缺一个单独的右引号 ”（英文直引号也算）" +
+                    "每个块开头是 “块名，结尾要单独一行写 ”",
+                baseLine + start
+            )
         }
         return BlockResult(blk, i)
     }

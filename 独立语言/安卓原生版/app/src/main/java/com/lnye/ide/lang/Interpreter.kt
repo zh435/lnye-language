@@ -56,6 +56,13 @@ class Interpreter(val host: Host) {
     val uiList = ArrayList<MapV>()
     var onOutput: ((String) -> Unit)? = null
 
+    /** 界面注册或运行中被改动时的回调：让原生界面立即重组（实时刷新） */
+    var onUiChanged: ((MapV) -> Unit)? = null
+
+    fun notifyUiChanged(ui: MapV) {
+        try { onUiChanged?.invoke(ui) } catch (_: Throwable) {}
+    }
+
     init {
         Stdlib(this).install()
     }
@@ -167,23 +174,25 @@ class Interpreter(val host: Host) {
                 val endV = eval(s.end, env)
                 val stepV = if (s.step != null) eval(s.step, env) else NumV(1.0)
                 val step = needNum(stepV, "循环步长")
-                env.vars[s.name] = startV
+                // 循环变量只活在循环这一层环境里，不回写外层
+                val loopEnv = Env(env)
+                loopEnv.vars[s.name] = startV
                 while (true) {
-                    val curV = env.vars[s.name] ?: NullV
+                    val curV = loopEnv.vars[s.name] ?: NullV
                     val value = needNum(curV, "循环变量")
                     needNum(endV, "循环终点")
                     val ok = if (step >= 0) value <= needNum(endV, "循环终点") else value >= needNum(endV, "循环终点")
                     if (!ok) break
-                    env.vars[s.name] = NumV(value)
+                    loopEnv.vars[s.name] = NumV(value)
                     try {
-                        execBlock(s.body, env)
+                        execBlock(s.body, loopEnv)
                     } catch (b: BreakSignal) {
                         break
                     } catch (c: ContinueSignal) {
                         // 进入下一轮（仍会加步长）
                     }
-                    val nowV = env.vars[s.name] ?: NullV
-                    env.vars[s.name] = NumV(needNum(nowV, "循环变量") + step)
+                    val nowV = loopEnv.vars[s.name] ?: NullV
+                    loopEnv.vars[s.name] = NumV(needNum(nowV, "循环变量") + step)
                 }
             }
             is SForEach -> {
@@ -195,10 +204,11 @@ class Interpreter(val host: Host) {
                     is MapV -> iter.map.keys.map { StrV(it) }
                     else -> fail("遍历需要数组、文本、表或字节集，拿到的是：${textOf(iter)}")
                 }
+                val loopEnv = Env(env)
                 for (item in items) {
-                    env.vars[s.name] = item
+                    loopEnv.vars[s.name] = item
                     try {
-                        execBlock(s.body, env)
+                        execBlock(s.body, loopEnv)
                     } catch (b: BreakSignal) {
                         break
                     } catch (c: ContinueSignal) {
@@ -255,6 +265,7 @@ class Interpreter(val host: Host) {
         for (e in s.desc.events) evs.list.add(UiDsl.eventToMapResolved(e, if (e.placeholder) null else makeFuncRef(e.callName)))
         ui.map["事件"] = evs
         uiList.add(ui)
+        notifyUiChanged(ui)
     }
 
     /* ---------------- 变量存取 ---------------- */

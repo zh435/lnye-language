@@ -112,20 +112,66 @@ class AppState(val ws: Workspace, val activity: ComponentActivity, val ctx: Cont
     var running by mutableStateOf(false)
     var outcome by mutableStateOf<RunOutcome?>(null)
     var ui by mutableStateOf<MapV?>(null)
+    var uiTick by mutableStateOf(0)               // 实时刷新计数：界面文字被改一次就 +1
     var outSeq by mutableStateOf(0)
     var lastEvent by mutableStateOf("")
     var uiBusy by mutableStateOf(false)
 
     private var runRt: Interpreter? = null
     private var runThread: Thread? = null
+    private var runHost: AndroidHost? = null
     private val pending = StringBuilder()
     private var flushPosted = false
+
+    /* ---------- 撤销 / 重做（最多 50 步） ---------- */
+    private val undoStack = ArrayDeque<String>()
+    private val redoStack = ArrayDeque<String>()
+
+    /** 文本被改动前留一个快照；换文件时会清空 */
+    internal fun pushUndo(before: String) {
+        undoStack.addLast(before)
+        if (undoStack.size > 50) undoStack.removeFirst()
+        redoStack.clear()
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) { toast("没有可撤销的操作"); return }
+        redoStack.addLast(code)
+        code = undoStack.removeLast()
+        selection = TextRange(code.length)
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) { toast("没有可重做的操作"); return }
+        undoStack.addLast(code)
+        code = redoStack.removeLast()
+        selection = TextRange(code.length)
+    }
+
+    private fun clearHistory() { undoStack.clear(); redoStack.clear() }
 
     fun setTheme(key: String) { paletteKey = key; prefs.edit().putString("theme", key).apply() }
     fun setFont(v: Int) { fontSize = v; prefs.edit().putInt("font", v).apply() }
     fun setAutoSavePref(v: Boolean) { autoSave = v; prefs.edit().putBoolean("autosave", v).apply() }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
+
+    /** 跳到指定行并把光标放到行首（用于点错误信息定位） */
+    fun jumpToLine(line: Int) {
+        if (line <= 0) return
+        var off = 0
+        var cur = 1
+        while (cur < line) {
+            val i = code.indexOf('\n', off)
+            if (i < 0) break
+            off = i + 1
+            cur++
+        }
+        val lineEnd = code.indexOf('\n', off).let { if (it < 0) code.length else it }
+        selection = TextRange(off.coerceIn(0, code.length), lineEnd)
+        editorTab = 0
+        toast("已跳到第 $line 行")
+    }
 
     /* ---------- 文件 ---------- */
     fun openFile(name: String) {
@@ -135,6 +181,7 @@ class AppState(val ws: Workspace, val activity: ComponentActivity, val ctx: Cont
         savedCode = code
         selection = TextRange(0)
         output = ""; outcome = null; ui = null; lastEvent = ""; editorTab = 0
+        clearHistory()
         screen = "editor"
     }
 
@@ -198,9 +245,20 @@ class AppState(val ws: Workspace, val activity: ComponentActivity, val ctx: Cont
         output = ""; outcome = null; ui = null; lastEvent = ""
         running = true; editorTab = 2
         val src = code
+        // 上一轮的宿主先收尾：注销手电筒回调、释放播放器，避免累积泄漏
+        try { runHost?.release() } catch (_: Throwable) {}
         val host = AndroidHost(ctx, activity, ws.dir)
+        runHost = host
         val rt = Interpreter(host)
         rt.onOutput = { s -> appendOutput(s) }
+        // 实时：脚本每次 界面.文字/界面.设置 都会把新的界面表推过来，立即重组渲染
+        rt.onUiChanged = { m ->
+            main.post {
+                ui = m
+                uiTick++
+                if (editorTab != 1) editorTab = 1
+            }
+        }
         runRt = rt
         val th = Thread(null, {
             val oc = rt.run(src)
@@ -220,6 +278,7 @@ class AppState(val ws: Workspace, val activity: ComponentActivity, val ctx: Cont
         val rt = runRt ?: return
         rt.stopFlag = true
         runThread?.interrupt()
+        try { runHost?.release() } catch (_: Throwable) {}
     }
 
     /* ---------- 界面事件：点击盒子 → 调后端函数 ---------- */
@@ -456,7 +515,7 @@ fun HomeScreen(state: AppState, p: Palette) {
 fun FileCard(name: String, size: Long, modified: Long, p: Palette,
              onOpen: () -> Unit, onRename: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val isSample = name in setOf("你好.ly", "九九乘法表.ly", "排序算法.ly", "内存演示.ly", "文件读写.ly", "系统命令.ly", "网络请求.ly", "界面演示.ly", "系统能力演示.ly")
+    val isSample = name in setOf("你好.ly", "九九乘法表.ly", "排序算法.ly", "内存演示.ly", "文件读写.ly", "系统命令.ly", "网络请求.ly", "界面演示.ly", "系统能力演示.ly", "拍照.ly")
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).border(1.dp, p.border, RoundedCornerShape(16.dp)).clickable { onOpen() }
     ) {
@@ -586,11 +645,11 @@ fun SettingsScreen(state: AppState, p: Palette) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) { SealLogo(p, 30); Spacer(Modifier.width(10.dp)); Text("玲语言 · 安卓原生 IDE", color = p.text, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.height(8.dp))
-                    Text("版本 1.3.0（130） · release 签名", color = p.sub, fontSize = 12.sp)
+                    Text("版本 1.3.2（132） · release 签名", color = p.sub, fontSize = 12.sp)
                     Text("内核：Kotlin 原生解释器（词法 → 语法 → 静态检查 → 树遍历求值）", color = p.sub, fontSize = 12.sp)
                     Text("界面：Jetpack Compose 原生渲染 #lnye 界面块，点击回调玲语言后端函数", color = p.sub, fontSize = 12.sp)
                     Text("标准库：数学·文本·数组·文件·字节集·内存·系统·网络·界面 + 时间·JSON·正则·编码·随机·哈希", color = p.sub, fontSize = 12.sp)
-                    Text("系统桥：手电筒 / 音量·铃声 / 亮度 / 电池 / 常亮 / 通知 / 定位 / 传感器 / 音频 / 剪贴板 / 分享 / 震动 / 提示 / 设备·网络 / 链接·拨号·短信·外部 App / 保存到下载", color = p.sub, fontSize = 12.sp)
+                    Text("系统桥：拍照 / 手电筒 / 音量·铃声 / 亮度 / 电池 / 常亮 / 通知 / 定位 / 传感器 / 音频 / 剪贴板 / 分享 / 震动 / 提示 / 设备·网络 / 链接·拨号·短信·外部 App / 保存到下载", color = p.sub, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("工作目录：${state.ws.dir.absolutePath}", color = p.sub, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }

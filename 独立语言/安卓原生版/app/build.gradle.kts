@@ -12,16 +12,18 @@ android {
         applicationId = "com.lnye.ide"
         minSdk = 26
         targetSdk = 34
-        versionCode = 130
-        versionName = "1.3.0"
+        versionCode = 140
+        versionName = "1.3.10"
     }
 
     signingConfigs {
         create("release") {
+            // 签名材料（lnye-release.jks）不入库；口令不写进仓库，走环境变量传入：
+            //   LNYE_ANDROID_STORE_PASSWORD / LNYE_ANDROID_KEY_PASSWORD / LNYE_ANDROID_KEY_ALIAS
             storeFile = file("../lnye-release.jks")
-            storePassword = "lnye2026"
-            keyAlias = "lnye"
-            keyPassword = "lnye2026"
+            storePassword = System.getenv("LNYE_ANDROID_STORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("LNYE_ANDROID_KEY_ALIAS") ?: "lnye"
+            keyPassword = System.getenv("LNYE_ANDROID_KEY_PASSWORD") ?: ""
         }
     }
 
@@ -31,7 +33,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // 开源仓库默认用 Android debug 签名；release 签名需自备 jks 并配好上述环境变量
         }
     }
 

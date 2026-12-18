@@ -34,19 +34,24 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -97,6 +102,7 @@ val SNIPPETS = listOf(
 )
 
 fun AppState.insertSnippet(template: String) {
+    pushUndo(code)
     val s = minOf(selection.start, selection.end).coerceIn(0, code.length)
     val e = maxOf(selection.start, selection.end).coerceIn(0, code.length)
     val marker = template.indexOf(CURSOR)
@@ -113,6 +119,7 @@ fun EditorScreen(state: AppState, p: Palette) {
     var menu by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
+    var findOpen by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
@@ -141,6 +148,8 @@ fun EditorScreen(state: AppState, p: Palette) {
                     val lines = remember(state.code) { state.code.count { it == '\n' } + 1 }
                     Text("${state.code.length} 字 · $lines 行" + if (state.dirty) " · 未保存" else " · 已保存", color = p.sub, fontSize = 10.sp)
                 }
+                IconButton(onClick = { state.undo() }) { Icon(Icons.Default.Undo, "撤销", tint = p.sub) }
+                IconButton(onClick = { state.redo() }) { Icon(Icons.Default.Redo, "重做", tint = p.sub) }
                 IconButton(onClick = { if (state.save()) state.toast("已保存") else state.toast("保存失败") }) {
                     Icon(Icons.Default.Save, "保存", tint = if (state.dirty) p.accent else p.sub)
                 }
@@ -156,6 +165,8 @@ fun EditorScreen(state: AppState, p: Palette) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(p.surface2)) {
                         DropdownMenuItem(text = { Text("重命名", color = p.text) }, leadingIcon = { Icon(Icons.Default.Edit, null, tint = p.sub) },
                             onClick = { menu = false; renameOpen = true })
+                        DropdownMenuItem(text = { Text("查找替换", color = p.text) }, leadingIcon = { Icon(Icons.Default.Search, null, tint = p.sub) },
+                            onClick = { menu = false; findOpen = true })
                         DropdownMenuItem(text = { Text("导出到文件", color = p.text) }, leadingIcon = { Icon(Icons.Default.Share, null, tint = p.sub) },
                             onClick = { menu = false; exportLauncher.launch(state.currentFile) })
                         DropdownMenuItem(text = { Text("分享源码", color = p.text) }, leadingIcon = { Icon(Icons.Default.Share, null, tint = p.sub) },
@@ -182,6 +193,9 @@ fun EditorScreen(state: AppState, p: Palette) {
         NameDialog(title = "重命名", initial = state.currentFile, hint = "新文件名", p = p,
             onDismiss = { renameOpen = false },
             onConfirm = { n -> renameOpen = false; if (state.renameCurrent(n)) state.toast("已改名为：${state.currentFile}") })
+    }
+    if (findOpen) {
+        FindReplaceDialog(state, p, onDismiss = { findOpen = false })
     }
     if (deleteOpen) {
         AlertDialog(
@@ -264,7 +278,7 @@ private fun CodeEditor(state: AppState, p: Palette, modifier: Modifier) {
         )
         BasicTextField(
             value = TextFieldValue(state.code, state.selection),
-            onValueChange = { v -> state.code = v.text; state.selection = v.selection },
+            onValueChange = { v -> state.pushUndo(state.code); state.code = v.text; state.selection = v.selection },
             textStyle = TextStyle(color = p.text, fontSize = fs, lineHeight = lineH, fontFamily = FontFamily.Monospace),
             visualTransformation = vt,
             cursorBrush = SolidColor(p.accent),
@@ -291,6 +305,7 @@ private fun SnippetBar(state: AppState, p: Palette) {
 @Composable
 private fun UiTab(state: AppState, p: Palette) {
     val ui = state.ui
+    val tick = state.uiTick            // 读一下就会在变化时触发重组（实时刷新）
     if (ui == null) {
         Column(Modifier.fillMaxSize().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(p.surface2).border(1.dp, p.border, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
@@ -311,16 +326,19 @@ private fun UiTab(state: AppState, p: Palette) {
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().background(p.surface).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pill("原生渲染", p, bg = p.accent.copy(alpha = 0.16f), fg = p.accent)
+                Pill(if (state.running) "实时刷新中" else "原生渲染", p, bg = p.accent.copy(alpha = 0.16f), fg = p.accent)
                 Spacer(Modifier.width(8.dp))
                 Text("点带事件的盒子 → 调后端函数", color = p.sub, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 if (state.uiBusy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = p.accent)
+                if (state.running) TextButton(onClick = { state.stop() }) { Text("停止", color = p.error, fontSize = 12.sp) }
             }
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(14.dp))
                     .border(1.dp, p.border, RoundedCornerShape(14.dp)).background(p.surface)
             ) {
-                UiRenderer(ui, p, Modifier.fillMaxSize()) { el, ev -> state.fireUiEvent(el, ev) }
+                key(tick) {
+                    UiRenderer(ui, p, Modifier.fillMaxSize()) { el, ev -> state.fireUiEvent(el, ev) }
+                }
             }
             if (state.lastEvent.isNotEmpty()) {
                 Text(state.lastEvent, color = p.sub, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
@@ -354,6 +372,9 @@ private fun OutputTab(state: AppState, p: Palette) {
                 }
             }
             if (state.running) TextButton(onClick = { state.stop() }) { Text("停止", color = p.error) }
+            if (!state.running && oc != null && !oc.ok && oc.errorLine > 0) {
+                TextButton(onClick = { state.jumpToLine(oc.errorLine) }) { Text("跳第 ${oc.errorLine} 行", color = p.accent, fontSize = 12.sp) }
+            }
             TextButton(onClick = { state.output = ""; state.outcome = null }) { Text("清空", color = p.sub) }
             TextButton(onClick = {
                 try {
@@ -373,7 +394,15 @@ private fun OutputTab(state: AppState, p: Palette) {
             if (oc != null && !oc.ok) {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.error.copy(alpha = 0.12f)).border(1.dp, p.error.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).padding(10.dp)) {
-                    Text(oc.display, color = p.error, fontSize = (state.fontSize - 1).coerceAtLeast(10).sp, fontFamily = FontFamily.Monospace)
+                    Column {
+                        Text(oc.display, color = p.error, fontSize = (state.fontSize - 1).coerceAtLeast(10).sp, fontFamily = FontFamily.Monospace)
+                        if (oc.errorLine > 0) {
+                            Spacer(Modifier.height(6.dp))
+                            TextButton(onClick = { state.jumpToLine(oc.errorLine) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                                Text("跳到第 ${oc.errorLine} 行", color = p.accent, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
             }
             if (oc != null && oc.ok && state.ui != null) {
@@ -383,4 +412,55 @@ private fun OutputTab(state: AppState, p: Palette) {
             Spacer(Modifier.height(20.dp))
         }
     }
+}
+
+/* 查找替换：只做纯文本匹配，不区分大小写可选（这里统一区分，和代码高亮一致） */
+@Composable
+private fun FindReplaceDialog(state: AppState, p: Palette, onDismiss: () -> Unit) {
+    var find by remember { mutableStateOf("") }
+    var repl by remember { mutableStateOf("") }
+    val count = remember(find, state.code) {
+        if (find.isEmpty()) 0 else {
+            var c = 0; var i = state.code.indexOf(find)
+            while (i >= 0) { c++; i = state.code.indexOf(find, i + find.length) }
+            c
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.surface,
+        title = { Text("查找替换", color = p.text) },
+        text = {
+            Column {
+                OutlinedTextField(value = find, onValueChange = { find = it }, singleLine = true,
+                    label = { Text("查找", color = p.sub) }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = repl, onValueChange = { repl = it }, singleLine = true,
+                    label = { Text("替换为（留空 = 删除）", color = p.sub) }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text(if (find.isEmpty()) "输入要找的内容" else "找到 $count 处", color = if (count > 0) p.accent else p.sub, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = find.isNotEmpty() && count > 0, onClick = {
+                state.pushUndo(state.code)
+                state.code = state.code.replace(find, repl)
+                state.selection = TextRange(0)
+                state.toast("已替换 $count 处")
+                onDismiss()
+            }) { Text("全部替换", color = if (find.isNotEmpty() && count > 0) p.accent else p.sub) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = find.isNotEmpty() && count > 0, onClick = {
+                    val from = state.selection.end.coerceIn(0, state.code.length)
+                    var i = state.code.indexOf(find, from)
+                    if (i < 0) i = state.code.indexOf(find, 0)
+                    if (i >= 0) state.selection = TextRange(i, i + find.length)
+                    else state.toast("没有更多了")
+                }) { Text("下一个", color = p.sub) }
+                TextButton(onClick = onDismiss) { Text("关闭", color = p.sub) }
+            }
+        }
+    )
 }
