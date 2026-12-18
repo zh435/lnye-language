@@ -7,8 +7,12 @@ import com.lnye.ide.lang.Parser
 import com.lnye.ide.lang.Sema
 import com.lnye.ide.lang.NumV
 import com.lnye.ide.lang.RunOutcome
+import com.lnye.ide.ui.Jade
+import com.lnye.ide.ui.parseUiColor
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -424,5 +428,19 @@ class CoreTest {
         assertTrue("应提示引号没配对", e.errorMessage?.contains("收尾") == true)
         val e2 = err("#lnye (\n  “盒子\n  宽=100px;\n)\n输出(1)")
         assertTrue("应提示界面块没闭合", e2.errorMessage?.contains("界面块") == true)
+    }
+
+    /* 14. 颜色解析：中文命名 / 英文颜色名（大小写不敏感）/ hex / 未知值 */
+    @Test fun uiColorNames() {
+        val p = Jade
+        assertEquals(Color(0xFF121212), parseUiColor("black", p))
+        assertEquals(Color(0xFF121212), parseUiColor("Black", p))   // 大小写混合
+        assertEquals(Color(0xFFFFFFFF), parseUiColor("white", p))
+        assertEquals(Color(0xFF9E9E9E), parseUiColor("gray", p))
+        assertEquals(Color(0xFF9E9E9E), parseUiColor("grey", p))     // 别名
+        assertEquals(Color(0xFFE53935), parseUiColor("red", p))
+        assertEquals(Color(0xFFE53935), parseUiColor("红", p))       // 中文命名仍认
+        assertEquals(Color(0xFF000000), parseUiColor("#000000", p))  // hex
+        assertNull("未知颜色名应返回 null", parseUiColor("不存在的颜色", p))
     }
 }

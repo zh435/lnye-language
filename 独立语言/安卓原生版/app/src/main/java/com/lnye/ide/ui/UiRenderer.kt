@@ -46,17 +46,26 @@ import com.lnye.ide.lang.UiRuntime
    带后端事件绑定的盒子可点击 → 触发玲语言事件函数。 */
 
 private val NAMED_COLORS = mapOf(
+    // 中文命名（值与既有色板对齐）
     "白" to "#FFFFFF", "白色" to "#FFFFFF", "黑" to "#121212", "黑色" to "#121212",
     "红" to "#E53935", "红色" to "#E53935", "绿" to "#2E9E5B", "绿色" to "#2E9E5B",
     "蓝" to "#1E88E5", "蓝色" to "#1E88E5", "黄" to "#FDD835", "黄色" to "#FDD835",
     "橙" to "#FB8C00", "橙色" to "#FB8C00", "灰" to "#9E9E9E", "灰色" to "#9E9E9E",
     "粉" to "#F48FB1", "粉色" to "#F48FB1", "紫" to "#8E24AA", "紫色" to "#8E24AA",
-    "青" to "#00BCD4", "青色" to "#00BCD4", "透明" to "#00000000"
+    "青" to "#00BCD4", "青色" to "#00BCD4", "透明" to "#00000000",
+    // 英文颜色名（统一小写匹配；值与既有中文色对齐）
+    "black" to "#121212", "white" to "#FFFFFF", "red" to "#E53935", "green" to "#2E9E5B",
+    "blue" to "#1E88E5", "yellow" to "#FDD835", "orange" to "#FB8C00",
+    "gray" to "#9E9E9E", "grey" to "#9E9E9E", "pink" to "#F48FB1", "purple" to "#8E24AA",
+    "cyan" to "#00BCD4", "transparent" to "#00000000",
+    "silver" to "#C0C0C0", "maroon" to "#800000", "olive" to "#808000", "lime" to "#32CD32",
+    "teal" to "#008080", "navy" to "#1E3A8A", "brown" to "#8B4513", "gold" to "#FFD700",
+    "indigo" to "#3F51B5", "magenta" to "#FF00FF", "violet" to "#8E24AA"
 )
 
 fun parseUiColor(raw: String?, p: Palette): Color? {
     if (raw == null) return null
-    var s = raw.trim()
+    var s = raw.trim().lowercase()
     if (s.isEmpty()) return null
     NAMED_COLORS[s]?.let { s = it }
     if (s.startsWith("#")) {
