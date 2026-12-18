@@ -3,7 +3,7 @@
 「LNYE 鸿蒙编译器」是一个**独立的安卓 WebView 应用**：在手机上运行 LNYE 编辑器前端，把中文 `.lnye` 代码编译成鸿蒙 ArkTS / ArkUI 工程，并导出 DevEco 工程 zip。
 
 - 包名：`com.lain.lnye.harmony`
-- 版本：versionName `1.0.13` / versionCode `18`（显示号回退为 1.0.13，内部已含 v1.0.14–16 全部修复）
+- 版本：versionName `1.0.15` / versionCode `22`（内部已含 1.0.13→1.0.16 各次迭代全部修复，按 Manifest 权威号 v1.0.15 对外发布）
 - 签名：独立 keystore（与旧网页版主 App `com.lain.lnye` 不同，可同时安装、互不覆盖）
 - 证书 SHA-256：`c32b6b547061794e69e1300226c23ddbf7b6020aee3554b6e599d5b5952ca9cc`
 - 证书 DN：`CN=LNYE Harmony Compiler, OU=LAIN, O=LaIn Tech, L=Guangzhou, ST=Guangdong, C=CN`
@@ -13,7 +13,7 @@
 
 ```
 Compiler-App/
-├── AndroidManifest.xml           # 包名 / 版本 1.0.13(18) / 权限 / 启动 Activity / 图标
+├── AndroidManifest.xml           # 包名 / 版本 1.0.15(22) / 权限 / 启动 Activity / 图标
 ├── build_apk.sh                  # 开源构建脚本（keystore 走环境变量，密码不入库）
 ├── res/mipmap-*/ic_launcher.png  # 5 个密度的桌面图标（带 HarmonyOS 角标）
 ├── 图标-1024.png                  # 高清图标源图
@@ -66,15 +66,15 @@ apksigner verify --print-certs build/LNYE鸿蒙编译器.apk
 aapt2 dump badging build/LNYE鸿蒙编译器.apk | grep -E '^package:|application-label:'
 ```
 
-## 已验证的可复现性（v1.0.13）
+## 已验证的可复现性（v1.0.15）
 
-开源构建脚本已用仓库 `harmony-v1.0.13` 对应的源码 + v1.0.13 正式 keystore 复现构建：`versionCode=18 / versionName=1.0.13`、签名 SHA-256 `c32b6b54…52ca9cc` 与 Release 包一致；APK 大小 `185277B`（与源 Release 包同大小），APK 内 `assets/core.js` md5 `f5d32ab6a4ef7290ff650f58b7a302d6`、`assets/editor.html`（sed 后）md5 `6ee0d56a7cbc81ea6a0fd3d4fbbe063c`，与 Release 包内解压后逐文件完全相同。APK 整体 md5 因 zip 条目时间戳 / 签名块不同而不同（仓库重建为 `3da3da36989f661a4ee3de9b58199e81`，源 Release 包为 `09bb8ef642f3f2a8f8b448406edbf424`，仅作记录），属正常的非确定性差异；**解压后前端字节一致 + 签名一致 + 版本号一致**即证明是同一源码构建。
+开源构建脚本已用仓库当前源码 + 正式 keystore 复现构建：`versionCode=22 / versionName=1.0.15`、签名 SHA-256 `c32b6b54…52ca9cc` 与正式 Release 包一致；APK 大小 `189373B`，APK 内 `assets/core.js` md5 `182fdba108838c3d6dddcc4d68b1b030`、`assets/editor.html`（sed 后）md5 `4342ef762fc31a2fe241a45c7e3f6a3e`，与源构建包内解压后逐文件完全相同。APK 整体 md5 因 zip 条目时间戳 / 签名块不同而不同（仓库重建为 `547e0405f71193a4a52acc8f9fe863f6`，仅作记录），属正常的非确定性差异；**解压后前端字节一致 + 签名一致 + 版本号一致**即证明是同一源码构建。
 
 ## 主要 JS 桥能力（MainActivity）
 
-- SAF 多项目管理：`listProjects / pickFolder / removeProject / setCurrentProject`（v1.0.13 起 `setCurrentProject(treeUri, rootRel)` 两参、`添加项目记录(uri,name,rootRel)`、`removeProject(treeUri, rootRel)`，支持一个授权树承载多个子文件夹项目）
-- 文件树读写：`listTree / readFile / writeFile / createFolder / delete / rename`
-- 图片：`pickImage / pickImageFromFiles / downloadImageToProject`（魔数校验、EXIF 矫正、最长边压缩、重编码）；v1.0.13 新增 `pickImageInline(maxEdge,quality) / 取内联图片() / onInline`（系统文件管理选图 → 内存压缩 JPEG → base64 直接内联进代码，不写 images/、不写相册）
+- SAF 多项目管理：`listProjects / 新建项目 / pickFolder / removeProject / setCurrentProject / 添加项目记录`（`setCurrentProject(treeUri, rootRel)`、`removeProject(treeUri, rootRel)`、`添加项目记录(treeUri, 名称, rootRel)` 均带 rootRel，支持一个授权树承载多个子文件夹项目）
+- 文件树读写：`listTree / readFile / writeFile / writeFileBase64 / createFolder / delete / rename`
+- 图片：`pickImage / pickImageFromFiles / pickImageToProject(uri,dirRel,maxEdge,quality) / writeImageBase64ToProject(uri,dirRel,b64,ext) / readImageBase64(uri,rel,maxEdge,quality) / downloadImageToProject / downloadImageBase64`（魔数校验、EXIF 矫正、最长边 / JPEG 质量压缩、重编码，写项目隐藏目录 `.资源/`；另有 `pickImageInline(maxEdge,quality) / 取内联图片()` 供内联图链路）
 - 预览：`setPreviewHtml` + WebView 原生资源拦截器（虚拟项目域名 + 一致 `<base>`，本地图 / 网络图按浏览器原生规则加载）
 - 鸿蒙工程导出：前端把 19 个文件打成纯 JS zip（store + CRC32 + UTF-8 文件名），经 `writeFileBase64` 写进当前项目根目录
 

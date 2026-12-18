@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
                     Uri treeUri = Uri.parse(treeUriStr);
                     // v0.9.5：无论相册还是文件管理器，都走“读字节→校验→解码→重编码标准 JPEG→写入”，
                     // 彻底消除云占位 / HEIC / WebP / 扩展名与内容不符 / 源文件名带空格括号(1) 等问题
-                    String rel = 解码重编码写入项目(src, treeUri, dirRel);
+                    String rel = 解码重编码写入项目(src, treeUri, dirRel, 待选图最大边, 待选图质量);
                     通知前端选图成功(rel);
                 } catch (Exception e) {
                     // 失败时附带项目根目录现有内容，方便一眼看出是不是同名文件占用 / 目录不对
@@ -758,8 +758,10 @@ public class MainActivity extends Activity {
                 if (docId == null) return 失败("文件不存在").toString();
                 Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                 InputStream is = getContentResolver().openInputStream(docUri);
-                String content = is == null ? "" : 读全部(is);
-                if (is != null) is.close();
+                String content = "";
+                if (is != null) {
+                    try { content = 读全部(is); } finally { try { is.close(); } catch (Exception ignored) {} }
+                }
                 JSONObject r = 成功();
                 r.put("content", content);
                 return r.toString();
@@ -848,9 +850,12 @@ public class MainActivity extends Activity {
                 }
                 OutputStream os = getContentResolver().openOutputStream(docUri, "wt");
                 if (os == null) return 失败("无法写入文件").toString();
-                os.write(content.getBytes("UTF-8"));
-                os.flush();
-                os.close();
+                try {
+                    os.write(content.getBytes("UTF-8"));
+                    os.flush();
+                } finally {
+                    try { os.close(); } catch (Exception ignored) {}
+                }
                 JSONObject r = 成功();
                 try { r.put("实际名", 实际名); } catch (Exception ignored) {}
                 return r.toString();
@@ -880,9 +885,12 @@ public class MainActivity extends Activity {
                 }
                 OutputStream os = getContentResolver().openOutputStream(docUri, "wt");
                 if (os == null) return 失败("无法写入文件").toString();
-                os.write(数据);
-                os.flush();
-                os.close();
+                try {
+                    os.write(数据);
+                    os.flush();
+                } finally {
+                    try { os.close(); } catch (Exception ignored) {}
+                }
                 JSONObject r = 成功();
                 r.put("bytes", 数据.length);
                 return r.toString();
@@ -961,22 +969,25 @@ public class MainActivity extends Activity {
                 }
                 Uri docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                 InputStream is = getContentResolver().openInputStream(docUri);
-                byte[] raw = 读字节(is);
-                if (is != null) is.close();
-                if (raw == null || raw.length == 0) {
-                    return 失败("图片为空（0 字节）：" + relPath).toString();
+                try {
+                    byte[] raw = 读字节(is);
+                    if (raw == null || raw.length == 0) {
+                        return 失败("图片为空（0 字节）：" + relPath).toString();
+                    }
+                    String mimeHint = 取扩展名(relPath);
+                    JSONObject 压缩 = 压缩成DataUri(raw, maxEdge, quality, mimeHint);
+                    if (!压缩.optBoolean("ok", false)) {
+                        图片校验.结果 j = 图片校验.判定(raw, -1, mimeHint, false);
+                        String 更准 = (j.原因 == null || j.原因.isEmpty()) ? "" : j.原因 + "；" + j.建议 + "；";
+                        压缩.put("error", 压缩.optString("error") + "。" + 更准
+                                + "（原始 " + raw.length + " 字节，扩展名 ." + mimeHint
+                                + "，识别为" + 图片校验.类型中文名(j.类型)
+                                + "，文件头：" + j.头hex + "）");
+                    }
+                    return 压缩.toString();
+                } finally {
+                    if (is != null) try { is.close(); } catch (Exception ignored) {}
                 }
-                String mimeHint = 取扩展名(relPath);
-                JSONObject 压缩 = 压缩成DataUri(raw, maxEdge, quality, mimeHint);
-                if (!压缩.optBoolean("ok", false)) {
-                    图片校验.结果 j = 图片校验.判定(raw, -1, mimeHint, false);
-                    String 更准 = (j.原因 == null || j.原因.isEmpty()) ? "" : j.原因 + "；" + j.建议 + "；";
-                    压缩.put("error", 压缩.optString("error") + "。" + 更准
-                            + "（原始 " + raw.length + " 字节，扩展名 ." + mimeHint
-                            + "，识别为" + 图片校验.类型中文名(j.类型)
-                            + "，文件头：" + j.头hex + "）");
-                }
-                return 压缩.toString();
             } catch (Exception e) {
                 return 失败("读取图片异常：" + e.getClass().getSimpleName() + ":" + e.getMessage()).toString();
             }
@@ -1090,7 +1101,60 @@ public class MainActivity extends Activity {
         }
 
         /**
-         * v1.0.17 主入口：从系统「文件管理」选图（ACTION_OPEN_DOCUMENT，一级级浏览文件夹），
+         * v1.0.16 新功能：把一段 base64 图片直接落盘成项目里的图片文件（.资源/img_时间戳.ext），
+         * 返回 {"ok":true,"rel":"..."}；用于「把代码里的内联大图存成项目文件」。
+         */
+        @JavascriptInterface
+        public String writeImageBase64ToProject(String treeUriStr, String dirRel, String b64, String ext) {
+            try {
+                if (treeUriStr == null || treeUriStr.isEmpty()) return "{\"ok\":false,\"error\":\"没有打开项目\"}";
+                if (b64 == null || b64.isEmpty()) return "{\"ok\":false,\"error\":\"图片内容是空的\"}";
+                String 干净 = b64.replace("data:image/", "").replaceAll("^[a-zA-Z0-9.+-]+;base64,", "").replaceAll("\\s", "");
+                byte[] bytes = Base64.decode(干净, Base64.DEFAULT);
+                if (bytes == null || bytes.length == 0) return "{\"ok\":false,\"error\":\"base64 解码后是空的\"}";
+                String 用ext = (ext == null ? "jpg" : ext.toLowerCase());
+                if (!用ext.matches("png|jpe?g|webp|gif|bmp")) 用ext = "jpg";
+                String 时间戳 = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
+                String 文件名 = "img_" + 时间戳 + "." + 用ext;
+                String 目录 = (dirRel == null || dirRel.trim().isEmpty()) ? ".资源" : dirRel.trim();
+                String rel = 写入图片字节到项目(Uri.parse(treeUriStr), 目录, 文件名, bytes);
+                return "{\"ok\":true,\"rel\":\"" + rel.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+            } catch (Exception e) {
+                String m = String.valueOf(e.getMessage()).replace("\\", "\\\\").replace("\"", "\\\"");
+                return "{\"ok\":false,\"error\":\"" + m + "\"}";
+            }
+        }
+
+        /**
+         * v1.0.14 主入口：从系统「文件管理」选图（ACTION_OPEN_DOCUMENT，一级级浏览文件夹），
+         * 选完解码/EXIF 旋转/压缩成标准 JPEG，写进项目 dirRel 目录（默认 .资源，隐藏目录，相册扫不到），
+         * 通过 onPicked(相对项目根路径) 回传，前端只插一个短路径。不产生 base64 大字符串，避免 WebView 黑屏。
+         */
+        @JavascriptInterface
+        public void pickImageToProject(String treeUriStr, String dirRel, int maxEdge, int quality) {
+            待选图片treeUri = treeUriStr;
+            待选图片目录 = (dirRel == null || dirRel.trim().isEmpty()) ? ".资源" : dirRel.trim();
+            待选图最大边 = maxEdge > 0 ? maxEdge : 1280;
+            待选图质量 = quality > 0 ? quality : 88;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.setType("image/*");
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivityForResult(intent, 请求_选图片);
+                    } catch (Exception e) {
+                        待选图片treeUri = null;
+                        通知前端选图失败("打不开系统文件选择器：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
+        /**
+         * v1.0.17 旧入口：从系统「文件管理」选图（ACTION_OPEN_DOCUMENT，一级级浏览文件夹），
          * 选出后只在内存里解码/缩放/重编码成 JPEG，再以 data:image/jpeg;base64 返回给前端直接嵌进代码。
          * 全程不往项目写图片文件、不写相册，所以相册不会多出照片。
          */
@@ -1119,6 +1183,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String 取内联图片() {
             String s = 内联图片缓存;
+            内联图片缓存 = "";   // v1.0.15：取完立刻释放，避免几百 KB~几 MB 的 base64 常驻内存
             return s == null ? "" : s;
         }
 
@@ -1136,11 +1201,14 @@ public class MainActivity extends Activity {
                 int code = conn.getResponseCode();
                 if (code != 200) return 失败("HTTP " + code).toString();
                 InputStream is = conn.getInputStream();
-                byte[] raw = 读字节(is);
-                if (is != null) is.close();
-                if (raw == null || raw.length == 0) return 失败("下载内容为空").toString();
-                String mimeHint = 取扩展名(urlStr);
-                return 压缩成DataUri(raw, maxEdge, quality, mimeHint).toString();
+                try {
+                    byte[] raw = 读字节(is);
+                    if (raw == null || raw.length == 0) return 失败("下载内容为空").toString();
+                    String mimeHint = 取扩展名(urlStr);
+                    return 压缩成DataUri(raw, maxEdge, quality, mimeHint).toString();
+                } finally {
+                    if (is != null) try { is.close(); } catch (Exception ignored) {}
+                }
             } catch (Exception e) {
                 return 失败("下载失败：" + e.getMessage()).toString();
             } finally {
@@ -1479,6 +1547,10 @@ public class MainActivity extends Activity {
      * 返回相对项目根的路径（如 images/img_20261215_210500.jpg）。
      */
     private String 解码重编码写入项目(Uri src, Uri treeUri, String dirRel) throws Exception {
+        return 解码重编码写入项目(src, treeUri, dirRel, 1280, 88);
+    }
+
+    private String 解码重编码写入项目(Uri src, Uri treeUri, String dirRel, int maxEdge, int quality) throws Exception {
         long 声明大小 = 取源大小(src);
         byte[] raw = 读取源图片字节(src, 声明大小);
         if (raw == null || raw.length == 0) {
@@ -1486,11 +1558,15 @@ public class MainActivity extends Activity {
         }
         String 源名 = 取显示名(src);
         String 源ext = 取扩展名(源名);
-        return 校验重编码写入(raw, 声明大小, 源ext, treeUri, dirRel);
+        return 校验重编码写入(raw, 声明大小, 源ext, treeUri, dirRel, maxEdge, quality);
     }
 
     /** v0.9.6：相册选图与网址下载共用的「校验 → 解码重编码 → 时间戳命名 → 写入 → 回读校验」管线 */
     private String 校验重编码写入(byte[] raw, long 声明大小, String 源ext, Uri treeUri, String dirRel) throws Exception {
+        return 校验重编码写入(raw, 声明大小, 源ext, treeUri, dirRel, 1280, 88);
+    }
+
+    private String 校验重编码写入(byte[] raw, long 声明大小, String 源ext, Uri treeUri, String dirRel, int maxEdge, int quality) throws Exception {
         if (raw == null || raw.length == 0) {
             throw new Exception("图片内容为空。");
         }
@@ -1501,7 +1577,10 @@ public class MainActivity extends Activity {
                     + "（源声明 " + (声明大小 > 0 ? 声明大小 + " 字节" : "大小未知")
                     + "，实际读到 " + raw.length + " 字节，文件头：" + 判定.头hex + "）");
         }
-        byte[] jpeg = 解码重编码Jpeg(raw);
+        if (maxEdge < 200) maxEdge = 1280;
+        if (quality < 30) quality = 88;
+        if (quality > 100) quality = 100;
+        byte[] jpeg = 解码重编码Jpeg(raw, maxEdge, quality);
         if (jpeg == null || jpeg.length == 0) {
             throw new Exception("图片能识别但解码/重编码失败（可能是 HEIC/HEIF 或云端未下载完整）。请在相册点开原图等它下载完，或先在相册/文件管理里另存为 JPG/PNG 后再选。");
         }
@@ -1523,9 +1602,14 @@ public class MainActivity extends Activity {
             conn.setInstanceFollowRedirects(true);
             int code = conn.getResponseCode();
             if (code != 200) throw new Exception("HTTP " + code);
-            InputStream is = conn.getInputStream();
-            byte[] raw = 读字节(is);
-            if (is != null) is.close();
+            InputStream is = null;
+            byte[] raw;
+            try {
+                is = conn.getInputStream();
+                raw = 读字节(is);
+            } finally {
+                if (is != null) try { is.close(); } catch (Exception ignored) {}
+            }
             return raw;
         } finally {
             if (conn != null) conn.disconnect();
@@ -1607,18 +1691,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 把已重编码的 JPEG 字节写入项目 dirRel/文件名；指定目录失败自动降级根 images；返回相对根路径 */
+    /** 把已重编码的 JPEG 字节写入项目 dirRel/文件名；指定目录失败自动降级根 .资源；返回相对根路径 */
     private String 写入图片字节到项目(Uri treeUri, String dirRel, String 文件名, byte[] bytes) throws Exception {
-        String 目标目录 = (dirRel == null || dirRel.trim().isEmpty()) ? "images" : dirRel.trim();
+        String 目标目录 = (dirRel == null || dirRel.trim().isEmpty()) ? ".资源" : dirRel.trim();
         try {
             return 写入图片到指定目录(treeUri, 目标目录, 文件名, bytes);
         } catch (Exception e) {
-            if (!"images".equals(目标目录)) {
+            if (!".资源".equals(目标目录)) {
                 try {
-                    return 写入图片到指定目录(treeUri, "images", 文件名, bytes);
+                    return 写入图片到指定目录(treeUri, ".资源", 文件名, bytes);
                 } catch (Exception e2) {
                     throw new Exception("存到「" + 目标目录 + "」失败：" + e.getMessage()
-                            + "；改存根 images 也失败：" + e2.getMessage());
+                            + "；改存根 .资源 也失败：" + e2.getMessage());
                 }
             }
             throw e;
@@ -1626,9 +1710,30 @@ public class MainActivity extends Activity {
     }
 
     /** 在指定目录创建图片文件、写字节、回读校验、返回真实相对路径 */
+    /** v1.0.15：确保目录里有 .nomedia（存在就跳过，失败不影响写图） */
+    private void 确保诺媒体文件(Uri treeUri, String dirId) {
+        try {
+            if (找子文档Id(treeUri, dirId, ".nomedia") != null) return;
+            Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId);
+            Uri nm = android.provider.DocumentsContract.createDocument(getContentResolver(), dirUri, "application/octet-stream", ".nomedia");
+            if (nm == null) return;
+            OutputStream o = null;
+            try {
+                o = getContentResolver().openOutputStream(nm);
+                if (o != null) { o.write(new byte[0]); o.flush(); }
+            } finally {
+                if (o != null) try { o.close(); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+
     private String 写入图片到指定目录(Uri treeUri, String dirRel, String 文件名, byte[] bytes) throws Exception {
         String dirId = 确保目录(treeUri, dirRel);
         Uri dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, dirId);
+
+        // v1.0.15：给图片目录补一个 .nomedia —— Android 媒体扫描器看到它就整目录跳过，
+        // 就算目录名不以点开头、就算某些 ROM 会扫 Documents，相册也绝对不会多出照片。
+        确保诺媒体文件(treeUri, dirId);
 
         // 同名加序号（同一秒连选两张）
         String 最终名 = 文件名;

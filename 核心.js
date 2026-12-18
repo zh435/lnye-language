@@ -1,9 +1,9 @@
 /* ============================================================
- * LNYE · 玲语言编译器核心 v1.1.0（鸿蒙专用）
+ * LNYE · 玲语言编译器核心 v1.0.15（鸿蒙专用）
  *   唯一编译目标：鸿蒙 ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
  *   一份 .lnye 中文界面源码 → 词法 / 语法分析 → 语法树 →
  *     · 生成 ArkTS + ArkUI 声明式页面（@Entry @Component struct）
- *     · 组装可直接用 DevEco Studio 打开的工程（18 个文件）
+ *     · 组装可直接用 DevEco Studio 打开的工程（19 个文件）
  *     · 附带一份「近似预览」用于编辑器内 iframe 渲染（不是编译产物）
  *   中文属性 → ArkUI 修饰符（.width/.backgroundColor/.fontSize...）
  *   点击里的 改文字/显示/隐藏/切换显示/改样式 → @State 状态变量
@@ -569,6 +569,8 @@ class 解析器 {
       if (tk.类型 === '结束符') {
         throw new 编译错误(`<${名}> 的内容块没有闭合（缺少 }）`, tk.行, tk.列);
       }
+      // 自闭合收尾：遇到外层标签结束 </、父级右花或右尖，说明本标签无子元素，跳出循环
+      if (tk.类型 === '结束' || tk.类型 === '右花' || tk.类型 === '右尖') break;
       if (tk.类型 === '分号' || tk.类型 === '逗号') { this.取(); continue; }
 
       if (tk.类型 === '左尖' || tk.类型 === '关键字') {
@@ -596,7 +598,11 @@ class 解析器 {
 
     this.要('右花', '}');
 
-    if (this.当前() && this.当前().类型 === '结束') {
+    // 块体正常结束：吃掉 </名> 结束标签；若下一个 token 是父级花括号、右尖、
+    // 其他标签的结束标签或文件结束，说明本标签是自闭合（无子元素），不再强制配对
+    const 后 = this.当前();
+    const 自闭合收尾 = !后 || 后.类型 === '结束符' || 后.类型 === '右花' || 后.类型 === '右尖';
+    if (!自闭合收尾 && this.当前() && this.当前().类型 === '结束') {
       this.取();
       const 闭名 = this.要('标识符', '结束标签名');
       if (闭名.值 !== 名) {
@@ -738,6 +744,9 @@ class 解析器 {
     }
     if (tk.类型 === '字符串') { this.取(); return { 种类: '字符串', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '数字') { this.取(); return { 种类: '数字', 值: tk.值, 单位: tk.单位, 行: tk.行 }; }
+    // 独立布尔字面量：是/否/真/假/开/关 作为属性值（如 选中=是）时按文本解析；
+    // 其中「是」同时是条件比较运算符，只在条件表达式里由 解析条件 消费，这里遇到独立出现即当字面量
+    if (tk.类型 === '关键字' && ['是', '否', '真', '假', '开', '关'].includes(tk.值)) { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '函数') { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '文本') { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '标识符') { this.取(); return { 种类: '引用', 名: tk.值, 行: tk.行 }; }
@@ -1207,6 +1216,10 @@ function 生成预览元素(节点, 上下文) {
       附加属性.push(`type=${js字符串(文本值)}`);
       continue;
     }
+    // 复选框/单选框选中态：ArkUI 生成层处理，预览层不认识，跳过避免误抛「不认识的属性」
+    if (名 === '选中' || 名 === '已选中') {
+      continue;
+    }
     if (名 === '用' || 名 === '样式') continue;
 
     // ---- 原生 style 字符串合并 ----
@@ -1522,7 +1535,9 @@ function 鸿蒙长度(值) {
   const m = t.match(/^(-?\d+(?:\.\d+)?)(px|vp|fp|lpx)?$/);
   if (m) return String(Number(m[1]));
   if (/^-?\d+(?:\.\d+)?%$/.test(t)) return "'" + t + "'";
-  return "'" + t.replace(/['\\]/g, '') + "'";
+  // 无法解析为数字 / 百分比 / 已知长度关键字的非法值（如 "abc"、"xyz"）：返回 null 丢弃，
+  // 避免把裸字符串直通成 .width('abc') 这类 ArkTS 非法参数
+  return null;
 }
 
 // CSS 颜色 → ArkUI 可用的颜色字符串
@@ -1535,7 +1550,7 @@ function 鸿蒙颜色(值) {
   if (/^rgba?\(/i.test(t)) return "'" + t.replace(/'/g, '') + "'";
   const 小写 = t.toLowerCase();
   if (鸿蒙颜色名[小写]) return "'" + 鸿蒙颜色名[小写] + "'";
-  if (/^[a-zA-Z]+$/.test(t)) return "'" + t + "'";
+  // 不在已知色名表内的纯字母串（如 "xyz"）：返回 null 丢弃，避免直通成 ArkTS 无法识别的颜色参数
   return null;
 }
 
@@ -1703,7 +1718,8 @@ function 鸿蒙边框(声明) {
   if (样式 === 'none') return null;
   const 部 = [];
   部.push('width: ' + (宽 === null ? '1' : 宽));
-  if (色) 部.push('color: ' + 鸿蒙颜色(色));
+  const 边色 = 鸿蒙颜色(色);
+  if (边色) 部.push('color: ' + 边色);
   部.push('style: BorderStyle.' + (样式 === 'dashed' ? 'Dashed' : 样式 === 'dotted' ? 'Dotted' : 'Solid'));
   return '{ ' + 部.filter(Boolean).join(', ') + ' }';
 }
@@ -2387,6 +2403,7 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
     链.push('.select(' + (选中 ? 'true' : 'false') + ')');
   } else if (组件 === 'Radio') {
     构造 = '({ value: ' + js字符串(文字值 || 标识 || '选项') + ", group: '默认' })";
+    链.push('.checked(' + (选中 ? 'true' : 'false') + ')');
   } else if (组件 === 'Slider') {
     构造 = '({ value: 50, min: 0, max: 100 })';
   } else if (组件 === 'Progress') {

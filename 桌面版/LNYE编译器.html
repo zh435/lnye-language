@@ -684,7 +684,7 @@
       <div class="sb-right">
         <span class="sb-item" id="sb-位置">行 1, 列 1</span>
         <span class="sb-item" id="sb-语言">LNYE</span>
-        <span class="sb-item" id="sb-版本">v1.0.13</span>
+        <span class="sb-item" id="sb-版本">v1.0.15</span>
       </div>
     </footer>
   </div>
@@ -725,7 +725,7 @@
 
 <script type="text/plain" id="默认源码">
 // ============================================
-// LNYE 鸿蒙示例 v1.0.13
+// LNYE 鸿蒙示例 v1.0.15
 // 在「代码」页写代码，切到「预览」页看近似效果
 // 编译产物：ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
 // 属性写进 { } 里；<标签 属性="值"> 后面不能再跟 { }
@@ -818,7 +818,7 @@
 <script>
 /* ===== 核心.js 内联（LNYE v0.8） ===== */
 /* ============================================================
- * LNYE · 玲语言编译器核心 v1.1.0（鸿蒙专用）
+ * LNYE · 玲语言编译器核心 v1.0.15（鸿蒙专用）
  *   唯一编译目标：鸿蒙 ArkTS / ArkUI（.ets）+ 完整 DevEco 工程
  *   一份 .lnye 中文界面源码 → 词法 / 语法分析 → 语法树 →
  *     · 生成 ArkTS + ArkUI 声明式页面（@Entry @Component struct）
@@ -1388,6 +1388,8 @@ class 解析器 {
       if (tk.类型 === '结束符') {
         throw new 编译错误(`<${名}> 的内容块没有闭合（缺少 }）`, tk.行, tk.列);
       }
+      // 自闭合收尾：遇到外层标签结束 </、父级右花或右尖，说明本标签无子元素，跳出循环
+      if (tk.类型 === '结束' || tk.类型 === '右花' || tk.类型 === '右尖') break;
       if (tk.类型 === '分号' || tk.类型 === '逗号') { this.取(); continue; }
 
       if (tk.类型 === '左尖' || tk.类型 === '关键字') {
@@ -1415,7 +1417,11 @@ class 解析器 {
 
     this.要('右花', '}');
 
-    if (this.当前() && this.当前().类型 === '结束') {
+    // 块体正常结束：吃掉 </名> 结束标签；若下一个 token 是父级花括号、右尖、
+    // 其他标签的结束标签或文件结束，说明本标签是自闭合（无子元素），不再强制配对
+    const 后 = this.当前();
+    const 自闭合收尾 = !后 || 后.类型 === '结束符' || 后.类型 === '右花' || 后.类型 === '右尖';
+    if (!自闭合收尾 && this.当前() && this.当前().类型 === '结束') {
       this.取();
       const 闭名 = this.要('标识符', '结束标签名');
       if (闭名.值 !== 名) {
@@ -1557,6 +1563,9 @@ class 解析器 {
     }
     if (tk.类型 === '字符串') { this.取(); return { 种类: '字符串', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '数字') { this.取(); return { 种类: '数字', 值: tk.值, 单位: tk.单位, 行: tk.行 }; }
+    // 独立布尔字面量：是/否/真/假/开/关 作为属性值（如 选中=是）时按文本解析；
+    // 其中「是」同时是条件比较运算符，只在条件表达式里由 解析条件 消费，这里遇到独立出现即当字面量
+    if (tk.类型 === '关键字' && ['是', '否', '真', '假', '开', '关'].includes(tk.值)) { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '函数') { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '文本') { this.取(); return { 种类: '文本', 值: tk.值, 行: tk.行 }; }
     if (tk.类型 === '标识符') { this.取(); return { 种类: '引用', 名: tk.值, 行: tk.行 }; }
@@ -2026,6 +2035,10 @@ function 生成预览元素(节点, 上下文) {
       附加属性.push(`type=${js字符串(文本值)}`);
       continue;
     }
+    // 复选框/单选框选中态：ArkUI 生成层处理，预览层不认识，跳过避免误抛「不认识的属性」
+    if (名 === '选中' || 名 === '已选中') {
+      continue;
+    }
     if (名 === '用' || 名 === '样式') continue;
 
     // ---- 原生 style 字符串合并 ----
@@ -2341,7 +2354,9 @@ function 鸿蒙长度(值) {
   const m = t.match(/^(-?\d+(?:\.\d+)?)(px|vp|fp|lpx)?$/);
   if (m) return String(Number(m[1]));
   if (/^-?\d+(?:\.\d+)?%$/.test(t)) return "'" + t + "'";
-  return "'" + t.replace(/['\\]/g, '') + "'";
+  // 无法解析为数字 / 百分比 / 已知长度关键字的非法值（如 "abc"、"xyz"）：返回 null 丢弃，
+  // 避免把裸字符串直通成 .width('abc') 这类 ArkTS 非法参数
+  return null;
 }
 
 // CSS 颜色 → ArkUI 可用的颜色字符串
@@ -2354,7 +2369,7 @@ function 鸿蒙颜色(值) {
   if (/^rgba?\(/i.test(t)) return "'" + t.replace(/'/g, '') + "'";
   const 小写 = t.toLowerCase();
   if (鸿蒙颜色名[小写]) return "'" + 鸿蒙颜色名[小写] + "'";
-  if (/^[a-zA-Z]+$/.test(t)) return "'" + t + "'";
+  // 不在已知色名表内的纯字母串（如 "xyz"）：返回 null 丢弃，避免直通成 ArkTS 无法识别的颜色参数
   return null;
 }
 
@@ -2522,7 +2537,8 @@ function 鸿蒙边框(声明) {
   if (样式 === 'none') return null;
   const 部 = [];
   部.push('width: ' + (宽 === null ? '1' : 宽));
-  if (色) 部.push('color: ' + 鸿蒙颜色(色));
+  const 边色 = 鸿蒙颜色(色);
+  if (边色) 部.push('color: ' + 边色);
   部.push('style: BorderStyle.' + (样式 === 'dashed' ? 'Dashed' : 样式 === 'dotted' ? 'Dotted' : 'Solid'));
   return '{ ' + 部.filter(Boolean).join(', ') + ' }';
 }
@@ -3206,6 +3222,7 @@ function 生成鸿蒙元素(节点, 上下文, 层, 信息) {
     链.push('.select(' + (选中 ? 'true' : 'false') + ')');
   } else if (组件 === 'Radio') {
     构造 = '({ value: ' + js字符串(文字值 || 标识 || '选项') + ", group: '默认' })";
+    链.push('.checked(' + (选中 ? 'true' : 'false') + ')');
   } else if (组件 === 'Slider') {
     构造 = '({ value: 50, min: 0, max: 100 })';
   } else if (组件 === 'Progress') {
@@ -4229,6 +4246,7 @@ if (typeof window !== 'undefined') {
 
   // ---------- 编辑刷新总入口 ----------
   function 刷新编辑() {
+    if (代码 && 代码.value && 代码.value.length > 200000) v9巨图守卫();
     渲染行号();
     高亮代码();
     更新行列();
@@ -4255,6 +4273,14 @@ if (typeof window !== 'undefined') {
   let v9图设置 = { maxEdge: 1280, quality: 80 };
   try { const s = JSON.parse(localStorage.getItem(v9图设置键) || 'null'); if (s) v9图设置 = Object.assign(v9图设置, s); } catch (e) {}
   const v9图缓存 = {}; // relPath -> dataURI（同一会话内复用，避免重复读盘压缩）
+  // v1.0.16：删/改名/换目录后，缓存里还留着旧图，编译会打出"幽灵图"，这里按前缀清干净
+  function v9清图缓存(前缀) {
+    const 前 = String(前缀 || '').replace(/\/+$/, '');
+    Object.keys(v9图缓存).forEach(function (k) {
+      if (!前 || k === 前 || k.indexOf(前 + '/') === 0) delete v9图缓存[k];
+    });
+  }
+  window.LNYE清图缓存 = v9清图缓存;
 
   function v9桥() { return window.LNYEBridge || null; }
   function v9项目() { return window.LNYE项目 || null; }
@@ -4614,21 +4640,135 @@ if (typeof window !== 'undefined') {
     }
   }
 
+  // v1.0.15 防黑屏守卫：代码里还残留着上一版留下的超大内嵌 base64 图（几十万字一行）时，
+  // WebView 会被撑爆黑屏。检测到就自动压一遍，压完自动保存。
+  let v9守卫中 = false;
+  async function v9巨图守卫() {
+    if (v9守卫中) return;
+    const v = 代码.value;
+    if (v.indexOf('data:image/') < 0) return;
+    if (!/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]{200000,}/i.test(v)) return;
+    v9守卫中 = true;
+    try {
+      window.LNYE提示('代码里有超大内嵌图片（会导致黑屏/卡顿），正在自动压缩…', 6000);
+      await v9压缩代码内图片();
+    } catch (e) {}
+    setTimeout(function () { v9守卫中 = false; }, 1500);
+  }
+
+  // v1.0.16 新功能：把当前代码里的 data:image base64 全部存成项目 .资源/ 文件，代码换成短路径。
+  // 好处：.lnye 文件从几 MB 降到几十 KB，打开/保存/云同步都变快，也不会再撑爆 WebView。
+  async function v9内联图落盘() {
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (!桥 || !P || !P.当前项目) { window.LNYE提示('先打开一个项目文件夹'); return; }
+    if (typeof 桥.writeImageBase64ToProject !== 'function') { window.LNYE提示('当前 App 版本不支持，请更新到 v1.0.16'); return; }
+    const 正则 = /data:image\/(png|jpe?g|webp|gif|bmp);base64,([A-Za-z0-9+\/=]+)/gi;
+    const 命中 = [];
+    let m;
+    while ((m = 正则.exec(代码.value))) 命中.push({ 全文: m[0], 格式: m[1].toLowerCase(), 数据: m[2] });
+    if (!命中.length) { window.LNYE提示('当前代码里没有内嵌的 base64 图片'); return; }
+    window.LNYE提示('正在把 ' + 命中.length + ' 张内联图存成项目文件…', 20000);
+    let 成 = 0, 省字节 = 0;
+    for (const it of 命中) {
+      const 扩展 = (it.格式 === 'jpeg') ? 'jpg' : it.格式;
+      let r;
+      try { r = JSON.parse(桥.writeImageBase64ToProject(P.当前项目.uri, v9图片目录, it.数据, 扩展)); }
+      catch (e) { r = { ok: false, error: String(e) }; }
+      if (!r || !r.ok) { window.LNYE提示('有图片存盘失败：' + ((r && r.error) || '未知错误'), 6000); continue; }
+      const 代码路径 = v9根rel转代码相对(r.rel);
+      代码.value = 代码.value.split(it.全文).join(代码路径);
+      成++; 省字节 += Math.round(it.全文.length * 3 / 4);
+    }
+    if (成) {
+      刷新编辑(); 调度编译();
+      if (window.LNYE文档 && window.LNYE文档.保存当前) { try { window.LNYE文档.保存当前(false); } catch (e) {} }
+      if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+      window.LNYE提示('已存成项目文件 ' + 成 + ' 张，代码瘦了约 ' + v9格式大小(省字节), 6000);
+    }
+  }
+  window.LNYE内联图落盘 = v9内联图落盘;
+
+  // v1.0.16 新功能：清理 .资源 里没被任何 .lnye 引用的图片（扫整个项目，最多往下 3 层）
+  async function v9清理未引用图片() {
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (!桥 || !P || !P.当前项目) { window.LNYE提示('先打开一个项目文件夹'); return; }
+    const uri = P.当前项目.uri;
+    const 引用 = new Set();
+    const 收集 = function (文本) {
+      const re = /([^"'\s()<>]+?\.(?:png|jpe?g|gif|webp|bmp|avif))/gi;
+      let m;
+      while ((m = re.exec(String(文本 || '')))) 引用.add(m[1].replace(/^\.\//, '').split('/').pop().toLowerCase());
+    };
+    const 走 = function (dirRel, 层) {
+      if (层 > 3) return;
+      let r;
+      try { r = JSON.parse(桥.listTree(uri, dirRel)); } catch (e) { return; }
+      if (!r || !r.ok) return;
+      (r.items || []).forEach(function (it) {
+        const 子 = dirRel ? dirRel + '/' + it.name : it.name;
+        if (it.dir) { if (it.name !== '.资源') 走(子, 层 + 1); return; }
+        if (/\.lnye(\.txt)?$/i.test(it.name)) {
+          try { const f = JSON.parse(桥.readFile(uri, 子)); if (f && f.ok) 收集(f.content); } catch (e) {}
+        }
+      });
+    };
+    // 当前编辑框里可能还没保存，先刷一次盘再扫，避免把"正在用但没保存"的图当垃圾删掉
+    try { if (window.LNYE文档 && window.LNYE文档.保存当前) window.LNYE文档.保存当前(false); } catch (e) {}
+    收集(代码.value);
+    走('', 0);
+    let 列表;
+    try { 列表 = JSON.parse(桥.listTree(uri, v9图片目录)); } catch (e) { 列表 = null; }
+    if (!列表 || !列表.ok) { window.LNYE提示('.资源 目录还不存在，没有可清理的图片'); return; }
+    const 多余的 = (列表.items || []).filter(function (it) {
+      if (it.dir || it.name === '.nomedia') return false;
+      return !引用.has(String(it.name).toLowerCase());
+    });
+    if (!多余的.length) { window.LNYE提示('没有未引用的图片，「.资源」很干净', 4000); return; }
+    const 总大小 = 多余的.reduce(function (a, it) { return a + (it.size || 0); }, 0);
+    // 二次确认做在弹层内部（文件面板的确认条在别的面板里，弹层盖着时点不到）
+    const 按钮 = document.getElementById('img-clean-unused');
+    if (!按钮 || 按钮.dataset.armed !== '1') {
+      if (按钮) {
+        按钮.dataset.armed = '1';
+        按钮.dataset.原字 = 按钮.textContent;
+        按钮.textContent = '确认删除 ' + 多余的.length + ' 张（' + v9格式大小(总大小) + '）';
+        setTimeout(function () {
+          if (按钮.dataset.armed === '1') { 按钮.dataset.armed = '0'; 按钮.textContent = 按钮.dataset.原字 || '清理未引用的图片'; }
+        }, 8000);
+      }
+      window.LNYE提示('有 ' + 多余的.length + ' 张图没被任何 .lnye 引用（共 ' + v9格式大小(总大小) + '），再点一次按钮确认删除', 6000);
+      return;
+    }
+    按钮.dataset.armed = '0';
+    按钮.textContent = 按钮.dataset.原字 || '清理未引用的图片';
+    let 删 = 0;
+    多余的.forEach(function (it) {
+      try { const r = JSON.parse(桥.delete(uri, v9图片目录 + '/' + it.name)); if (r && r.ok) 删++; } catch (e) {}
+    });
+    v9清图缓存(v9图片目录);
+    if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+    window.LNYE提示('已清理 ' + 删 + ' 张未引用图片');
+  }
+  window.LNYE清理未引用图片 = v9清理未引用图片;
+
   // v0.9.4 选图入口：有桥有项目 → 直接调起系统相册/文件选择器（不再先弹来源菜单）；
   // 项目内选图保留在「文件」面板点图片、项目图片浏览器、以及选图失败弹层的兜底入口。
   // 无桥（电脑网页/旧版）→ 直接走文件选择器。
   let v9浏览器目录 = '';
-  // v1.0.17：选图统一入口——只从系统「文件管理」选（不再走相册），选出后压缩成 base64 直接嵌进代码，
-  // 不往项目写图片文件、不存相册，所以相册不会多出照片。
+  // v1.0.15：选图统一入口——只从系统「文件管理」选（ACTION_OPEN_DOCUMENT），
+  // 选完在手机端解码压缩成标准 JPEG，存进项目的隐藏目录「.资源」（点开头，系统相册不会被扫到），
+  // 代码里只留一个短路径，不再把几 MB 的 base64 塞进编辑框（那会把 WebView 撑爆导致黑屏）。
   function v9相册选图() {
     const 桥 = v9桥();
-    if (!桥 || typeof 桥.pickImageInline !== 'function' || typeof 桥.取内联图片 !== 'function') {
-      // 电脑网页 / 旧版 App：浏览器文件选择（同样压缩成 base64 内嵌，不存副本）
+    if (!桥 || typeof 桥.pickImageToProject !== 'function') {
+      // 电脑网页 / 旧版 App：浏览器文件选择（压缩成成 base64 内嵌，不存副本）
       const inp = $('电脑选图');
       if (inp) { inp.value = ''; inp.click(); }
       return;
     }
-    v9从文件管理内联选图();
+    v9从文件管理选图();
   }
   function v9关闭选图菜单() { const l = $('选图菜单层'); if (l) l.hidden = true; }
 
@@ -4750,10 +4890,49 @@ if (typeof window !== 'undefined') {
     if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
   }
 
-  // 入口二（v1.0.17 唯一入口）：系统「文件管理」选择器（ACTION_OPEN_DOCUMENT）→ Java 端解码重编码成 JPEG
-  // → 以 data URI 返回 → 直接嵌进代码；不写项目 images/、不存相册，不会多出照片副本
-  function v9从系统选图() { v9从文件管理内联选图(); }
+  // 入口二（v1.0.15 唯一入口）：系统「文件管理」选择器 → Java 端解码/EXIF 旋转/压缩成标准 JPEG
+  // → 写进项目的隐藏目录 .资源/ → 返回相对项目根路径 → 代码里插入短路径（不再内嵌 base64）
+  function v9从系统选图() { v9从文件管理选图(); }
 
+  const v9图片目录 = '.资源';   // 点开头=隐藏目录，系统相册/媒体扫描会跳过，不会往相册塞照片
+
+  function v9从文件管理选图() {
+    v9关闭选图菜单();
+    v9关闭选图失败();
+    const 桥 = v9桥();
+    const P = v9项目();
+    if (!桥 || !P || !P.当前项目) {
+      const inp = $('电脑选图');
+      if (inp) { inp.value = ''; inp.click(); }
+      return;
+    }
+    // 老版本 App 没有 pickImageToProject：退回内联 base64（能用，但图大会卡）
+    if (typeof 桥.pickImageToProject !== 'function') {
+      if (typeof 桥.pickImageInline === 'function') { v9从文件管理内联选图(); return; }
+      window.LNYE提示('当前 App 版本不支持选图，请更新到最新版', 5000);
+      return;
+    }
+    // v1.0.15：选图期间用户可能切了项目/换了文件，先把"当时是哪个项目、哪个目录"记下来，
+    // 回调时对不上就直接丢弃，绝不错插到别的项目里。
+    const 快照 = { uri: P.当前项目.uri, 根: P.当前项目.根目录 || '', 目录: v9当前文件目录() };
+    const 最大边 = (v9图设置.maxEdge && v9图设置.maxEdge > 0) ? v9图设置.maxEdge : 1280;
+    const 质量 = (v9图设置.quality && v9图设置.quality > 0) ? v9图设置.quality : 80;
+    window.LNYE图片回调 = {
+      onPicked: function (rootRel) {
+        const Q = v9项目();
+        const 同一项目 = Q && Q.当前项目 && Q.当前项目.uri === 快照.uri && (Q.当前项目.根目录 || '') === 快照.根;
+        if (!同一项目) { window.LNYE提示('选图期间项目被切换了，这张图已存进原来的项目，请回原项目再插一次', 5000); return; }
+        const 代码路径 = v9根rel转代码相对(rootRel);
+        v9插入图片(代码路径);
+        window.LNYE提示('图片已存进项目：' + rootRel + '（相册不会多出照片）', 4000);
+        if (window.LNYE刷新项目) { try { window.LNYE刷新项目(); } catch (e) {} }
+      },
+      onError: function (msg) { v9显示选图失败(msg); }
+    };
+    桥.pickImageToProject(P.当前项目.uri, v9图片目录, 最大边, 质量);
+  }
+
+  // 老 App 兜底：内联 base64（只有在 pickImageToProject 不存在时才会用到）
   function v9从文件管理内联选图() {
     v9关闭选图菜单();
     v9关闭选图失败();
@@ -4769,16 +4948,15 @@ if (typeof window !== 'undefined') {
         try { data = 桥.取内联图片(); } catch (e) {}
         if (!data || data.indexOf('data:image/') !== 0) { v9显示选图失败('没拿到图片数据，请重新选一次'); return; }
         v9插入图片(data);
-        window.LNYE提示('图片已直接嵌进代码（' + v9格式大小(size || Math.round(data.length * 3 / 4)) + '），没有另存任何文件', 4500);
+        window.LNYE提示('图片已直接嵌进代码（' + v9格式大小(size || Math.round(data.length * 3 / 4)) + '）', 4500);
       },
       onError: function (msg) { v9显示选图失败(msg); }
     };
-    桥.pickImageInline((v9图设置.maxEdge && v9图设置.maxEdge > 0) ? v9图设置.maxEdge : 1280,
-                      (v9图设置.quality && v9图设置.quality > 0) ? v9图设置.quality : 85);
+    桥.pickImageInline(1280, 85);
   }
 
   // 失败弹层里的「用文件管理器选 / 重试」都走同一个文件管理选图
-  function v9改用文件管理器选图() { v9关闭选图失败(); v9从文件管理内联选图(); }
+  function v9改用文件管理器选图() { v9关闭选图失败(); v9从文件管理选图(); }
   function v9发起选图(桥方法) {
     v9关闭选图菜单();
     v9关闭选图失败();
@@ -4813,7 +4991,7 @@ if (typeof window !== 'undefined') {
     层.hidden = false;
   }
   function v9关闭选图失败() { const l = $('选图失败层'); if (l) l.hidden = true; }
-  function v9重试相册选图() { v9关闭选图失败(); v9从文件管理内联选图(); }
+  function v9重试相册选图() { v9关闭选图失败(); v9从文件管理选图(); }
   function v9改用项目内选图() { v9关闭选图失败(); v9打开项目浏览器(); }
 
   // v0.9.6 粘贴网络图地址下载到项目（独立全局弹层，代码页/图片浏览器/选图失败层都能直接用）：
@@ -5041,12 +5219,13 @@ if (typeof window !== 'undefined') {
   async function 编译(主动) {
     const 源码 = 代码.value;
     if (!源码.trim()) {
+      上次成功 = false; 上次鸿蒙工程 = null;
       显示错误('代码是空的，先写点东西再编译。');
       设状态('代码为空', 'err');
       提示.style.display = 'flex';
       提示.querySelector('.提示卡 h3').textContent = '代码是空的';
       提示.querySelector('.提示卡 p').textContent = '在「代码」页写一段 LNYE，例如 <页面> { <文字> { 文字="你好，鸿蒙" } } </页面>，然后点编译。';
-      return;
+      return false;
     }
     const 本次序号 = ++编译序号;
     let 鸿;
@@ -5054,11 +5233,11 @@ if (typeof window !== 'undefined') {
       const 文件名 = (($('面包屑文件') && $('面包屑文件').textContent) || 'LNYE').replace(/\.lnye$/i, '').trim() || 'LNYE';
       鸿 = window.LNYE.编译鸿蒙(源码, { 标题: 'LNYE 编辑器', 应用名: 文件名 + ' · 鸿蒙' });
     } catch (err) {
-      上次成功 = false;
+      上次成功 = false; 上次鸿蒙工程 = null;
       显示错误(err.信息 ? ('第 ' + err.行 + ' 行第 ' + err.列 + ' 列：' + err.信息) : (err.message || String(err)));
       设状态('鸿蒙编译失败', 'err');
       if (window.LNYE项目回调 && window.LNYE项目回调.onError) window.LNYE项目回调.onError(err.message || String(err));
-      return;
+      return false;
     }
     // 读真实本地图并带图重新编译一次（异步读盘期间用户可能又改了代码，序号过期就丢弃本次结果）
     let 图片统计 = '';
@@ -5099,6 +5278,7 @@ if (typeof window !== 'undefined') {
       window.LNYE提示(鸿.警告.length + ' 条属性没映射到 ArkUI（已忽略，不影响编译）：' + 鸿.警告.slice(0, 2).join('；'), 6500);
     }
     if (window.LNYE项目刷新状态) window.LNYE项目刷新状态();
+    return true;
   }
 
   // ===================== 鸿蒙目标（v1.0.0） =====================
@@ -5207,7 +5387,8 @@ if (typeof window !== 'undefined') {
 
   async function 导出鸿蒙工程() {
     // v1.0.16：导出前强制按当前代码重新编译一次，避免自动编译还没跑完时导出旧工程
-    try { await 编译(); } catch (e) { window.LNYE提示('编译失败，无法导出：' + (e.message || e), 5000); return; }
+    const 编译成功 = await 编译();
+    if (!编译成功) { window.LNYE提示('当前代码编译失败，无法导出工程：请先看上面的报错并改好。', 5000); return; }
     if (!上次鸿蒙工程) { window.LNYE提示('先点「编译」生成鸿蒙工程，再导出', 4000); return; }
     const 名 = String(上次鸿蒙工程.应用名 || 'LNYE鸿蒙工程').replace(/[\\/:*?"<>|]/g, '_') + '.zip';
     let zip;
@@ -5463,6 +5644,10 @@ if (typeof window !== 'undefined') {
     if (确定) { e.preventDefault(); v9保存设置(); return; }
     const 压缩代码 = 目标.closest('#img-compress-code');
     if (压缩代码) { e.preventDefault(); v9压缩代码内图片(); return; }
+    const 落盘 = 目标.closest('#img-to-project');
+    if (落盘) { e.preventDefault(); v9内联图落盘(); return; }
+    const 清理图 = 目标.closest('#img-clean-unused');
+    if (清理图) { e.preventDefault(); v9清理未引用图片(); return; }
     // v0.9.3 选图双入口 + 项目图片浏览器
     const 入口项目 = 目标.closest('#入口-项目');
     if (入口项目) { e.preventDefault(); v9打开项目浏览器(); return; }
@@ -6282,7 +6467,7 @@ if (typeof window !== 'undefined') {
   <div class="m-panel" role="dialog" aria-label="LNYE 鸿蒙手册">
     <div class="m-head">
       <div>
-        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.13</span></div>
+        <div class="m-title">LNYE 玲语言 · 鸿蒙手册<span>v1.0.15</span></div>
         <div class="m-sub">LAIN 玲音集团 · 领樾科技 ｜ 中文写界面 → 编译成鸿蒙原生 ArkTS / ArkUI</div>
       </div>
       <button class="m-close" data-close aria-label="关闭"><span data-ico="close" class="ic-slot"></span></button>
@@ -6548,7 +6733,7 @@ if (typeof window !== 'undefined') {
       </table></div>
 
       <button type="button" class="m-close-bottom" data-close>关闭手册</button>
-      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:10px;">LNYE 鸿蒙编译器 v1.0.13 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
+      <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:10px;">LNYE 鸿蒙编译器 v1.0.15 ｜ LAIN 玲音集团 · 领樾科技 ｜ 改语法只动 核心.js</p>
     </div>
   </div>
 </div>
@@ -6868,6 +7053,8 @@ if (typeof window !== 'undefined') {
     items = items.filter(function (it) {
       return !(it.dir && P.当前项目 && 是其它项目根(P.当前项目, 拼接路径(P.当前目录, it.name)));
     });
+    // v1.0.15：.nomedia 是防相册索引的守护文件，列表里不显示，也不让误删
+    items = items.filter(function (it) { return it.name !== '.nomedia'; });
     items.sort(function (a, b) {
       if (a.dir !== b.dir) return a.dir ? -1 : 1;
       return String(a.name).localeCompare(String(b.name), 'zh');
@@ -7106,7 +7293,9 @@ if (typeof window !== 'undefined') {
       if (r3.ok) {
         隐藏输入();
         if (window.LNYE文档 && window.LNYE文档.重命名文件标签) window.LNYE文档.重命名文件标签(P.当前项目.uri, rel3, 拼接路径(P.当前目录, name), name);
+        if (window.LNYE清图缓存) window.LNYE清图缓存(rel3);
         浏览目录(P.当前目录);
+        调度编译();
         window.LNYE提示('已重命名为：' + name);
       } else {
         window.LNYE提示('重命名失败：' + (r3.error || ''));
@@ -7124,6 +7313,7 @@ if (typeof window !== 'undefined') {
     确认回调 = cb;
     确认条.classList.add('show');
   }
+  window.LNYE确认 = 确认;   // v1.0.16：给图片模块（另一个 IIFE）复用同一个确认条
   $('确认ok').addEventListener('click', function () {
     确认条.classList.remove('show');
     var cb = 确认回调;
@@ -7145,7 +7335,9 @@ if (typeof window !== 'undefined') {
           刷新保存状态();
         }
         if (window.LNYE文档 && window.LNYE文档.关闭文件标签) window.LNYE文档.关闭文件标签(P.当前项目.uri, rel);
+        if (window.LNYE清图缓存) window.LNYE清图缓存(rel);
         浏览目录(P.当前目录);
+        调度编译();
         window.LNYE提示('已删除：' + it.name);
       } else {
         window.LNYE提示('删除失败：' + (r.error || ''));
@@ -7220,9 +7412,11 @@ if (typeof window !== 'undefined') {
         <option value="70">70（更小）</option>
       </select>
     </label>
-    <div class="img-tip">从文件管理选图时会按上面的参数在手机端压缩（最长边、JPEG 质量），然后直接把 base64 嵌进代码，不保存任何副本；超长截图也不会把编辑器卡爆。已经粘进代码的大图，点下面按钮一键压缩。</div>
+    <div class="img-tip">从文件管理选图时会在手机端按上面的参数压缩（最长边、JPEG 质量），然后存进项目的隐藏目录 <b>.资源/</b>（内含 .nomedia，系统相册一定扫不到），代码里只插一个短路径，不占编辑框内存、相册也不会多照片。已经粘进代码的旧 base64 大图，点下面按钮一键压缩。</div>
     <div class="img-modal-b" style="justify-content:flex-start">
       <button class="tbtn" id="img-compress-code" type="button">压缩代码里的内嵌大图</button>
+      <button class="tbtn" id="img-to-project" type="button">内联图存成项目文件</button>
+      <button class="tbtn" id="img-clean-unused" type="button">清理未引用的图片</button>
     </div>
     <div class="img-modal-b">
       <button class="tbtn" id="img-set-cancel">取消</button>
@@ -7248,7 +7442,7 @@ if (typeof window !== 'undefined') {
       <span class="pic-source-ico" data-ico="smartphone"></span>
       <span class="pic-source-txt">
         <b>从文件管理选</b>
-        <small>打开系统文件管理选择器，选出后压缩成 base64 直接嵌进代码；不复制文件、不新增相册照片</small>
+        <small>打开系统文件管理选择器挑图，自动压缩后存进项目隐藏目录 .资源/，相册不会多出照片</small>
       </span>
       <span class="pic-source-arrow" data-ico="chevronRight"></span>
     </button>
@@ -7283,7 +7477,7 @@ if (typeof window !== 'undefined') {
     </div>
     <div class="pic-list">
       <div class="bad-img-reason" id="选图失败正文"></div>
-      <div class="bad-img-tip">常见原因：这个文件不是真正的图片、是 HEIC/HEIF 格式、云盘占位还没下载到手机、或文件已损坏。可以在文件管理里把它另存为 JPG/PNG 再选；也可以改用项目里已有的图片。</div>
+      <div class="bad-img-tip">常见原因：这个文件不是真正的图片、是 HEIC/HEIF 格式、云盘占位还没下载到手机、或文件已损坏。可以在文件管理里把它另存为 JPG/PNG 再选；也可以改用项目里已有的图片。选图过程只在手机本地解码压缩，不会往相册写任何东西。</div>
     </div>
     <div class="pic-foot bad-img-actions">
       <button type="button" class="tbtn" id="失败改用文件">从文件管理重新选</button>
@@ -7440,7 +7634,7 @@ if (typeof window !== 'undefined') {
         <div class="云提示" id="云状态"></div>
       </div>
 
-      <div class="云脚">LNYE 鸿蒙编译器 v1.0.13 · 云同步</div>
+      <div class="云脚">LNYE 鸿蒙编译器 v1.0.15 · 云同步</div>
     </div>
   </div>
 </div>
