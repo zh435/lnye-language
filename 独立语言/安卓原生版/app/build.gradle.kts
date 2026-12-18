@@ -12,8 +12,8 @@ android {
         applicationId = "com.lnye.ide"
         minSdk = 26
         targetSdk = 34
-        versionCode = 140
-        versionName = "1.3.10"
+        versionCode = 142
+        versionName = "1.3.12"
     }
 
     signingConfigs {

@@ -735,7 +735,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         try {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
             m.map["应用"] = StrV("玲语言")
-            m.map["版本"] = StrV(pi.versionName ?: "1.3.2")
+            m.map["版本"] = StrV(pi.versionName ?: "未知")
             m.map["包名"] = StrV(ctx.packageName)
         } catch (_: Exception) {}
         m.map["工作目录"] = StrV(workDir.absolutePath)

@@ -3,6 +3,7 @@ package com.lnye.ide.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AColor
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -86,6 +87,15 @@ import com.lnye.ide.lang.UiRuntime
 import com.lnye.ide.lang.textOf
 
 /* ============================================================ 应用状态 */
+
+/** 读取已安装 APK 的真实版本（versionName, versionCode）：首页抬头、设置页「关于」共用，避免写死版本号 */
+fun appVersion(ctx: Context): Pair<String, Long> = try {
+    val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+    val code = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+    (pi.versionName ?: "未知") to code
+} catch (e: Exception) {
+    "未知" to 0L
+}
 
 class AppState(val ws: Workspace, val activity: ComponentActivity, val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("lnye_prefs", Context.MODE_PRIVATE)
@@ -411,6 +421,7 @@ fun HomeScreen(state: AppState, p: Palette) {
         }
     }
 
+    val homeVer = remember { appVersion(ctx) }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         TopBarShell(p) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -418,7 +429,7 @@ fun HomeScreen(state: AppState, p: Palette) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("玲语言", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("LNYE STUDIO · 安卓原生 IDE v1.2", color = p.sub, fontSize = 11.sp)
+                    Text("LNYE STUDIO · 安卓原生 IDE v${homeVer.first}", color = p.sub, fontSize = 11.sp)
                 }
                 IconButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
                     Icon(Icons.Default.FileOpen, contentDescription = "导入文件", tint = p.sub)
@@ -567,6 +578,9 @@ fun NameDialog(title: String, initial: String, hint: String, p: Palette, onDismi
 
 @Composable
 fun SettingsScreen(state: AppState, p: Palette) {
+    // 版本号从已安装的 APK 里真实读取，不再写死字符串
+    val (verName, verCode) = remember { appVersion(state.ctx) }
+    val sampleCount = remember { try { state.ctx.assets.list("samples")?.size ?: 0 } catch (e: Exception) { 0 } }
     BackHandler { state.screen = "home" }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         TopBarShell(p) {
@@ -632,7 +646,7 @@ fun SettingsScreen(state: AppState, p: Palette) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("恢复全部示例", color = p.text)
-                        Text("把 8 个官方示例重新拷回工作目录（已存在的不覆盖）", color = p.sub, fontSize = 11.sp)
+                        Text("把 $sampleCount 个官方示例重新拷回工作目录（已存在的不覆盖）", color = p.sub, fontSize = 11.sp)
                     }
                     TextButton(onClick = { val n = state.ws.restoreSamples(); state.fsTick++; state.toast("已恢复 $n 个示例") }) { Text("恢复", color = p.accent) }
                 }
@@ -645,10 +659,11 @@ fun SettingsScreen(state: AppState, p: Palette) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) { SealLogo(p, 30); Spacer(Modifier.width(10.dp)); Text("玲语言 · 安卓原生 IDE", color = p.text, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.height(8.dp))
-                    Text("版本 1.3.2（132） · release 签名", color = p.sub, fontSize = 12.sp)
+                    Text("版本 $verName（$verCode） · release 签名", color = p.sub, fontSize = 12.sp)
                     Text("内核：Kotlin 原生解释器（词法 → 语法 → 静态检查 → 树遍历求值）", color = p.sub, fontSize = 12.sp)
-                    Text("界面：Jetpack Compose 原生渲染 #lnye 界面块，点击回调玲语言后端函数", color = p.sub, fontSize = 12.sp)
+                    Text("界面：Jetpack Compose 原生渲染 #lnye 界面块，点击回调玲语言后端函数；支持 图片= 盒子（本地/网址）与 界面.文字 实时刷新", color = p.sub, fontSize = 12.sp)
                     Text("标准库：数学·文本·数组·文件·字节集·内存·系统·网络·界面 + 时间·JSON·正则·编码·随机·哈希", color = p.sub, fontSize = 12.sp)
+                    Text("编辑器：撤销/重做 · 查找替换 · 错误一键跳行 · 语法高亮 · Snippet · 三主题", color = p.sub, fontSize = 12.sp)
                     Text("系统桥：拍照 / 手电筒 / 音量·铃声 / 亮度 / 电池 / 常亮 / 通知 / 定位 / 传感器 / 音频 / 剪贴板 / 分享 / 震动 / 提示 / 设备·网络 / 链接·拨号·短信·外部 App / 保存到下载", color = p.sub, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("工作目录：${state.ws.dir.absolutePath}", color = p.sub, fontSize = 11.sp, fontFamily = FontFamily.Monospace)

@@ -12,6 +12,7 @@
 # ---- Node / 构建依赖 ----
 node_modules/
 dist-node/
+IDE/dist/
 
 # ---- Android / Kotlin / Gradle 构建产物与签名（绝不入库）----
 .gradle/
