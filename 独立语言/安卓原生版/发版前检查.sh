@@ -16,6 +16,14 @@ SRC=app/src/main/java/com/lnye/ide
 say "=== 发版前检查 ==="
 say "versionName=$G  versionCode=$C  示例=$N  单测=$T"
 
+say "[0] 版本号符合进位规则（两位补丁，每 20 进位：1.3.20 → 1.4.00）"
+if echo "$G" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]{2}$'; then
+  PATCH=$(echo "$G" | sed -E 's/^[0-9]+\.[0-9]+\.([0-9]{2})$/\1/')
+  if [ "$PATCH" -le 20 ]; then ok "版本格式 $G 合法（补丁位 $PATCH ≤ 20）"; else bad "补丁位 $PATCH 超过 20，应进位到下一中版本：$(echo "$G" | awk -F. -v OFS=. '{print $1, $2+1, "00"}')"; fi
+else
+  bad "版本号 $G 不是 X.Y.ZZ 两位补丁格式（例：1.4.00）"
+fi
+
 say "[1] README 与构建配置一致"
 grep -q "v$G" README.md && ok "README 标题版本 v$G" || bad "README 标题不是 v$G"
 grep -q "versionCode $C" README.md && ok "README versionCode $C" || bad "README 里 versionCode 不是 $C"
@@ -37,7 +45,7 @@ for kw in "实时" "图片"; do grep -q "$kw" "$SRC/ui/App.kt" && ok "关于文�
 say "[5] APK（如果已构建）里的版本号与构建配置一致"
 APK=app/build/outputs/apk/release/app-release.apk
 if [ -f "$APK" ]; then
-  AAPT="${AAPT:-${ANDROID_BUILD_TOOLS:-$HOME/android-sdk/build-tools/34.0.0}/aapt}"
+  AAPT=/home/user/android-sdk/build-tools/34.0.0/aapt
   if [ -x "$AAPT" ]; then
     INFO=$("$AAPT" dump badging "$APK" 2>/dev/null | head -1)
     echo "$INFO" | grep -q "versionName='$G'" && ok "APK versionName=$G" || bad "APK 里版本不是 $G：$INFO"

@@ -1158,13 +1158,17 @@ object UiRuntime {
     fun findEvent(ui: MapV, element: String, event: String): MapV? {
         val evs = (ui.map["事件"] as? ArrV)?.list ?: return null
         val target = normalize(event)
-        for (v in evs) {
-            if (v !is MapV) continue
-            val el = (v.map["元素"] as? StrV)?.v ?: ""
-            val ev = (v.map["事件"] as? StrV)?.v ?: ""
-            if (el == element && normalize(ev) == target) return v
+        fun byName(name: String): MapV? {
+            for (v in evs) {
+                if (v !is MapV) continue
+                val el = (v.map["元素"] as? StrV)?.v ?: ""
+                val ev = (v.map["事件"] as? StrV)?.v ?: ""
+                if (el == element && normalize(ev) == name) return v
+            }
+            return null
         }
-        return null
+        // 只绑了「滑动」时，上滑/下滑/左滑/右滑都命中它，回调收到真实方向
+        return byName(target) ?: if (target in setOf("上滑", "下滑", "左滑", "右滑")) byName("滑动") else null
     }
 
     fun trigger(rt: Interpreter, ui: MapV, element: String, event: String): Value {
@@ -1177,17 +1181,24 @@ object UiRuntime {
         return rt.callFunctionValue(call, listOf(StrV(element), StrV(target), ui))
     }
 
+    /** 只判断是否绑定了「点击」类事件，避免只绑了手势的盒子被误加 clickable */
     fun hasBoundEvent(ui: MapV, element: String): Boolean {
-        val evs = (ui.map["事件"] as? ArrV)?.list ?: return false
-        for (v in evs) {
-            if (v !is MapV) continue
-            if ((v.map["元素"] as? StrV)?.v == element) {
-                val ph = (v.map["占位"] as? BoolV)?.v ?: false
-                val call = v.map["调用"]
-                if (!ph && call != null && call !is NullV) return true
-            }
+        val hit = findEvent(ui, element, "点击") ?: return false
+        val ph = (hit.map["占位"] as? BoolV)?.v ?: false
+        val call = hit.map["调用"]
+        return !ph && call != null && call !is NullV
+    }
+
+    /** 该盒子绑定了哪些已实现的手势事件（上滑/下滑/左滑/右滑/滑动） */
+    fun swipeEvents(ui: MapV, element: String): List<String> {
+        val out = ArrayList<String>()
+        for (ev in listOf("上滑", "下滑", "左滑", "右滑", "滑动")) {
+            val hit = findEvent(ui, element, ev) ?: continue
+            val ph = (hit.map["占位"] as? BoolV)?.v ?: false
+            val call = hit.map["调用"]
+            if (!ph && call != null && call !is NullV) out.add(ev)
         }
-        return false
+        return out
     }
 
     fun clickEvents(ui: MapV): List<String> {

@@ -6,13 +6,23 @@ import com.lnye.ide.lang.Lexer
 import com.lnye.ide.lang.Parser
 import com.lnye.ide.lang.Sema
 import com.lnye.ide.lang.NumV
-import com.lnye.ide.lang.RunOutcome
+import com.lnye.ide.lang.UiDsl
+import com.lnye.ide.ui.namedColorHex
+import com.lnye.ide.ui.parseOpacity
+import com.lnye.ide.ui.imageTargetSize
+import com.lnye.ide.ui.fitImageInBox
+import com.lnye.ide.ui.EditorAssist
+import com.lnye.ide.ui.autoIndent
+import com.lnye.ide.ui.fontFamilyKey
+import com.lnye.ide.ui.Highlighter
 import com.lnye.ide.ui.Jade
-import com.lnye.ide.ui.parseUiColor
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import com.lnye.ide.lang.RunOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -203,49 +213,105 @@ class CoreTest {
         assertTrue(err("系统.剪贴板读()").display.contains("不支持"))
     }
 
-    /* 9. 界面（#lnye） */
-    private val 占位界面 = """#lnye （
-  “盒子1
-  宽=300px;
-  高=600px;
-  圆角=15px;
-  位置=相对;
-    “盒子2
-    宽=50px;
-    高=50px;
-    圆角=10px;
-    位置=绝对;
-    ”
-  ”
-  “后端
-  点击“盒子2”时调用=******
-  点击“盒子1”时调用=******
-  ”
-)"""
+    /* 9. 界面（#lnye）—— 只支持中文 HTML 规范语法 */
+    private val 占位界面 = """#lnye{
+  <页面>
+    <块 标识="盒子1" 宽="300px" 高="600px" 圆角="15px" 位置="相对">
+      <块 标识="盒子2" 宽="50px" 高="50px" 圆角="10px" 位置="绝对"></块>
+    </块>
+  </页面>
+
+  {后端
+    点击“盒子2”时调用=******
+    点击“盒子1”时调用=******
+  }
+}"""
 
     @Test fun uiBlock() {
         assertEquals("1 2\n300px 50px 绝对", out(占位界面 + "\n输出(界面.数量(), 长度(界面.事件列表()))\n定义 b1 = 界面.查找(界面.当前(), \"盒子1\")\n定义 b2 = 界面.查找(界面.当前(), \"盒子2\")\n输出(b1.属性.宽, b2.属性.宽, b2.属性.位置)"))
         assertEquals("空", out(占位界面 + "\n输出(类型(界面.查找(界面.当前(), \"不存在的盒子\")))"))
 
-        // 占位 ****** 能编译，但触发时报未绑定
         val ph = runFull(占位界面 + "\n界面.触发(界面.当前(), \"盒子2\", \"点击\")\n")
         assertTrue(!ph.second.ok)
         assertTrue(ph.second.display, ph.second.display.contains("占位") || ph.second.display.contains("未绑定"))
 
-        // 导出 JSON / HTML
         val json = out(占位界面 + "\n输出(界面.导出JSON())")
         assertTrue(json, json.contains("\"名\": \"盒子1\"") && json.contains("\"类型\": \"界面\""))
         val html = out(占位界面 + "\n输出(界面.生成HTML())")
         assertTrue(html, html.contains("width:300px") && html.contains("data-lnye-event"))
 
         // 事件函数不存在 → 编译期报错
-        val bad = err("#lnye (\n “盒子1\n 宽=10px;\n ”\n “后端\n 点击“盒子1”时调用=根本不存在\n ”\n)")
+        val bad = err("#lnye{\n <页面><块 标识=\"盒子1\" 宽=\"10px\">\n </块></页面>\n {后端\n 点击“盒子1”时调用=根本不存在\n }\n}")
         assertTrue(bad.display, bad.display.contains("未定义"))
 
         // 界面块夹在普通代码之间
-        assertEquals("前\n后 1", out("输出(\"前\")\n#lnye (\n “界面A\n 宽=1px;\n ”\n)\n输出(\"后\", 界面.数量())"))
+        assertEquals("前\n后 1", out("输出(\"前\")\n#lnye{\n <页面><块 标识=\"界面A\" 宽=\"1px\"></块></页面>\n}\n输出(\"后\", 界面.数量())"))
         // 多个界面
-        assertEquals("2 界面B 2px", out("#lnye (\n “界面A\n ”\n)\n#lnye (\n “界面B\n 宽=2px;\n ”\n)\n输出(界面.数量(), 界面.当前().根[0].名, 界面.查找(界面.当前(), \"界面B\").属性.宽)"))
+        assertEquals("2 页面 2px", out("#lnye{\n <页面><块 标识=\"界面A\"></块></页面>\n}\n#lnye{\n <页面><块 标识=\"界面B\" 宽=\"2px\"></块></页面>\n}\n输出(界面.数量(), 界面.当前().根[0].名, 界面.查找(界面.当前(), \"界面B\").属性.宽)"))
+    }
+
+    @Test fun uiHtmlSyntaxDetails() {
+        val src = """
+#lnye{
+  <页面>
+    <块 标识="锁屏" 宽="300px" 高="600px">
+      <!-- 灵动岛 -->
+      <块 标识="灵动岛" 宽="90px" 高="29px" 背景色="黑" 点击="被点"></块>
+      <标题1 标识="标题" 字号="100px" 对齐="中">08:08</标题1>
+      <图片 标识="壁纸" 源="image_25600" 宽="300px" 高="600px"/>
+      <换行/>
+      <分割线 宽="300px"/>
+    </块>
+  </页面>
+}
+"""
+        val desc = UiDsl.parse(src.trimIndent(), 1)
+        val page = desc.roots.first()
+        val lock = page.children.first()
+        assertEquals("html", page.tagType)
+        assertEquals("锁屏", lock.name)
+        assertEquals("灵动岛", lock.children[0].name)
+        assertEquals("灵动岛", lock.notes.first())   // 注释归它所在的父标签
+        assertEquals("08:08", lock.children[1].text)
+        assertEquals("h1", lock.children[1].tagType)
+        assertEquals("img", lock.children[2].tagType)
+        assertEquals("br", lock.children[3].tagType)
+        assertEquals("hr", lock.children[4].tagType)
+        assertEquals(1, desc.events.size)
+        assertEquals("点击", desc.events.first().event)
+        assertEquals("灵动岛", desc.events.first().element)
+    }
+
+    @Test fun uiOldSyntaxRejected() {
+        // 1) 旧圆括号引号块
+        val a = err("#lnye （\n “盒子1\n 宽=300px;\n ”\n)")
+        assertTrue(a.display, a.display.contains("旧语法已废弃") && a.display.contains("修复建议"))
+        // 2) 旧圆括号 + 新标签混写
+        val b = err("#lnye (\n <页面></页面>\n)")
+        assertTrue(b.display, b.display.contains("旧语法已废弃"))
+        // 3) 自定义标签不在词表
+        val c = err("#lnye{\n <页面>\n <锁屏 宽=\"300px\"></锁屏>\n </页面>\n}")
+        assertTrue(c.display, c.display.contains("未知标签") && c.display.contains("标识"))
+        // 4) 旧分号属性块
+        val d = err("#lnye{\n <页面>\n <块 标识=\"a\">\n 宽=300px;\n </块>\n </页面>\n}")
+        assertTrue(d.display, d.display.contains("旧语法已废弃") || d.display.contains("英文双引号"))
+        // 5) 颜色= 歧义属性
+        val e = err("#lnye{\n <页面>\n <块 标识=\"a\" 颜色=\"白\"></块>\n </页面>\n}")
+        assertTrue(e.display, e.display.contains("颜色") && e.display.contains("文字色"))
+        // 6) 无引号属性值
+        val f = err("#lnye{\n <页面>\n <块 标识=a></块>\n </页面>\n}")
+        assertTrue(f.display, f.display.contains("英文双引号"))
+        // 7) 未知属性
+        val g = err("#lnye{\n <页面>\n <块 标识=\"a\" 图片=\"x\"></块>\n </页面>\n}")
+        assertTrue(g.display, g.display.contains("未知属性"))
+        // 8) 事件绑定名不存在
+        val h = err("#lnye{\n <页面>\n <块 标识=\"a\"></块>\n </页面>\n {后端\n 点击“b”时调用=******\n }\n}")
+        assertTrue(h.display, h.display.contains("标识") && h.display.contains("不存在"))
+        // 9) 自闭合标签没写 /
+        val i = err("#lnye{\n <页面>\n <图片 标识=\"a\" 源=\"x\">\n </图片>\n </页面>\n}")
+        assertTrue(i.display, i.display.contains("自闭合") || i.display.contains("未知"))
+        // 10) 行号与列号都在
+        assertTrue(c.display, c.display.contains("行") && c.display.contains("列"))
     }
 
     @Test fun uiTrigger() {
@@ -261,17 +327,14 @@ class CoreTest {
 输出(r)
 界面.触发("盒子1", "单击")
 """
-        assertEquals("收到:盒子2/点击/根2\n盒子2 被点了\n点了:盒子1", out(withFuncs))
+        assertEquals("收到:盒子2/点击/根1\n盒子2 被点了\n点了:盒子1", out(withFuncs))
         // 只收 0 个参数的函数也能绑
         assertEquals("ok", out("""
-#lnye (
- “按钮
- 宽=100px;
- ”
- “后端
- 点击“按钮”时调用=被点
- ”
-)
+#lnye{
+ <页面>
+  <按钮 标识="按钮" 宽="100px" 点击="被点">点我</按钮>
+ </页面>
+}
 函数 被点()
   输出("ok")
 结束
@@ -279,13 +342,14 @@ class CoreTest {
 """))
         // 返回值 + 界面对象透传
         assertEquals("表 点击", out("""
-#lnye (
- “按钮
- ”
- “后端
+#lnye{
+ <页面>
+  <块 标识="按钮"></块>
+ </页面>
+ {后端
  点击“按钮”时调用=处理
- ”
-)
+ }
+}
 函数 处理(元素, 事件名, 界面)
   输出(类型(界面), 事件名)
 结束
@@ -426,21 +490,643 @@ class CoreTest {
     @Test fun unclosedQuotesGiveHint() {
         val e = err("输出(\"没有收尾)")
         assertTrue("应提示引号没配对", e.errorMessage?.contains("收尾") == true)
-        val e2 = err("#lnye (\n  “盒子\n  宽=100px;\n)\n输出(1)")
-        assertTrue("应提示界面块没闭合", e2.errorMessage?.contains("界面块") == true)
+        val e2 = err("#lnye{\n <页面>\n <块 标识=\"a\" 宽=\"100px\">\n </页面>\n}")
+        assertTrue("应提示标签对不上", e2.errorMessage?.contains("对不上") == true)
     }
 
-    /* 14. 颜色解析：中文命名 / 英文颜色名（大小写不敏感）/ hex / 未知值 */
-    @Test fun uiColorNames() {
-        val p = Jade
-        assertEquals(Color(0xFF121212), parseUiColor("black", p))
-        assertEquals(Color(0xFF121212), parseUiColor("Black", p))   // 大小写混合
-        assertEquals(Color(0xFFFFFFFF), parseUiColor("white", p))
-        assertEquals(Color(0xFF9E9E9E), parseUiColor("gray", p))
-        assertEquals(Color(0xFF9E9E9E), parseUiColor("grey", p))     // 别名
-        assertEquals(Color(0xFFE53935), parseUiColor("red", p))
-        assertEquals(Color(0xFFE53935), parseUiColor("红", p))       // 中文命名仍认
-        assertEquals(Color(0xFF000000), parseUiColor("#000000", p))  // hex
-        assertNull("未知颜色名应返回 null", parseUiColor("不存在的颜色", p))
+    @Test fun samplesUiColorsFollowTheme() {
+        val dir = File("src/main/assets/samples")
+        var bad = ""
+        val hex = Regex("#[0-9A-Fa-f]{3,8}")
+        for (f in dir.listFiles { x -> x.name.endsWith(".ly") }!!) {
+            val src = f.readText()
+            if (!src.contains("#lnye")) continue
+            // 界面块里的 背景色= 不许写死十六进制（写死深色在浅色主题下文字看不见，写死浅色在深色主题下同样瞎）
+            for ((i, line) in src.lines().withIndex()) {
+                val t = line.trim()
+                if (t.contains("背景色=\"") && hex.containsMatchIn(t)) bad += "\n【${f.name}】第${i + 1}行背景色写死：$t"
+            }
+        }
+        assertEquals("示例背景色应使用主题语义色（表面/次表面/背景/强调色）：$bad", "", bad)
+        // 自带示例图必须真的打包进 assets，不然图片界面一打开就是「加载失败」
+        assertTrue("缺少内置示例图", File("src/main/assets/samples_img/demo_seal.png").isFile)
+        assertTrue("图片界面示例应引用内置示例图", File("src/main/assets/samples/图片界面.ly").readText().contains("samples_img/demo_seal.png"))
     }
+
+    @Test fun legacySampleHashesValid() {
+        val hex = Regex("^[0-9a-f]{64}$")
+        val dir = File("src/main/assets/samples")
+        val current = dir.listFiles { f -> f.name.endsWith(".ly") }!!.map { f ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes())
+                .joinToString("") { b -> String.format("%02x", b) }
+        }.toSet()
+        assertTrue("旧版「系统能力演示」哈希要能被识别", LegacySamples.HASHES["系统能力演示.ly"]?.contains("305e1dbd3e4ae3091859793c6360d353a978ae2b07d3721fea334f63da0ee42f") == true)
+        for ((name, set) in LegacySamples.HASHES) {
+            assertTrue("$name 的旧哈希格式不对", set.isNotEmpty() && set.all { hex.matches(it) })
+            assertTrue("$name 的旧哈希不能和当前官方版相同", set.none { it in current })
+        }
+    }
+
+    @Test
+    fun 旧裸属性根块必须报错() {
+        val e = err("#lnye{\n宽=300px;\n高=600px;\n}")
+        assertTrue(e.display, e.display.isNotBlank())
+        val e2 = err("#lnye{\n”按钮\n文字=点我;\n“\n}")
+        assertTrue(e2.display, e2.display.isNotBlank())
+    }
+
+    @Test
+    fun 透明度写法全部兼容() {
+        assertEquals(0.5f, parseOpacity("0.5")!!, 0.0001f)
+        assertEquals(0.5f, parseOpacity("50")!!, 0.0001f)
+        assertEquals(0.5f, parseOpacity("50%")!!, 0.0001f)
+        assertEquals(0f, parseOpacity("0")!!, 0.0001f)
+        assertEquals(1f, parseOpacity("100%")!!, 0.0001f)
+        assertTrue(parseOpacity("不是数字") == null)
+    }
+
+    @Test
+    fun 颜色名表够全() {
+        assertEquals("#9E9E9E", namedColorHex("灰色"))
+        assertEquals("#616161", namedColorHex("深灰"))
+        assertNotNull(namedColorHex("藏青"))
+        assertNotNull(namedColorHex("天蓝"))
+        assertNotNull(namedColorHex("酒红"))
+        assertNotNull(namedColorHex("卡其"))
+        assertNotNull(namedColorHex("gold"))
+        assertNotNull(namedColorHex("purple"))
+        assertTrue("色名数量应不少于 150 个", com.lnye.ide.ui.NAMED_COLORS.size >= 150)
+    }
+
+    @Test fun exportHtmlUsesColorNamesAndOpacity() {
+        val src = "#lnye{\n <页面 背景色=\"白\">\n  <块 标识=\"条\" 宽=\"100px\" 高=\"3px\" 背景色=\"灰色\" 透明度=\"50\"></块>\n </页面>\n}\n输出(1)"
+        val (_, oc, rt) = runFull(src)
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val ui = rt.uiList.lastOrNull()
+        assertNotNull(ui)
+        val html = UiDsl.generateHtml(ui!!)
+        assertTrue("导出 HTML 应把 灰色 转成 #9E9E9E：" + html.take(800), html.contains("#9E9E9E"))
+        assertTrue("导出 HTML 应把 白 转成 #FFFFFF", html.contains("#FFFFFF"))
+        assertTrue("导出 HTML 应把 透明度=50 转成 opacity:0.5", html.contains("opacity:0.5"))
+    }
+
+    @Test
+    fun 选图替换已有图片行() {
+        val code = "#lnye{\n  <页面>\n    <图片 标识=\"图1\" 源=\"old.png\"/>\n  </页面>\n}"
+        val cursor = code.indexOf("old.png")
+        val (next, pos) = com.lnye.ide.ui.ImageInsert.apply(code, cursor, "samples_img/demo_seal.png")
+        assertTrue(next, next.contains("""源="samples_img/demo_seal.png""""))
+        assertTrue(!next.contains("old.png"))
+        assertTrue("光标位置应合法", pos in 0..next.length)
+        assertTrue(next.substring(0, pos).endsWith(".png"))
+    }
+
+    @Test
+    fun 选图在标签内补源属性() {
+        val code = "#lnye{\n  <页面>\n    <图片 标识=\"图1\" 宽=\"120px\">\n  </页面>\n}"
+        val cursor = code.indexOf("宽=\"120px\"")
+        val (next, pos) = com.lnye.ide.ui.ImageInsert.apply(code, cursor, "a.png")
+        assertTrue(next, next.contains("""宽="120px" 源="a.png""""))
+        assertTrue("光标位置应合法", pos in 0..next.length)
+    }
+
+    @Test
+    fun 选图在新行插入自闭合标签() {
+        val code = "#lnye{\n  <页面>\n  </页面>\n}"
+        val cursor = code.indexOf("</页面>")
+        val (next, pos) = com.lnye.ide.ui.ImageInsert.apply(code, cursor, "b.webp")
+        assertTrue(next, next.contains("""<图片 标识="图片1" 源="b.webp"/>"""))
+        assertTrue("光标位置应合法", pos in 0..next.length)
+        // 已有 标识 时不撞名
+        val (next2, _) = com.lnye.ide.ui.ImageInsert.apply(next, next.length, "c.png")
+        assertTrue(next2, next2.contains("""标识="图片2""""))
+    }
+
+    @Test
+    fun 图片在盒子内的尺寸() {
+        val f = ::imageTargetSize
+        // 宽高都写 → 按写死的
+        assertEquals(60f to 40f, f(60f, 40f, null, 200f, 200f, 100, 50))
+        // 只写图片宽 → 按原图比例补高
+        assertEquals(80f to 40f, f(80f, null, null, 200f, 200f, 100, 50))
+        // 只写图片高 → 按原图比例补宽
+        assertEquals(100f to 50f, f(null, 50f, null, 200f, 200f, 100, 50))
+        // 都没写但有缩放 → 按盒子百分比
+        assertEquals(100f to 50f, f(null, null, 0.5f, 200f, 100f, 100, 50))
+        // 什么都没给 → 铺满
+        assertEquals(null, f(null, null, null, 200f, 100f, 100, 50))
+    }
+
+    @Test
+    fun 图片超高按比例缩回盒内() {
+        // 100×200 的竖图，盒子 100×100 → 整体等比缩成 50×100，不能只压高一维
+        assertEquals(50f to 100f, fitImageInBox(100f, 200f, 100f, 100f))
+        // 没超出就不动
+        assertEquals(40f to 40f, fitImageInBox(40f, 40f, 100f, 100f))
+        // 超宽同理
+        assertEquals(100f to 50f, fitImageInBox(300f, 150f, 100f, 100f))
+    }
+
+    @Test
+    fun 联想词前缀匹配() {
+        val code = "定义 总分 = 0\n输"
+        val c = EditorAssist.suggestions(code, code.length)
+        assertTrue("输 应联想出 输出：" + c, c.contains("输出"))
+        // 代码里出现过的标识符也能联想
+        val c2 = EditorAssist.suggestions("定义 总分 = 0\n总", "定义 总分 = 0\n总".length)
+        assertTrue("总 应联想出 总分", c2.contains("总分"))
+    }
+
+    @Test
+    fun 联想词模块点号后只出成员() {
+        val code = "数学."
+        val c = EditorAssist.suggestions(code, code.length)
+        assertTrue(c.contains("平方根"))
+        assertTrue(c.isNotEmpty() && c.size <= com.lnye.ide.ui.AutoComplete.MODULES["数学"]!!.size)
+        // 再打一个字就过滤
+        val c2 = EditorAssist.suggestions("数学.平", 5)
+        assertTrue(c2.contains("平方根"))
+        assertTrue(!c2.contains("圆周率"))
+    }
+
+    @Test
+    fun 点选联想词替换前缀() {
+        val code = "输"
+        val (next, pos) = EditorAssist.applySuggestion(code, code.length, "输出")
+        assertEquals("输出", next)
+        assertEquals(2, pos)
+    }
+
+    @Test
+    fun 括号引号自动配对() {
+        val old = ""
+        val v = TextFieldValue("（", TextRange(1))
+        val r = EditorAssist.autoPair(old, TextRange(0), v)
+        assertEquals("（）", r.text)
+        assertEquals(1, r.selection.start)
+        // 已有右括号就不重复插
+        val r2 = EditorAssist.autoPair("）", TextRange(0), TextFieldValue("（）", TextRange(1)))
+        assertEquals("已有的右括号不重复插", "）", r2.text)
+        assertEquals(1, r2.selection.start)
+        // 中文引号
+        val r3 = EditorAssist.autoPair("", TextRange(0), TextFieldValue("“", TextRange(1)))
+        assertEquals("“”", r3.text)
+        // 重复敲右括号跳过
+        val r4 = EditorAssist.autoPair("）", TextRange(0), TextFieldValue("））", TextRange(1)))
+        assertEquals("）", r4.text)
+        assertEquals(1, r4.selection.start)
+    }
+
+    @Test
+    fun 字体别名归一() {
+        assertEquals("serif", fontFamilyKey("宋体"))
+        assertEquals("monospace", fontFamilyKey("等宽"))
+        assertEquals("sans-serif", fontFamilyKey("黑体"))
+        assertEquals(null, fontFamilyKey("默认"))
+        // 不认识的字体名原样透传给系统
+        assertEquals("harmonyos sans", fontFamilyKey("HarmonyOS Sans"))
+    }
+
+    /* ---------- 文件夹 / 子目录路径规则（v1.4.04） ---------- */
+
+    @Test
+    fun 相对路径拆分与拼接() {
+        assertEquals("a/b", relParent("a/b/c.ly"))
+        assertEquals("", relParent("c.ly"))
+        assertEquals("c.ly", relName("a/b/c.ly"))
+        assertEquals("c.ly", relName("c.ly"))
+        assertEquals("a/b.ly", relJoin("a", "b.ly"))
+        assertEquals("a/b/c.ly", relJoin("a/b", "c.ly"))
+        assertEquals("b.ly", relJoin("", "b.ly"))
+    }
+
+    @Test
+    fun 相对路径规范化并拦截越界() {
+        assertEquals("", normalizeRel(""))
+        assertEquals("", normalizeRel("  /  "))
+        assertEquals("a/b", normalizeRel(" a/b "))
+        assertEquals("a/b", normalizeRel("/a/b/"))
+        assertEquals("a/b", normalizeRel("a\\b"))
+        // 越出工作区 / 隐藏段 / 空段一律拒绝
+        assertEquals(null, normalizeRel("a/../b"))
+        assertEquals(null, normalizeRel("../etc"))
+        assertEquals(null, normalizeRel("a//b"))
+        assertEquals(null, normalizeRel(".samples.manifest"))
+        assertEquals(null, normalizeRel("a/.hidden/b"))
+        assertEquals(null, normalizeRel("a/.."))
+    }
+
+    @Test
+    fun 文件夹名校验() {
+        assertEquals("新文件夹", folderNameOf("  新文件夹  "))
+        assertEquals("子目录 1", folderNameOf("子目录 1"))
+        assertEquals(null, folderNameOf(""))
+        assertEquals(null, folderNameOf("   "))
+        assertEquals(null, folderNameOf("a/b"))
+        assertEquals(null, folderNameOf("a\\b"))
+        assertEquals(null, folderNameOf(".隐藏"))
+        assertEquals(null, folderNameOf("a:b"))
+        assertEquals(null, folderNameOf("x".repeat(81)))
+        assertEquals(true, validEntryName("x".repeat(80)))
+    }
+
+    @Test
+    fun 文件名自动补ly并校验() {
+        assertEquals("新程序.ly", fileNameOf("新程序"))
+        assertEquals("测试.ly", fileNameOf(" 测试.ly "))
+        assertEquals("a.ly", fileNameOf("a"))
+        assertEquals(null, fileNameOf(""))
+        assertEquals(null, fileNameOf("   "))
+        assertEquals(null, fileNameOf("文件夹/程序"))
+        assertEquals(null, fileNameOf(".ly"))
+    }
+
+    @Test
+    fun 移动目标路径计算() {
+        assertEquals("c/b.ly", moveTarget("a/b.ly", "c"))
+        assertEquals("b.ly", moveTarget("b.ly", ""))
+        assertEquals("c/b.ly", moveTarget("b.ly", "c"))
+        assertEquals(null, moveTarget("../b.ly", "c"))
+        assertEquals(null, moveTarget("a/b.ly", ".."))
+        assertEquals(null, moveTarget("", "c"))
+    }
+
+    /* ---------- v1.4.07：图片归属项目文件夹 / 高亮优化 / 联想与自动配对优化 ---------- */
+
+    private fun colorAt(a: androidx.compose.ui.text.AnnotatedString, idx: Int) =
+        a.spanStyles.lastOrNull { idx >= it.start && idx < it.end }?.item?.color
+
+    @Test
+    fun 图片引用归属项目文件夹() {
+        assertTrue(isProgramFile("你好.ly"))
+        assertTrue(isProgramFile("A.LY"))
+        assertTrue(!isProgramFile("image_25600"))
+        assertTrue(!isProgramFile("bg.png"))
+        assertEquals("img.png", imageRefInProject("测试.ly", "img.png"))
+        assertEquals("img.png", imageRefInProject("iOS/测试.ly", "iOS/img.png"))
+        assertEquals("img.png", imageRefInProject("iOS/测试.ly", "img.png"))
+        assertEquals("其他/img.png", imageRefInProject("iOS/测试.ly", "其他/img.png"))
+        assertEquals("iOS/img.png", imageRefInProject("测试.ly", "iOS/img.png"))
+    }
+
+    @Test
+    fun 注释高亮整行并斜体() {
+        val src = "定义 a = 1 # 这是注释\n输出(a) // 行尾说明"
+        val a = Highlighter.highlight(src, Jade)
+        val c1 = src.indexOf("# 这是注释")
+        val st1 = a.spanStyles.last { c1 >= it.start && c1 < it.end }
+        assertEquals(Jade.comment, st1.item.color)
+        assertEquals(FontStyle.Italic, st1.item.fontStyle)
+        assertEquals(c1 + "# 这是注释".length, st1.end)
+        val c2 = src.indexOf("// 行尾说明")
+        val st2 = a.spanStyles.last { c2 >= it.start && c2 < it.end }
+        assertEquals(Jade.comment, st2.item.color)
+        assertEquals(FontStyle.Italic, st2.item.fontStyle)
+        // 注释前的关键字仍是关键字色
+        assertEquals(Jade.keyword, colorAt(a, 0))
+    }
+
+    @Test
+    fun 未闭合字符串整行不误伤关键字() {
+        val src = "输出(\"定义 abc)\n如果 真"
+        val a = Highlighter.highlight(src, Jade)
+        assertEquals(Jade.string, colorAt(a, src.indexOf("定义")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("abc")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("如果")))
+    }
+
+    @Test
+    fun 界面块内分行高亮() {
+        val src = """#lnye{
+  <页面>
+    <!-- 灵动岛 -->
+    <块 标识="面板" 宽="300px" 显示="隐藏">
+      08:08
+      点击="盒"
+    </块>
+  </页面>
+  {后端
+    点击“面板”时调用=开关 # 行尾注释
+  }
+}"""
+        val a = Highlighter.highlight(src, Jade)
+        assertEquals(Jade.design, colorAt(a, src.indexOf("#lnye")))
+        assertEquals(Jade.accent, colorAt(a, src.indexOf("页面")))
+        assertEquals(Jade.design, colorAt(a, src.indexOf("标识")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("\"面板\"")))
+        assertEquals(Jade.design, colorAt(a, src.indexOf("宽=")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("\"300px\"")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("后端")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("“面板”")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("开关")))
+        val cm = src.indexOf("<!-- 灵动岛 -->")
+        val st = a.spanStyles.last { cm >= it.start && cm < it.end }
+        assertEquals(Jade.comment, st.item.color)
+        assertEquals(FontStyle.Italic, st.item.fontStyle)
+        // 未知标签标红
+        val bad = "#lnye{\n <页面>\n <锁屏 宽=\"1px\"></锁屏>\n </页面>\n}"
+        assertEquals(Jade.error, colorAt(Highlighter.highlight(bad, Jade), bad.indexOf("锁屏")))
+    }
+
+    @Test
+    fun 模块名函数名与调用高亮() {
+        val src = "定义 求和(a, b) = a + b\n函数 平方 = a * a\n结束\nx = 数学.平方根(4)\n输出(x)"
+        val a = Highlighter.highlight(src, Jade)
+        assertEquals(Jade.design, colorAt(a, src.indexOf("数学")))
+        val callIdx = src.indexOf("平方根")
+        val call = a.spanStyles.last { callIdx >= it.start && callIdx < it.end }
+        assertEquals(Jade.accent, call.item.color)
+        val fnIdx = src.indexOf("平方 =")
+        val fn = a.spanStyles.last { fnIdx >= it.start && fnIdx < it.end }
+        assertEquals(Jade.accent, fn.item.color)
+        assertEquals(FontWeight.Bold, fn.item.fontWeight)
+        assertEquals(Jade.number, colorAt(a, src.indexOf("4)")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("函数")))
+    }
+
+    @Test
+    fun 界面块内联想属性与取值() {
+        val base = "#lnye{\n <页面>\n  <块 标"
+        val c1 = EditorAssist.suggestDetailed(base, base.length)
+        assertTrue("标签内应联想属性 标识：" + c1, c1.any { it.text == "标识" && it.kind == EditorAssist.Kind.PROP })
+        val c2 = EditorAssist.suggestDetailed("#lnye{\n <页面>\n  <块 标识=\"a\" 字", "#lnye{\n <页面>\n  <块 标识=\"a\" 字".length)
+        assertTrue("应联想出 字号/字重/字体：" + c2, c2.any { it.text == "字号" })
+        val code3 = "#lnye{\n <页面>\n  <块 标识=\"a\" 位置=\"绝"
+        assertTrue(EditorAssist.suggestions(code3, code3.length).contains("绝对"))
+        val code4 = "#lnye{\n <页面>\n  <块 标识=\"a\" 字体=\"宋"
+        assertTrue(EditorAssist.suggestions(code4, code4.length).contains("宋体"))
+        val code5 = "#lnye{\n <页面>\n  <块 标识=\"a\" 背景色=\"透"
+        assertTrue(EditorAssist.suggestions(code5, code5.length).contains("透明"))
+        // 刚写完引号 → 提示下一个属性
+        val code6 = "#lnye{\n <页面>\n  <块 标识=\"a\" 宽=\"10px\" "
+        assertTrue(EditorAssist.suggestions(code6, code6.length).contains("高"))
+        // 标签名未写完 → 只出标签
+        val code7 = "#lnye{\n <页"
+        val c7 = EditorAssist.suggestDetailed(code7, code7.length)
+        assertTrue(c7.any { it.text == "页面" } && c7.none { it.text == "宽" })
+    }
+
+    @Test
+    fun 事件绑定联想盒子名和函数名() {
+        val code = "函数 开关灯()\n结束\n#lnye{\n <页面>\n  <块 标识=\"面板\">\n   <块 标识=\"盒子1\" 点击=\"盒"
+        val c1 = EditorAssist.suggestions(code, code.length)
+        assertTrue("点击=\" 应联想出盒子标识：" + c1, c1.contains("盒子1"))
+        assertTrue("点击=\" 不该联想函数名", !c1.contains("开关灯"))
+    }
+
+    @Test
+    fun 注释行不联想且块外不出界面属性() {
+        val c = "定义 总分 = 0\n# 输"
+        assertTrue(EditorAssist.suggestions(c, c.length).isEmpty())
+        assertTrue(EditorAssist.suggestions("// 输", 4).isEmpty())
+        assertTrue(!EditorAssist.suggestions("颜", 1).contains("颜色"))
+        // 联想带类别
+        val l1 = EditorAssist.suggestDetailed("输", 1)
+        assertTrue(l1.any { it.text == "输出" && it.kind == EditorAssist.Kind.BUILTIN })
+        val c2 = "定义 总分 = 0\n总"
+        val l2 = EditorAssist.suggestDetailed(c2, c2.length)
+        assertTrue(l2.any { it.text == "总分" && it.kind == EditorAssist.Kind.VAR })
+    }
+
+    @Test
+    fun 自动配对包裹选区且注释字符串内不补() {
+        val wrap = EditorAssist.autoPair("abc", TextRange(0, 3), TextFieldValue("（", TextRange(1)))
+        assertEquals("（abc）", wrap.text)
+        assertEquals(1, wrap.selection.start)
+        assertEquals(4, wrap.selection.end)
+        // 注释里敲括号不补
+        val c = EditorAssist.autoPair("# 测试", TextRange(4), TextFieldValue("# 测试（", TextRange(5)))
+        assertEquals("# 测试（", c.text)
+        // 字符串里敲括号不补
+        val s = EditorAssist.autoPair("输出(\"ab", TextRange(6), TextFieldValue("输出(\"ab（", TextRange(7)))
+        assertEquals("输出(\"ab（", s.text)
+        // 单引号配对
+        val q = EditorAssist.autoPair("", TextRange(0), TextFieldValue("'", TextRange(1)))
+        assertEquals("''", q.text)
+        assertEquals(1, q.selection.start)
+    }
+
+    /* ---------- 中文 HTML 规范语法：#lnye{ <页面> … </页面> {后端 …} } ---------- */
+
+    private val 新语法界面 = """#lnye{
+  <页面>
+    <块 标识="盒子1" 宽="300px" 高="600px" 圆角="15px" 位置="相对">
+      <块 标识="盒子2" 宽="50px" 高="50px" 圆角="10px" 位置="绝对"></块>
+    </块>
+  </页面>
+}"""
+
+    @Test
+    fun 新语法AST保留层级属性和行号() {
+        val tokens = Lexer.lex(新语法界面)
+        assertEquals(2, tokens.size) // 一个界面块 + EOF
+        val desc = UiDsl.parse(tokens[0].value, 1)
+        assertEquals("html", desc.syntax)
+        assertEquals(1, desc.roots.size)
+        val page = desc.roots[0]
+        assertEquals("页面", page.name)
+        assertEquals("html", page.tagType)
+        val b1 = page.children[0]
+        assertEquals("盒子1", b1.name)
+        assertEquals(3, b1.line)
+        assertEquals(listOf("300px", "600px", "15px", "相对"), b1.attrs.map { it.value })
+        assertEquals(1, b1.children.size)
+        val b2 = b1.children[0]
+        assertEquals("盒子2", b2.name)
+        assertEquals(4, b2.line)
+        assertEquals(listOf("50px", "50px", "10px", "绝对"), b2.attrs.map { it.value })
+        assertEquals(0, b2.children.size)
+    }
+
+    @Test
+    fun 新语法标签内文字与注释() {
+        val src = "#lnye{\n <页面>\n  <!-- 顶部 -->\n  <标题1 标识=\"标题\" 字号=\"100px\">08:08</标题1>\n </页面>\n}"
+        val desc = UiDsl.parse(src, 1)
+        val page = desc.roots[0]
+        assertEquals(1, page.children.size)
+        val t = page.children[0]
+        assertEquals("标题", t.name)
+        assertEquals("h1", t.tagType)
+        assertEquals("08:08", t.text)
+        assertEquals(listOf("顶部"), page.notes)   // 注释属于外层标签
+    }
+
+    @Test
+    fun 新语法事件写在标签属性上() {
+        val src = "#lnye{\n <页面>\n  <块 标识=\"锁屏\" 宽=\"100px\" 高=\"200px\" 上滑=\"解锁\"></块>\n </页面>\n}"
+        val desc = UiDsl.parse(src, 1)
+        assertEquals(1, desc.events.size)
+        val ev = desc.events[0]
+        assertEquals("上滑", ev.event)
+        assertEquals("锁屏", ev.element)
+        assertEquals("解锁", ev.callExpression)
+        assertTrue(ev.line >= 3)
+    }
+
+    @Test
+    fun 新语法界面可独立运行且不截断后续代码() {
+        assertEquals("1 0\n300px 50px 绝对\n后 0", out(新语法界面 + """
+定义 b1 = 界面.查找(界面.当前(), "盒子1")
+定义 b2 = 界面.查找(界面.当前(), "盒子2")
+输出(界面.数量(), 长度(界面.事件列表()))
+输出(b1.属性.宽, b2.属性.宽, b2.属性.位置)
+输出("后", 长度(b2.子))
+""".trimStart()))
+    }
+
+    @Test
+    fun 新语法事件真实触发函数() {
+        val src = "#lnye{\n <页面>\n  <块 标识=\"盒子1\" 点击=\"点盒子\"></块>\n </页面>\n}\n函数 点盒子(元素, 事件名)\n  输出(\"触发:\" + 元素 + \"/\" + 事件名)\n结束\n界面.触发(\"盒子1\", \"点击\")\n"
+        assertEquals("触发:盒子1/点击", out(src))
+    }
+
+    @Test
+    fun 新语法事件引用不存在的标识报错() {
+        val e = err("#lnye{\n <页面>\n  <块 标识=\"a\" 点击=\"不存在\"></块>\n </页面>\n}")
+        assertTrue(e.display, e.display.contains("不存在"))
+    }
+
+    @Test
+    fun 新语法花括号后端事件行() {
+        val src = "#lnye{\n <页面>\n  <块 标识=\"a\" 宽=\"1px\"></块>\n </页面>\n {后端\n  点击“a”时调用=被点\n }\n}\n函数 被点(元素)\n  输出(\"ok:\" + 元素)\n结束\n界面.触发(\"a\", \"点击\")"
+        assertEquals("ok:a", out(src))
+    }
+
+    @Test
+    fun 新语法标签不闭合与属性错误都带行列号() {
+        val mismatch = err("#lnye{\n <页面>\n <块 标识=\"a\">\n </页面>\n}")
+        assertTrue(mismatch.display, mismatch.display.contains("第 4 行") && mismatch.display.contains("对不上"))
+        val unclosed = err("#lnye{\n <页面>\n <块 标识=\"a\">\n}")
+        assertTrue(unclosed.display, unclosed.display.contains("没有闭合"))
+        val noQuote = err("#lnye{\n <页面>\n <块 标识=a></块>\n </页面>\n}")
+        assertTrue(noQuote.display, noQuote.display.contains("引号") && noQuote.display.contains("列"))
+        val dupId = err("#lnye{\n <页面>\n <块 标识=\"a\"></块>\n <块 标识=\"a\"></块>\n </页面>\n}")
+        assertTrue(dupId.display, dupId.display.contains("重复"))
+    }
+
+    @Test
+    fun 新语法长界面解析后续代码不被截断() {
+        val long = "#lnye{\n <页面>\n <块 标识=\"a\" 宽=\"10px\">\n" + "\n".repeat(80) + "</块>\n </页面>\n}\n输出(\"完整\")"
+        assertEquals("完整", out(long))
+    }
+
+    @Test
+    fun 旧语法一律报错并给迁移建议() {
+        // 旧圆括号块
+        val a = err("#lnye （\n “盒子\n 宽=300px;\n ”\n)")
+        assertTrue(a.display, a.display.contains("旧语法") && a.display.contains("建议"))
+        // 旧引号块套在新标签里
+        val b = err("#lnye{\n <页面>\n “盒子\n 宽=300px;\n ”\n </页面>\n}")
+        assertTrue(b.display, b.display.contains("旧语法") || b.display.contains("引号"))
+        // 标签内写分号属性
+        val c = err("#lnye{\n <页面>\n <块 标识=\"a\">\n 宽=300px;\n </块>\n </页面>\n}")
+        assertTrue(c.display, c.display.contains("旧语法") || c.display.contains("引号"))
+        // 颜色=
+        val d = err("#lnye{\n <页面>\n <块 标识=\"a\" 颜色=\"白\"></块>\n </页面>\n}")
+        assertTrue(d.display, d.display.contains("文字色"))
+        // 未知标签
+        val e = err("#lnye{\n <页面>\n <锁屏 宽=\"1px\"></锁屏>\n </页面>\n}")
+        assertTrue(e.display, e.display.contains("未知标签"))
+        // 未知属性
+        val f = err("#lnye{\n <页面>\n <块 标识=\"a\" 图片=\"x\"></块>\n </页面>\n}")
+        assertTrue(f.display, f.display.contains("未知属性"))
+        // 自闭合标签收了尾
+        val g = err("#lnye{\n <页面>\n <图片 标识=\"a\" 源=\"x\">\n </图片>\n </页面>\n}")
+        assertTrue(g.display, g.display.contains("自闭合"))
+        // 裸属性行（没有 #lnye）
+        val h = err("#lnye{\n <页面>\n 宽=300px;\n </页面>\n}")
+        assertTrue(h.display, h.display.isNotBlank())
+    }
+
+    @Test
+    fun 新语法高亮标签属性与后端() {
+        val src = "#lnye{\n <页面>\n  <块 标识=\"盒子1\" 宽=\"300px\" 点击=\"盒子2\"></块>\n  {后端\n   点击“盒子1”时调用=开关\n  }\n}"
+        val a = Highlighter.highlight(src, Jade)
+        assertEquals(Jade.design, colorAt(a, src.indexOf("#lnye")))
+        assertEquals(Jade.accent, colorAt(a, src.indexOf("页面")))
+        assertEquals(Jade.accent, colorAt(a, src.indexOf("块 ")))
+        assertEquals(Jade.design, colorAt(a, src.indexOf("标识")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("\"盒子1\"")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("\"300px\"")))
+        assertEquals(Jade.sub, colorAt(a, src.indexOf("<页面")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("后端")))
+        assertEquals(Jade.keyword, colorAt(a, src.indexOf("开关")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("“盒子1”")))
+    }
+
+    @Test
+    fun 新语法联想标签属性取值与标识() {
+        val code1 = "#lnye{\n <页面>\n  <块 标"
+        assertTrue(EditorAssist.suggestDetailed(code1, code1.length).any { it.text == "标识" && it.kind == EditorAssist.Kind.PROP })
+        val code2 = "#lnye{\n <页面>\n  <块 标识=\"a\" 位置=\"绝"
+        assertTrue(EditorAssist.suggestions(code2, code2.length).contains("绝对"))
+        val code3 = "#lnye{\n <页面>\n  <块 标识=\"盒子1\"></块>\n  <块 标识=\"盒子2\" 点击=\"盒"
+        assertTrue(EditorAssist.suggestions(code3, code3.length).contains("盒子1"))
+        val code4 = "#lnye{\n <页"
+        assertTrue(EditorAssist.suggestions(code4, code4.length).contains("页面"))
+    }
+
+    @Test
+    fun swipeEvents() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="锁屏" 宽="100px" 高="200px" 上滑="解锁"></块>
+  <块 标识="桌面" 宽="100px" 高="200px" 显示="隐藏" 滑动="划桌面"></块>
+ </页面>
+}
+函数 解锁(元素, 事件)
+  界面.设置("锁屏", "显示", "隐藏")
+  界面.设置("桌面", "显示", "显示")
+  输出(元素 + ":" + 事件)
+结束
+函数 划桌面(元素, 事件)
+  输出(元素 + ":" + 事件)
+结束
+"""
+        val desc = UiDsl.parse(src.substringAfter("{").substringBeforeLast("}"), 1)
+        assertEquals(listOf("上滑", "滑动"), desc.events.map { it.event })
+        assertEquals("锁屏:上滑\n桌面:右滑", out(src + "\n界面.触发(\"锁屏\", \"上滑\")\n界面.触发(\"桌面\", \"右滑\")"))
+    }
+
+    @Test
+    fun 尖括号自动补闭合标签与回车缩进() {
+        val old = "#lnye{\n<盒子5"
+        val typed = TextFieldValue("#lnye{\n<盒子5>", TextRange(old.length + 1))
+        val r = EditorAssist.autoPair(old, TextRange(old.length), typed)
+        assertEquals("#lnye{\n<盒子5></盒子5>", r.text)
+        assertEquals(old.length + 1, r.selection.start)
+        // 已有闭合标签不重复补
+        val oldExisting = "#lnye{\n<盒子5</盒子5>"
+        val atTag = oldExisting.indexOf("</")
+        val typedExisting = TextFieldValue("#lnye{\n<盒子5></盒子5>", TextRange(atTag + 1))
+        assertEquals("#lnye{\n<盒子5></盒子5>",
+            EditorAssist.autoPair(oldExisting, TextRange(atTag), typedExisting).text)
+        // 普通比较运算符不误补
+        val cmp = EditorAssist.autoPair("如果 a ", TextRange(5), TextFieldValue("如果 a >", TextRange(6)))
+        assertEquals("如果 a >", cmp.text)
+        // 在 <盒子5>|</盒子5> 之间回车：中间缩进一级，闭标签留外层
+        val full = "#lnye{\n    <盒子5></盒子5>\n}"
+        val at = full.indexOf("</盒子5>")
+        val entered = full.substring(0, at) + "\n" + full.substring(at)
+        val ind = autoIndent(full, TextRange(at), TextFieldValue(entered, TextRange(at + 1)))
+        assertEquals("#lnye{\n    <盒子5>\n        \n    </盒子5>\n}", ind.text)
+        assertEquals(full.indexOf("    <盒子5>") + "    <盒子5>\n        ".length, ind.selection.start)
+        // 单独敲 <盒子1> 后回车也能自动进一级
+        val open = "#lnye{\n  <盒子1>"
+        val openEntered = open + "\n"
+        val ind2 = autoIndent(open, TextRange(open.length), TextFieldValue(openEntered, TextRange(open.length + 1)))
+        assertEquals("#lnye{\n  <盒子1>\n      ", ind2.text)
+    }
+
+    @Test
+    fun 退格连删成对括号() {
+        val del = EditorAssist.pairBackspace("输出（）", TextRange(3), TextFieldValue("输出）", TextRange(2)))
+        assertNotNull(del)
+        assertEquals("输出", del!!.text)
+        assertEquals(2, del.selection.start)
+        // 不成对就返回 null，正常删一个字符
+        assertEquals(null, EditorAssist.pairBackspace("a（b", TextRange(2), TextFieldValue("ab", TextRange(1))))
+    }
+
+
 }

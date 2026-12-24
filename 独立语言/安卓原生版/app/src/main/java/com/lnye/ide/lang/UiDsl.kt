@@ -1,12 +1,12 @@
 package com.lnye.ide.lang
 
-/* 玲语言 · 界面声明语法（#lnye 引号块）—— 照参考实现逐条移植
-   规则：
-   1. #lnye 后跳过空白必须是 ( 或 （，外层括号配对（引号内括号不计）。
-   2. 每个块以左引号 “ / " 加块名开始，以单独一行的右引号 ” / " 结束；块可嵌套，靠引号配对。
-   3. 块内属性行：键=值;（分号可省），值原样保留为文本。
-   4. 事件行：点击“盒子2”时调用=函数名；****** 表示暂未绑定。
-   5. 全角/半角括号、中文弯引号/英文直引号、#lnye 大小写都兼容。 */
+import com.lnye.ide.ui.NAMED_COLORS
+import com.lnye.ide.ui.parseOpacity
+
+/* 玲语言 · 独立界面声明语法
+   旧格式：#lnye(...) / #lnye（...），引号节点块，继续原样兼容。
+   新格式：#lnye{ <中文节点> 属性=值; </中文节点> {后端 事件} }。
+   两种格式都只生成独立语言 UiDesc / UiBlock / UiEvent AST。 */
 
 private val LEFT_QUOTES = setOf('“', '"', '‘', '\'')
 private val RIGHT_QUOTES = setOf('”', '"', '’', '\'')
@@ -17,20 +17,32 @@ private fun isSpaceChar(c: Char): Boolean = c == ' ' || c == '\t' || c == '\r' |
 class UiExtract(val content: String, val endIndex: Int, val startLine: Int, val endLine: Int)
 
 class UiAttr(val key: String, val value: String, val line: Int)
-class UiEvent(val event: String, val element: String, val callName: String, val placeholder: Boolean, val blockName: String, val line: Int)
-class UiBlock(val name: String, val line: Int) {
+class UiEvent(
+    val event: String,
+    val element: String,
+    val callName: String,
+    val placeholder: Boolean,
+    val blockName: String,
+    val line: Int,
+    val callExpression: String = if (placeholder) "******" else callName
+)
+class UiBlock(var name: String, val line: Int) {
+    /** 规范标签类型（html/div/img/h1…）；name 是 标识，用于查找和事件绑定。 */
+    var tagType: String = name
+    /** 直接写在标签之间的文本：<标题1>08:08</标题1> */
+    var text: String = ""
     val attrs = ArrayList<UiAttr>()
     val events = ArrayList<UiEvent>()
     val children = ArrayList<UiBlock>()
     val notes = ArrayList<String>()
 }
 
-class UiDesc(val line: Int, val roots: List<UiBlock>, val events: List<UiEvent>)
+class UiDesc(val line: Int, val roots: List<UiBlock>, val events: List<UiEvent>, val syntax: String = "quote")
 
 object UiDsl {
     fun isIdentChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
 
-    /** 从源码 i 位置（指向 '#'）尝试提取一个 #lnye(...) 块；不是界面块返回 null。 */
+    /** 从源码 i 位置（指向 '#'）提取旧 #lnye(...) 或新 #lnye{...}；不是界面块返回 null。 */
     fun extract(src: String, i: Int, startLine: Int): UiExtract? {
         val n = src.length
         if (i + 5 > n) return null
@@ -40,7 +52,20 @@ object UiDsl {
         while (j < n && isSpaceChar(src[j])) j++
         if (j >= n) return null
         val open = src[j]
-        if (open != '(' && open != '（') return null
+        if (open == '(' || open == '（') {
+            var nl = 0
+            for (k in i until j) if (src[k] == '\n') nl++
+            val oldLine = startLine + nl
+            throw LnyeException(
+                "语法错误",
+                "第 $oldLine 行：旧语法已废弃：#lnye（…）引号块不再支持\n" +
+                    "修复建议：改成 #lnye{ <页面>…</页面> {后端 点击“标识”时调用=函数名 } }，" +
+                    "块写 <块 标识=\"面板\" 宽=\"300px\">…</块>，属性值统一用英文双引号",
+                oldLine
+            )
+        }
+        val braceForm = open == '{'
+        if (!braceForm) return null
         var nl = 0
         for (k in i until j) if (src[k] == '\n') nl++
         val openLine = startLine + nl
@@ -57,8 +82,10 @@ object UiDsl {
                 continue
             }
             if (c in LEFT_QUOTES) { quote = c; k++; continue }
-            if (c == '(' || c == '（') { depth++; k++; continue }
-            if (c == ')' || c == '）') {
+            if ((!braceForm && (c == '(' || c == '（')) || (braceForm && c == '{')) {
+                depth++; k++; continue
+            }
+            if ((!braceForm && (c == ')' || c == '）')) || (braceForm && c == '}')) {
                 depth--
                 if (depth == 0) { end = k; break }
                 k++
@@ -67,7 +94,8 @@ object UiDsl {
             k++
         }
         if (end < 0) {
-            throw LnyeException("词法错误", "第 $openLine 行：#lnye 界面块的括号没有闭合（缺少对应的 ) 或 ））", openLine)
+            val hint = if (braceForm) "#lnye{...} 根块没有闭合（缺少最外层 }）" else "#lnye 界面块的括号没有闭合（缺少对应的 ) 或 ））"
+            throw LnyeException("词法错误", "第 $openLine 行：$hint", openLine)
         }
         val content = src.substring(j + 1, end)
         var ec = 0
@@ -90,7 +118,7 @@ object UiDsl {
     }
 
     private val EVENT_RE = Regex(
-        "^(点击|单击|点按|按下|双击|长按|点一下|点中|变化|改变|输入|选择|选中|勾选|加载|显示|隐藏|提交|确认|取消|跳转)\\s*[“\"‘']?\\s*([^”\"’'\\s时]+?)\\s*[”\"’']?\\s*时\\s*(调用|执行|触发|运行|回调|绑定)\\s*=\\s*(.*?)\\s*;?\\s*$"
+        "^(点击|单击|点按|按下|双击|长按|点一下|点中|上滑|下滑|左滑|右滑|滑动|变化|改变|输入|选择|选中|勾选|加载|显示|隐藏|提交|确认|取消|跳转)\\s*[“\"‘']?\\s*([^”\"’'\\s时]+?)\\s*[”\"’']?\\s*时\\s*(调用|执行|触发|运行|回调|绑定)\\s*=\\s*(.*?)\\s*;?\\s*$"
     )
 
     private fun parseEvent(t: String, line: Int, blockNameStr: String): UiEvent? {
@@ -98,15 +126,17 @@ object UiDsl {
         val event = m.groupValues[1]
         val element = trimBlank(m.groupValues[2])
         var target = trimBlank(m.groupValues[4]).replace(Regex(";+\\s*$"), "")
+        val callExpression = target.ifEmpty { "******" }
         var placeholder = false
         var callName = ""
         if (target.isEmpty() || Regex("^\\*+$").matches(target)) {
             placeholder = true
         } else {
             target = target.replace(Regex("^[“\"‘']+|[”\"’']+$"), "")
-            callName = trimBlank(target)
+            val simpleCall = Regex("^([\\p{L}_][\\p{L}\\p{N}_]*)\\s*\\(\\s*\\)$").matchEntire(target)
+            callName = trimBlank(simpleCall?.groupValues?.get(1) ?: target)
         }
-        return UiEvent(event, element, callName, placeholder, blockNameStr, line)
+        return UiEvent(event, element, callName, placeholder, blockNameStr, line, callExpression)
     }
 
     private fun parseAttr(t: String, line: Int): UiAttr? {
@@ -122,9 +152,123 @@ object UiDsl {
 
     private class BlockResult(val block: UiBlock, val next: Int)
 
+    private fun tagOpenName(t: String): String? =
+        Regex("^<\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*>$").matchEntire(t)?.groupValues?.get(1)
+
+    private fun tagCloseName(t: String): String? =
+        Regex("^<\\s*/\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*>$").matchEntire(t)?.groupValues?.get(1)
+
+    private fun isBraceBackendLine(t: String): Boolean =
+        t.startsWith("{") && t.removePrefix("{").trimStart().startsWith("后端")
+
+    /** 旧 #lnye（…）根块里允许混写新式 <节点>…</节点>：严格分号，嵌套层级和独立根块一致。 */
+    private fun parseTagBlock(lines: List<String>, start: Int, baseLine: Int): BlockResult {
+        val first = trimBlank(lines[start])
+        val name = tagOpenName(first)
+            ?: throw LnyeException("语法错误", "第 ${baseLine + start} 行：标签写法不对，应为 <节点名>", baseLine + start)
+        val blk = UiBlock(name, baseLine + start)
+        var i = start + 1
+        while (i < lines.size) {
+            val t = trimBlank(lines[i])
+            val lineNo = baseLine + i
+            if (t.isEmpty()) { i++; continue }
+            val close = tagCloseName(t)
+            if (close != null) {
+                if (close != name) {
+                    throw LnyeException(
+                        "语法错误",
+                        "第 $lineNo 行：开始标签 <$name>（第 ${baseLine + start} 行）和结束标签 </$close> 对不上",
+                        lineNo
+                    )
+                }
+                return BlockResult(blk, i + 1)
+            }
+            val open = tagOpenName(t)
+            if (open != null) {
+                val sub = parseTagBlock(lines, i, baseLine)
+                blk.children.add(sub.block)
+                i = sub.next
+                continue
+            }
+            if (isBlockStart(t)) {
+                // 新旧混写：新式 <节点> 内也允许旧式 “块名 … ” 子块
+                val sub = parseBlock(lines, i, baseLine, start)
+                if (isLegacyBackend(sub.block)) {
+                    blk.events.addAll(collectEvents(listOf(sub.block)))
+                } else {
+                    blk.children.add(sub.block)
+                }
+                i = sub.next
+                continue
+            }
+            if (t.startsWith("</")) {
+                throw LnyeException("语法错误", "第 $lineNo 行：结束标签写法不对，应为 </节点名>", lineNo)
+            }
+            if (isBraceBackendLine(t)) {
+                val (evs, next) = parseBraceBackend(lines, i, baseLine)
+                blk.events.addAll(evs)
+                i = next
+                continue
+            }
+            if (t.startsWith("<")) {
+                throw LnyeException("语法错误", "第 $lineNo 行：标签写法不对，应为 <节点名> 或 </节点名>", lineNo)
+            }
+            // 旧圆括号根块里的混写标签沿用旧语法习惯：属性行分号可省
+            val at = parseAttr(t, lineNo)
+            if (at != null) blk.attrs.add(at)
+            else if (t.endsWith(";")) blk.notes.add(t)
+            else throw LnyeException("语法错误", "第 $lineNo 行：标签内只能写 属性=值; 或嵌套 <节点>…</节点>", lineNo)
+            i++
+        }
+        throw LnyeException("语法错误", "第 ${baseLine + start} 行：节点 <$name> 没有闭合（缺少 </$name>）", baseLine + start)
+    }
+
+    /** 解析 {后端 … }：事件直接挂到当前块/界面的 events，不生成可见 UI 节点。 */
+    private fun parseBraceBackend(lines: List<String>, start: Int, baseLine: Int): Pair<List<UiEvent>, Int> {
+        val first = trimBlank(lines[start])
+        val events = ArrayList<UiEvent>()
+        val head = first.removePrefix("{").trimStart().removePrefix("后端").trim()
+        val headClosed = head.endsWith("}")
+        val headBody = if (headClosed) head.dropLast(1).trim() else head
+        if (headBody.isNotEmpty()) {
+            val ev = parseEvent(headBody, baseLine + start, "后端")
+                ?: throw LnyeException("语法错误", "第 ${baseLine + start} 行：后端块里只能写事件", baseLine + start)
+            events.add(ev)
+        }
+        if (headClosed) return events to (start + 1)
+        var i = start + 1
+        while (i < lines.size) {
+            var t = trimBlank(lines[i])
+            val lineNo = baseLine + i
+            if (t.isEmpty()) { i++; continue }
+            if (t == "}") return events to (i + 1)
+            if (t.endsWith("}")) {
+                t = t.dropLast(1).trim()
+                val ev = parseEvent(t, lineNo, "后端")
+                    ?: throw LnyeException("语法错误", "第 $lineNo 行：后端块里只能写事件", lineNo)
+                events.add(ev)
+                return events to (i + 1)
+            }
+            val ev = parseEvent(t, lineNo, "后端")
+                ?: throw LnyeException("语法错误", "第 $lineNo 行：后端块里只能写事件", lineNo)
+            events.add(ev)
+            i++
+        }
+        throw LnyeException("语法错误", "第 ${baseLine + start} 行：{后端 … } 没有闭合（缺少 }）", baseLine + start)
+    }
+
+    private fun isLegacyBackend(b: UiBlock): Boolean = b.name.trim() == "后端"
+
     private fun parseBlock(lines: List<String>, start: Int, baseLine: Int, startIdx: Int): BlockResult {
         val first = trimBlank(lines[start])
-        val blk = UiBlock(blockName(first), baseLine + start)
+        val rawName = blockName(first)
+        val blk = UiBlock(rawName, baseLine + start)
+        if (rawName.contains("#")) {
+            val parts = rawName.split("#", limit = 2)
+            blk.name = trimBlank(parts[0])
+            blk.tagType = "盒子"
+            if (parts.size > 1 && parts[1].isNotBlank()) blk.notes.add(trimBlank(parts[1]))
+        }
         var i = start + 1
         var closed = false
         while (i < lines.size) {
@@ -135,6 +279,33 @@ object UiDsl {
             if (isBlockEnd(t)) { closed = true; i++; break }
             if (isBlockStart(t)) {
                 val sub = parseBlock(lines, i, baseLine, startIdx)
+                if (isLegacyBackend(sub.block)) {
+                    // 旧式 “后端 块只贡献事件，绝不能变成可见节点盖住界面
+                    blk.events.addAll(collectEvents(listOf(sub.block)))
+                } else {
+                    blk.children.add(sub.block)
+                }
+                i = sub.next
+                continue
+            }
+            if (tagCloseName(t) != null) {
+                // 混写时旧块没补收尾引号，遇到父级 </标签> 也结束当前旧块，把结束标签留给父标签
+                closed = true
+                i++
+                break
+            }
+            if (isBraceBackendLine(t)) {
+                val (evs, next) = parseBraceBackend(lines, i, baseLine)
+                blk.events.addAll(evs)
+                i = next
+                continue
+            }
+            if (t.startsWith("<")) {
+                val close = tagCloseName(t)
+                if (close != null) {
+                    throw LnyeException("语法错误", "第 $lineNo 行：多余的结束标签 </$close>，找不到对应的开始标签", lineNo)
+                }
+                val sub = parseTagBlock(lines, i, baseLine)
                 blk.children.add(sub.block)
                 i = sub.next
                 continue
@@ -157,6 +328,371 @@ object UiDsl {
         return BlockResult(blk, i)
     }
 
+/* ---------- 中文 HTML 规范界面：固定标签/属性词表、双引号属性、唯一语法 ---------- */
+
+    /** 固定中文标签词表：别名 → 规范标签（对齐 HTML 标签名） */
+    val TAG_ALIASES: Map<String, String> = linkedMapOf(
+        "页面" to "html", "html" to "html",
+        "body" to "body", "主体" to "main",
+        "块" to "div", "div" to "div",
+        "行内" to "span", "span" to "span", "文本容器" to "span",
+        "段落" to "p", "p" to "p",
+        "标题1" to "h1", "h1" to "h1", "标题2" to "h2", "h2" to "h2",
+        "标题3" to "h3", "h3" to "h3", "标题4" to "h4", "h4" to "h4",
+        "标题5" to "h5", "h5" to "h5", "标题6" to "h6", "h6" to "h6",
+        "图片" to "img", "img" to "img",
+        "按钮" to "button", "button" to "button",
+        "输入框" to "input", "input" to "input",
+        "文本域" to "textarea", "textarea" to "textarea",
+        "表单" to "form", "form" to "form",
+        "链接" to "a", "a" to "a",
+        "列表" to "ul", "ul" to "ul", "有序列表" to "ol", "ol" to "ol",
+        "列表项" to "li", "li" to "li",
+        "表格" to "table", "table" to "table",
+        "表行" to "tr", "tr" to "tr",
+        "单元格" to "td", "td" to "td",
+        "头部" to "header", "header" to "header",
+        "页脚" to "footer", "footer" to "footer",
+        "导航" to "nav", "nav" to "nav",
+        "区域" to "section", "section" to "section",
+        "文章" to "article", "article" to "article",
+        "侧栏" to "aside", "aside" to "aside",
+        "换行" to "br", "br" to "br",
+        "分割线" to "hr", "hr" to "hr"
+    )
+
+    /** 自闭合标签：必须写成 <图片 … /> */
+    val VOID_TAGS: Set<String> = setOf("img", "input", "br", "hr")
+
+    /** 事件属性：值是函数名，绑定到同级 标识 */
+    val EVENT_ATTRS: Set<String> = setOf("点击", "双击", "长按", "上滑", "下滑", "左滑", "右滑", "滑动")
+
+    /** 固定中文属性词表 */
+    val ATTR_NAMES: Set<String> = setOf(
+        "标识", "类", "样式", "源", "链接", "替代文字", "占位", "值", "类型", "提示", "禁用",
+        "宽", "高", "圆角", "背景色", "背景图", "文字色", "字号", "字重", "字体",
+        "位置", "上", "右", "下", "左", "对齐", "竖对齐",
+        "背景大小", "背景重复", "背景位置", "显示", "排列", "外边距", "内边距", "透明度", "层级",
+        "点击", "双击", "长按", "上滑", "下滑", "左滑", "右滑", "滑动"
+    )
+
+    private class HtmlParser(private val content: String, private val startLine: Int) {
+        private var pos = 0
+        private var line = startLine
+        private val roots = ArrayList<UiBlock>()
+        private val events = ArrayList<UiEvent>()
+        private val ids = HashSet<String>()
+
+        private fun eof(): Boolean = pos >= content.length
+        private fun peek(): Char = if (eof()) '\u0000' else content[pos]
+        private fun starts(s: String): Boolean = content.startsWith(s, pos)
+        private fun advance(): Char {
+            val c = content[pos++]
+            if (c == '\n') line++
+            return c
+        }
+        private fun skipInline() { while (!eof() && (peek() == ' ' || peek() == '\t' || peek() == '\r')) pos++ }
+        private fun skipBlank() { while (!eof() && peek().isWhitespace()) advance() }
+
+        /** 错误统一带 行/列 + 修复建议，绝不静默兼容 */
+        private fun fail(message: String, hint: String? = null, at: Int = pos, atLine: Int = line): Nothing {
+            var k = at - 1
+            while (k >= 0 && content[k] != '\n') k--
+            val col = (at - k).coerceAtLeast(1)
+            val extra = if (hint.isNullOrBlank()) "" else "\n修复建议：$hint"
+            throw LnyeException("语法错误", "第 $atLine 行第 $col 列：$message$extra", atLine)
+        }
+
+        private fun readName(): String {
+            val begin = pos
+            while (!eof() && isIdentChar(peek())) pos++
+            return content.substring(begin, pos)
+        }
+
+        private fun readComment(): String? {
+            skipInline()
+            if (starts("<!--")) {
+                repeat(4) { advance() }
+                val begin = pos
+                while (!eof() && !starts("-->")) advance()
+                val text = content.substring(begin, pos).trim()
+                if (!eof()) repeat(3) { advance() }
+                skipBlank()
+                return text
+            }
+            if (starts("//")) {
+                val begin = pos
+                while (!eof() && peek() != '\n') advance()
+                val text = content.substring(begin, pos).trim()
+                skipBlank()
+                return text
+            }
+            return null
+        }
+
+        private fun backendAt(index: Int): Boolean {
+            if (index >= content.length || content[index] != '{') return false
+            var j = index + 1
+            while (j < content.length && (content[j] == ' ' || content[j] == '\t' || content[j] == '\r')) j++
+            return content.startsWith("后端", j)
+        }
+
+        fun parse(): UiDesc {
+            skipBlank()
+            while (!eof()) {
+                if (readComment() != null) continue
+                when {
+                    peek() == '<' -> {
+                        val at = pos
+                        val blk = parseTag(null, at, line)
+                        if (blk.tagType != "html" && blk.tagType != "body") {
+                            fail(
+                                "根层只能放 <页面>…</页面>", 
+                                "把 <${blk.tagType}> 放进 <页面 标识=\"根\">…</页面> 里",
+                                at, blk.line
+                            )
+                        }
+                        roots.add(blk)
+                    }
+                    backendAt(pos) -> parseBackend()
+                    peek() == '“' || peek() == '"' || peek() == '\'' ->
+                        fail("旧语法已废弃：引号块 “名字 … ” 不再支持", "改成 <块 标识=\"名字\" 宽=\"300px\">…</块>")
+                    else -> fail(
+                        "根块里只能写 <页面>…</页面> 或 {后端 … }",
+                        "界面内容放进 <页面>，事件写 {后端 点击“标识”时调用=函数名 }"
+                    )
+                }
+                skipBlank()
+            }
+            if (roots.isEmpty()) fail("界面块是空的", "至少写一个 <页面>…</页面>")
+            validateEvents()
+            return UiDesc(startLine, roots, events, "html")
+        }
+
+        private fun validateEvents() {
+            val names = HashSet<String>()
+            fun collect(blocks: List<UiBlock>) {
+                for (b in blocks) {
+                    if (b.name.isNotEmpty()) names.add(b.name)
+                    collect(b.children)
+                }
+            }
+            collect(roots)
+            for (e in events) {
+                if (e.element !in names) {
+                    fail(
+                        "事件「${e.event}」绑定的标识「${e.element}」不存在",
+                        "事件只能按 标识 绑定，先写 <块 标识=\"${e.element}\">…</块>",
+                        at = 0, atLine = e.line
+                    )
+                }
+            }
+        }
+
+        private fun unknownTag(name: String, at: Int, atLine: Int): Nothing {
+            val n = name.ifEmpty { "（空）" }
+            fail(
+                "未知标签「$n」",
+                "只能用固定标签：页面/块/行内/段落/标题1~6/图片/按钮/输入框/文本域/表单/链接/列表/列表项/表格/表行/单元格/头部/页脚/导航/主体/区域/文章/侧栏/换行/分割线；" +
+                    "要给节点起名请写 标识=\"$n\"，例如 <块 标识=\"$n\">…</块>",
+                at, atLine
+            )
+        }
+
+        private fun parseTag(parent: String?, openPos: Int, openLine: Int): UiBlock {
+            advance() // <
+            skipInline()
+            val nameRaw = readName()
+            if (nameRaw.isEmpty()) fail("标签名不能为空", "写成 <块 …>", openPos, openLine)
+            val canon = TAG_ALIASES[nameRaw] ?: unknownTag(nameRaw, openPos, openLine)
+            val block = UiBlock(nameRaw, openLine)
+            block.tagType = canon
+            val pending = ArrayList<Triple<String, String, Int>>() // 事件名 / 调用 / 行
+            var selfClosed = false
+            while (true) {
+                skipBlank()
+                if (eof()) fail("标签 <$nameRaw> 没有闭合（缺少 </$nameRaw>）", "补上 </$nameRaw>；自闭合标签写成 <$nameRaw … />", openPos, openLine)
+                if (starts("/>")) { advance(); advance(); selfClosed = true; break }
+                if (peek() == '>') { advance(); break }
+                if (peek() == '<') fail("标签 <$nameRaw> 里不能再直接写 <", "属性之间用空格分隔，例如 <块 标识=\"面板\" 宽=\"300px\">")
+                val keyPos = pos
+                val keyLine = line
+                val key = readName()
+                if (key.isEmpty()) {
+                    if (peek() == '“' || peek() == '"' || peek() == '\'')
+                        fail("旧语法已废弃：标签里不能套引号块", "改成嵌套 <块 标识=\"名字\">…</块>")
+                    fail("这里应该是属性名或标签结束符 >", "属性写成 名字=\"值\"", keyPos, keyLine)
+                }
+                if (key == "颜色") fail(
+                    "属性「颜色」有歧义，已废弃",
+                    "文字颜色写 文字色=\"白\"，盒子背景写 背景色=\"#102824\"",
+                    keyPos, keyLine
+                )
+                if (!ATTR_NAMES.contains(key)) fail(
+                    "未知属性「$key」",
+                    "可用属性：标识/类/样式/源/链接/占位/值/类型/提示/禁用/宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/位置/上/右/下/左/对齐/竖对齐/显示/排列/外边距/内边距/透明度/层级/点击",
+                    keyPos, keyLine
+                )
+                skipInline()
+                if (eof() || peek() != '=') {
+                    if (peek() == '：' || (peek() == '=' && false)) {
+                        fail("属性「$key」后面不能用中文冒号", "写成 $key=\"值\"", keyPos, keyLine)
+                    }
+                    fail("属性「$key」后面缺少 =", "写成 $key=\"值\"", keyPos, keyLine)
+                }
+                advance()
+                skipInline()
+                if (eof() || peek() != '"') {
+                    val hint = "属性值必须用英文双引号，例如 $key=\"值\"；旧写法 $key=值; 已废弃"
+                    fail("属性「$key」的值缺少英文双引号", hint, keyPos, keyLine)
+                }
+                advance()
+                val vs = pos
+                while (!eof() && peek() != '"') {
+                    if (peek() == '\n') fail("属性「$key」的双引号没有闭合", "同一行写完 $key=\"值\"", keyPos, keyLine)
+                    advance()
+                }
+                if (eof()) fail("属性「$key」的双引号没有闭合", "补上结尾的 \"", keyPos, keyLine)
+                val value = content.substring(vs, pos)
+                advance() // 收尾引号
+                when {
+                    key == "标识" -> {
+                        val v = value.trim()
+                        if (v.isEmpty()) fail("标识不能为空", "标识=\"面板\"", keyPos, keyLine)
+                        if (!ids.add(v)) fail("标识「$v」重复了", "同一个界面里标识必须唯一", keyPos, keyLine)
+                        block.name = v
+                    }
+                    key in EVENT_ATTRS -> pending.add(Triple(key, value.trim(), keyLine))
+                    key == "文字色" -> block.attrs.add(UiAttr("文字色", value, keyLine))
+                    else -> block.attrs.add(UiAttr(key, value, keyLine))
+                }
+            }
+            if (VOID_TAGS.contains(canon) && !selfClosed) {
+                fail("标签 <$nameRaw> 是自闭合标签，必须写成 <$nameRaw … />", "例如 <图片 标识=\"背景\" 源=\"image_25600\" 宽=\"300px\" 高=\"600px\"/>", openPos, openLine)
+            }
+            if (!selfClosed) parseChildren(block, nameRaw, openPos, openLine)
+            for ((ev, call, evLine) in pending) {
+                if (block.name.isEmpty()) fail(
+                    "事件属性「$ev」需要同级 标识",
+                    "先写 标识=\"按钮1\"，再写 $ev=\"函数名\"",
+                    openPos, evLine
+                )
+                events.add(buildEvent(ev, block.name, call, evLine, openPos))
+            }
+            return block
+        }
+
+        private fun buildEvent(ev: String, element: String, rawCall: String, evLine: Int, at: Int): UiEvent {
+            var target = rawCall.trim()
+            if (target.isEmpty()) fail("事件「$ev」没有写函数名", "$ev=\"函数名\"", at, evLine)
+            val placeholder = Regex("^\\*+$").matches(target)
+            if (placeholder) return UiEvent(ev, element, "", true, "", evLine)
+            target = target.replace(Regex("^[“\"‘']+|[”\"’']+$"), "")
+            val simple = Regex("^([\\p{L}_][\\p{L}\\p{N}_]*)\\s*\\(\\s*\\)$").matchEntire(target)
+            val name = simple?.groupValues?.get(1) ?: target
+            if (!Regex("^[\\p{L}_][\\p{L}\\p{N}_]*$").matches(name)) fail(
+                "事件「$ev」只支持函数名或函数名()",
+                "例如 点击=\"开关手电筒\"；带参数的事件暂不支持，请在函数里自己取值",
+                at, evLine
+            )
+            return UiEvent(ev, element, name, false, "", evLine)
+        }
+
+        private fun parseChildren(block: UiBlock, nameRaw: String, openPos: Int, openLine: Int) {
+            val text = StringBuilder()
+            while (true) {
+                if (eof()) fail("标签 <$nameRaw> 没有闭合（缺少 </$nameRaw>）", "补上 </$nameRaw>", openPos, openLine)
+                skipInline()
+                if (starts("</")) {
+                    val closeLine = line
+                    val closePos = pos
+                    advance(); advance()
+                    skipInline()
+                    val closeName = readName()
+                    skipInline()
+                    if (eof() || peek() != '>') fail("结束标签 </$closeName> 缺少 >", "写成 </$closeName>", closePos, closeLine)
+                    advance()
+                    if (closeName != nameRaw) fail(
+                        "开始标签 <$nameRaw>（第 $openLine 行）和结束标签 </$closeName> 对不上",
+                        "结束标签要和开始标签同名：</$nameRaw>",
+                        closePos, closeLine
+                    )
+                    break
+                }
+                if (readComment()?.let { block.notes.add(it) } != null) continue
+                if (peek() == '<') { block.children.add(parseTag(nameRaw, pos, line)); continue }
+                if (peek() == '{') fail(
+                    "{后端 … } 只能放在 #lnye 根块里",
+                    "事件统一写到界面块末尾的 {后端 点击“标识”时调用=函数名 }"
+                )
+                val ts = pos
+                while (!eof() && peek() != '<' && peek() != '\n') advance()
+                val seg = content.substring(ts, pos).trim()
+                if (seg.isNotEmpty()) {
+                    if (Regex("^[\\p{L}_][\\p{L}\\p{N}_]*\\s*[=：]").containsMatchIn(seg)) {
+                        fail(
+                            "旧语法已废弃：标签内不能写「属性=值;」",
+                            "属性写进开始标签：<块 标识=\"面板\" 宽=\"300px\">；文字直接写在标签之间，例如 <标题1>08:08</标题1>",
+                            ts, line
+                        )
+                    }
+                    text.append(seg).append(' ')
+                }
+                if (!eof() && peek() == '\n') advance()
+            }
+            val t = text.toString().trim()
+            if (t.isNotEmpty()) block.text = t
+        }
+
+        private fun parseBackend() {
+            val backendLine = line
+            advance() // {
+            skipInline()
+            advance(); advance() // 后端
+            while (true) {
+                skipBlank()
+                if (readComment() != null) continue
+                if (eof()) fail("{后端 … } 没有闭合（缺少 }）", "补上 }", pos, backendLine)
+                if (peek() == '}') { advance(); return }
+                if (peek() == ';') { advance(); continue }
+                val eventLine = line
+                val begin = pos
+                var quote: Char? = null
+                var parenDepth = 0
+                while (!eof()) {
+                    val c = peek()
+                    if (quote != null) {
+                        if ((quote == '"' || quote == '\'') && c == '\\') {
+                            advance()
+                            if (!eof()) advance()
+                            continue
+                        }
+                        advance()
+                        if (c == PAIR_QUOTE[quote]) quote = null
+                        continue
+                    }
+                    if (c in LEFT_QUOTES) { quote = c; advance(); continue }
+                    if (c == '(' || c == '（') { parenDepth++; advance(); continue }
+                    if (c == ')' || c == '）') { if (parenDepth > 0) parenDepth--; advance(); continue }
+                    if (parenDepth == 0 && (c == '\n' || c == ';' || c == '}')) break
+                    advance()
+                }
+                val statement = trimBlank(content.substring(begin, pos))
+                val event = parseEvent(statement, eventLine, "")
+                    ?: fail(
+                        "后端块里只能写事件",
+                        "例如：点击“盒子2”时调用=函数名（只能按 标识 绑定）",
+                        begin, eventLine
+                    )
+                if (!event.placeholder && !Regex("^[\\p{L}_][\\p{L}\\p{N}_]*\\s*(?:\\(\\s*\\))?$").matches(event.callName)) {
+                    fail("事件调用只支持函数名或函数名()", "例如 点击“按钮”时调用=开关手电筒", begin, eventLine)
+                }
+                events.add(event)
+                if (!eof() && peek() == ';') advance()
+            }
+        }
+    }
+
     fun collectEvents(blocks: List<UiBlock>, out: MutableList<UiEvent> = ArrayList()): MutableList<UiEvent> {
         for (b in blocks) {
             out.addAll(b.events)
@@ -165,22 +701,50 @@ object UiDsl {
         return out
     }
 
-    fun parse(content: String, startLine: Int): UiDesc {
-        val lines = content.split("\n")
-        val roots = ArrayList<UiBlock>()
-        var i = 0
-        while (i < lines.size) {
-            val t = trimBlank(lines[i])
-            if (t.isEmpty()) { i++; continue }
-            if (isBlockStart(t)) {
-                val r = parseBlock(lines, i, startLine, i)
-                roots.add(r.block)
-                i = r.next
-                continue
+    fun parse(rawContent: String, startLine: Int): UiDesc {
+        val content = stripWrapper(rawContent)
+        val head = content.trimStart()
+        if (head.startsWith("“") || head.startsWith("\"") || head.startsWith("‘") || head.startsWith("'")) {
+            throw LnyeException(
+                "语法错误",
+                "第 $startLine 行：旧语法已废弃：引号块 “名字 … ” 不再支持\n" +
+                    "修复建议：改成 <块 标识=\"名字\" 宽=\"300px\" 高=\"600px\">…</块>，属性值统一用英文双引号",
+                startLine
+            )
+        }
+        if (head.isNotEmpty() && !head.startsWith("<") && !head.startsWith("{")) {
+            throw LnyeException(
+                "语法错误",
+                "第 $startLine 行：旧语法已废弃：无标签的属性块不再支持\n" +
+                    "修复建议：界面内容写进 <页面>…</页面>，属性写成 <块 标识=\"面板\" 宽=\"300px\">",
+                startLine
+            )
+        }
+        return HtmlParser(content, startLine).parse()
+    }
+
+    /** 容错：允许外部把整段 #lnye{ … } 直接递进来（编辑器预览/单测），只取花括号里的内容 */
+    private fun stripWrapper(src: String): String {
+        val t = src.trimStart()
+        if (!t.startsWith("#lnye")) return src
+        val open = t.indexOf('{')
+        if (open < 0) return src
+        var depth = 0
+        var i = open
+        var inString = false
+        while (i < t.length) {
+            val c = t[i]
+            if (c == '"') inString = !inString
+            if (!inString) {
+                if (c == '{') depth++
+                if (c == '}') {
+                    depth--
+                    if (depth == 0) return t.substring(open + 1, i)
+                }
             }
             i++
         }
-        return UiDesc(startLine, roots, collectEvents(roots))
+        return t.substring(open + 1)
     }
 
     /* ---------- 把 UiDesc 转成虚拟机里的界面表 MapV（与 JS 的 注册界面({...}) 结构一致） ---------- */
@@ -190,6 +754,7 @@ object UiDsl {
         m.map["事件"] = StrV(e.event)
         m.map["元素"] = StrV(e.element)
         m.map["调用名"] = StrV(e.callName)
+        m.map["表达式"] = StrV(e.callExpression)
         m.map["占位"] = BoolV(e.placeholder)
         m.map["调用"] = NullV // 真实函数引用在解释器执行 SUi 时绑定
         return m
@@ -204,6 +769,9 @@ object UiDsl {
     fun blockToMap(b: UiBlock, resolve: (String) -> Value?): MapV {
         val m = MapV()
         m.map["名"] = StrV(b.name)
+        m.map["类型"] = StrV(b.tagType)
+        if (b.text.isNotEmpty()) m.map["文字"] = StrV(b.text)
+        if (b.notes.isNotEmpty()) m.map["备注"] = StrV(b.notes.joinToString(" / "))
         val attrs = MapV()
         for (a in b.attrs) attrs.map[a.key] = StrV(a.value)
         m.map["属性"] = attrs
@@ -307,7 +875,7 @@ object UiDsl {
         "边框" to "border", "边框宽" to "border-width", "边框样式" to "border-style", "边框颜色" to "border-color",
         "内边距" to "padding", "外边距" to "margin",
         "字号" to "font-size", "字体大小" to "font-size",
-        "颜色" to "color", "文字颜色" to "color",
+        "颜色" to "color", "文字颜色" to "color", "文字色" to "color",
         "显示" to "display", "透明度" to "opacity",
         "对齐" to "text-align", "水平对齐" to "text-align",
         "垂直对齐" to "align-items", "弹性方向" to "flex-direction",
@@ -315,17 +883,20 @@ object UiDsl {
         "斜体" to "font-style", "行高" to "line-height", "字间距" to "letter-spacing",
         "溢出" to "overflow", "层级" to "z-index",
         "左" to "left", "右" to "right", "上" to "top", "下" to "bottom",
-        "宽高比" to "aspect-ratio", "对象适配" to "object-fit"
+        "宽高比" to "aspect-ratio", "对象适配" to "object-fit",
+        "竖对齐" to "vertical-align", "排列" to "flex-direction", "层级" to "z-index"
     )
     private val POS_VALUES = mapOf("相对" to "relative", "绝对" to "absolute", "固定" to "fixed", "静态" to "static", "粘性" to "sticky")
     private val DISPLAY_VALUES = mapOf("隐藏" to "none", "显示" to "block", "块" to "block", "弹性" to "flex", "行内" to "inline")
+    private val ALIGN_VALUES = mapOf("左" to "left", "中" to "center", "中间" to "center", "右" to "right")
+    private val FLOW_VALUES = mapOf("横向" to "row", "纵向" to "column")
 
     fun escapeHtml(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private fun blockToHtml(block: MapV, eventMap: Map<String, MutableList<MapV>>): String {
         val styles = ArrayList<String>()
         val data = ArrayList<String>()
-        var textContent = ""
+        var textContent = (block.map["文字"] as? StrV)?.v ?: ""
         val attrs = block.map["属性"] as? MapV
         if (attrs != null) {
             for ((k, vv) in attrs.map) {
@@ -333,8 +904,19 @@ object UiDsl {
                 if (k == "文字" || k == "内容" || k == "文本") { textContent = raw; continue }
                 val css = ATTR_CSS[k]
                 when {
-                    k == "位置" || k == "定位" -> styles.add(css + ":" + (POS_VALUES[raw] ?: raw))
-                    k == "显示" -> styles.add(css + ":" + (DISPLAY_VALUES[raw] ?: raw))
+                    k == "位置" || k == "定位" -> styles.add((css ?: "position") + ":" + (POS_VALUES[raw] ?: raw))
+                    k == "显示" -> styles.add((css ?: "display") + ":" + (DISPLAY_VALUES[raw] ?: raw))
+                    k == "透明度" -> styles.add("opacity:" + (parseOpacity(raw) ?: 1f))
+                    k == "对齐" -> styles.add("text-align:" + (ALIGN_VALUES[raw] ?: raw))
+                    k == "排列" -> styles.add("flex-direction:" + (FLOW_VALUES[raw] ?: raw))
+                    k == "背景图" -> styles.add("background-image:url('" + raw + "');background-size:cover")
+                    k == "源" -> styles.add("object-fit:cover")
+                    k == "类" || k == "样式" -> data.add("data-" + k + "=\"" + escapeHtml(raw) + "\"")
+                    k == "边框" -> styles.add("border:" + raw.trim().split(Regex("\\s+")).joinToString(" ") {
+                        NAMED_COLORS[it.lowercase()] ?: it
+                    })
+                    k == "背景色" || k == "背景颜色" || k == "背景" || k == "颜色" || k == "文字颜色" || k == "文字色" || k == "边框颜色" ->
+                        styles.add((css ?: "color") + ":" + (NAMED_COLORS[raw.trim().lowercase()] ?: raw))
                     css != null -> styles.add(css + ":" + raw)
                     else -> data.add("data-" + k + "=\"" + escapeHtml(raw) + "\"")
                 }
@@ -390,6 +972,6 @@ object UiDsl {
             "<div class=\"stage\" id=\"stage\">" + boxes + "</div>\n" +
             "<div class=\"panel\"><h2>后端事件绑定（" + events.size + "）</h2><ul>" + (eventList.ifEmpty { "<li>无</li>" }) + "</ul>" +
             "<div id=\"log\">点击带事件的盒子，这里会显示触发记录（浏览器预览，真实函数在玲语言虚拟机里执行）。</div></div>\n" +
-            "<script>\ndocument.querySelectorAll(\"[data-lnye-event]\").forEach(function(el){\n  el.style.cursor=\"pointer\";\n  el.addEventListener(\"click\",function(){\n    var msg=\"触发：\"+el.getAttribute(\"data-lnye-event\");\n    var log=document.getElementById(\"log\");\n    log.textContent=msg;\n    console.log(msg);\n  });\n});\n</script>\n</body>\n</html>\n"
+            "<script>\n(function(){\n  function show(msg){var log=document.getElementById(\"log\");if(log)log.textContent=msg;console.log(msg);}\n  document.querySelectorAll(\"[data-lnye-event]\").forEach(function(el){\n    el.style.cursor=\"pointer\";\n    el.addEventListener(\"click\",function(){\n      var raw=el.getAttribute(\"data-lnye-event\")||\"\";\n      if(!/^(上滑|下滑|左滑|右滑|滑动):/.test(raw)) show(\"触发：\"+raw);\n    });\n    var sx=0,sy=0,swiping=false;\n    el.addEventListener(\"pointerdown\",function(e){sx=e.clientX;sy=e.clientY;swiping=true;});\n    el.addEventListener(\"pointerup\",function(e){\n      if(!swiping)return;swiping=false;\n      var dx=e.clientX-sx,dy=e.clientY-sy;\n      if(Math.max(Math.abs(dx),Math.abs(dy))<36)return;\n      var dir=Math.abs(dx)>Math.abs(dy)?(dx<0?\"左滑\":\"右滑\"):(dy<0?\"上滑\":\"下滑\");\n      var raw=el.getAttribute(\"data-lnye-event\")||\"\";\n      var hit=raw.split(\"|\").filter(function(part){return part.indexOf(dir+\":\")===0||part.indexOf(\"滑动:\")===0;});\n      if(hit.length) show(\"触发：\"+hit[0]);\n    });\n    el.addEventListener(\"pointercancel\",function(){swiping=false;});\n  });\n})();\n</script>\n</body>\n</html>\n"
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,8 +64,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
@@ -73,12 +77,13 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private const val CURSOR = "§"
 
-val UiTemplate = "#lnye （\n  “盒子1\n  宽=300px;\n  高=600px;\n  圆角=15px;\n  位置=相对;\n  背景色=#102824;\n    “盒子2\n    宽=80px;\n    高=80px;\n    圆角=12px;\n    位置=绝对;\n    左=30px;\n    上=30px;\n    背景色=#1FD6A6;\n    文字=点我\n    字号=14px;\n    对齐=中间;\n    ”\n  ”\n  “后端\n  点击“盒子2”时调用=$CURSOR\n  ”\n)\n"
+val UiTemplate = "#lnye{\n  <页面>\n    <块 标识=\"容器\" 宽=\"300px\" 高=\"600px\" 圆角=\"15px\" 位置=\"相对\" 背景色=\"#102824\">\n      <块 标识=\"盒子2\" 宽=\"80px\" 高=\"80px\" 圆角=\"12px\" 位置=\"绝对\" 左=\"30px\" 上=\"30px\" 背景色=\"#1FD6A6\" 对齐=\"中\" 字号=\"14px\" 点击=\"$CURSOR\">点我</块>\n    </块>\n  </页面>\n}\n"
 
 class Snip(val label: String, val template: String)
 
@@ -120,6 +125,7 @@ fun EditorScreen(state: AppState, p: Palette) {
     var renameOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
+    var pickerOpen by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
@@ -182,7 +188,7 @@ fun EditorScreen(state: AppState, p: Palette) {
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.editorTab) {
-                0 -> CodeTab(state, p)
+                0 -> CodeTab(state, p) { pickerOpen = true }
                 1 -> UiTab(state, p)
                 else -> OutputTab(state, p)
             }
@@ -190,12 +196,15 @@ fun EditorScreen(state: AppState, p: Palette) {
     }
 
     if (renameOpen) {
-        NameDialog(title = "重命名", initial = state.currentFile, hint = "新文件名", p = p,
+        NameDialog(title = "重命名", initial = state.currentFile.substringAfterLast('/'), hint = "新文件名（留在原文件夹）", p = p,
             onDismiss = { renameOpen = false },
             onConfirm = { n -> renameOpen = false; if (state.renameCurrent(n)) state.toast("已改名为：${state.currentFile}") })
     }
     if (findOpen) {
         FindReplaceDialog(state, p, onDismiss = { findOpen = false })
+    }
+    if (pickerOpen) {
+        ImagePickerDialog(state, p, onDismiss = { pickerOpen = false })
     }
     if (deleteOpen) {
         AlertDialog(
@@ -237,10 +246,48 @@ private fun TabSwitcher(state: AppState, p: Palette) {
 /* ============================================================ 代码页签 */
 
 @Composable
-private fun CodeTab(state: AppState, p: Palette) {
+private fun CodeTab(state: AppState, p: Palette, onOpenPicker: () -> Unit) {
     Column(Modifier.fillMaxSize().background(p.codeBg)) {
         CodeEditor(state, p, Modifier.weight(1f).fillMaxWidth())
-        SnippetBar(state, p)
+        SuggestBar(state, p)
+        SnippetBar(state, p, onOpenPicker)
+    }
+}
+
+/* 联想词条：光标前有标识符前缀（或「模块.」/ #lnye 块内属性与取值）时出现在编辑区正下方，点一下补全。
+   不同类别用不同颜色区分：关键字橙、模块/属性青、变量/函数/成员主题色、取值橙红 */
+@Composable
+private fun SuggestBar(state: AppState, p: Palette) {
+    val cands = remember(state.code, state.selection) {
+        if (state.selection.start != state.selection.end) emptyList()
+        else EditorAssist.suggestDetailed(state.code, state.selection.end)
+    }
+    if (cands.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().background(p.surface2).border(1.dp, p.border).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("联想", color = p.sub, fontSize = 10.sp)
+        for (c in cands) {
+            val fg = when (c.kind) {
+                EditorAssist.Kind.KEYWORD -> p.keyword
+                EditorAssist.Kind.MODULE -> p.design
+                EditorAssist.Kind.PROP -> p.design
+                EditorAssist.Kind.VALUE -> p.number
+                EditorAssist.Kind.FUNC -> p.accent
+                EditorAssist.Kind.VAR -> p.accent
+                EditorAssist.Kind.MEMBER -> p.accent
+                EditorAssist.Kind.BUILTIN -> p.string
+            }
+            Pill(c.text, p, bg = p.surface, fg = fg, onClick = {
+                val (next, pos) = EditorAssist.applySuggestion(state.code, state.selection.end, c.text)
+                state.pushUndo(state.code)
+                state.code = next
+                state.selection = TextRange(pos)
+            })
+        }
     }
 }
 
@@ -251,44 +298,101 @@ private fun CodeEditor(state: AppState, p: Palette, modifier: Modifier) {
     var viewportH by remember { mutableStateOf(0) }
     val fs = state.fontSize.sp
     val lineH = (state.fontSize * 1.55f).sp
-    val lines = remember(state.code) { state.code.count { it == '\n' } + 1 }
+    val textStyle = remember(fs, lineH) { TextStyle(color = p.text, fontSize = fs, lineHeight = lineH, fontFamily = FontFamily.Monospace) }
     val highlighted = remember(state.code, p.key) { Highlighter.highlight(state.code, p) }
     val vt = remember(highlighted) { VisualTransformation { TransformedText(highlighted, OffsetMapping.Identity) } }
-    val numbers = remember(lines) { (1..lines).joinToString("\n") }
 
-    // 光标跟随：把当前行滚进可视区
-    LaunchedEffect(state.selection.start, state.code.length, viewportH) {
-        if (viewportH <= 0) return@LaunchedEffect
-        val pos = state.selection.start.coerceIn(0, state.code.length)
-        val line = state.code.take(pos).count { it == '\n' }
-        val y = (line * state.fontSize * 1.55f * density).toInt()
-        if (y < scroll.value + 10) scroll.animateScrollTo(y.coerceAtLeast(0))
-        else if (y + 30 > scroll.value + viewportH - 110 * density) scroll.animateScrollTo((y - viewportH + (150 * density).toInt()).coerceIn(0, scroll.maxValue))
+    // 行号对齐：长行会被自动折成多个视觉行，行号必须按「真实排版结果」生成——
+    // 一个逻辑行只在它的第一视觉行显示行号，后续折出来的视觉行留空，右侧文字才不会和行号错位。
+    val measurer = rememberTextMeasurer()
+    var fieldW by remember { mutableStateOf(0) }
+    val layout: TextLayoutResult? = remember(state.code, fieldW, state.fontSize, p.key) {
+        if (fieldW <= 0) null
+        else measurer.measure(AnnotatedString(state.code), textStyle, softWrap = true, maxLines = Int.MAX_VALUE,
+            constraints = Constraints(maxWidth = fieldW))
+    }
+    val numbers = remember(state.code, layout) {
+        if (layout == null) (1..(state.code.count { it == '\n' } + 1)).joinToString("\n")
+        else gutterFor(state.code, layout)
     }
 
-    Row(modifier.verticalScroll(scroll).onSizeChanged { viewportH = it.height }) {
-        Text(
-            text = numbers,
-            color = p.gutter,
-            fontSize = fs,
-            lineHeight = lineH,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.End,
-            modifier = Modifier.padding(top = 12.dp, bottom = 140.dp).width(46.dp).padding(end = 8.dp)
-        )
-        BasicTextField(
-            value = TextFieldValue(state.code, state.selection),
-            onValueChange = { v -> state.pushUndo(state.code); state.code = v.text; state.selection = v.selection },
-            textStyle = TextStyle(color = p.text, fontSize = fs, lineHeight = lineH, fontFamily = FontFamily.Monospace),
-            visualTransformation = vt,
-            cursorBrush = SolidColor(p.accent),
-            modifier = Modifier.weight(1f).padding(top = 12.dp, bottom = 140.dp, end = 10.dp)
-        )
+    // 光标跟随：只在当前行被挤出可视区时滚动到合适位置；普通输入不乱滚，更不会弹回顶部。
+    LaunchedEffect(state.selection.end, state.code.length, viewportH, layout) {
+        if (viewportH <= 0) return@LaunchedEffect
+        val pos = state.selection.end.coerceIn(0, state.code.length)
+        val lineHeightPx = (state.fontSize * 1.55f * density).toInt()
+        val lineIndex = layout?.getLineForOffset(pos)
+        val cursorTop = layout?.let { it.getLineTop(lineIndex!!).toInt() } ?: (lineIndex?.let { it * lineHeightPx } ?: 0)
+        val cursorBottom = layout?.let { it.getLineBottom(lineIndex!!).toInt() } ?: (cursorTop + lineHeightPx)
+        val topPadPx = (12 * density).toInt()
+        val bottomReservePx = (18 * density).toInt()
+        val visibleTop = scroll.value + topPadPx
+        val visibleBottom = scroll.value + viewportH - bottomReservePx
+
+        if (cursorTop < visibleTop - 4) {
+            // 光标在上方：留一行顶部余量，把它滚到视野里
+            val target = (cursorTop - topPadPx).coerceAtLeast(0)
+            scroll.scrollTo(target.coerceIn(0, scroll.maxValue))
+        } else if (cursorBottom > visibleBottom + 4) {
+            // 光标在下方：同样留一行余量，避免顶到键盘/底边
+            val target = (cursorBottom - viewportH + bottomReservePx).coerceAtLeast(0)
+            scroll.scrollTo(target.coerceIn(0, scroll.maxValue))
+        }
+    }
+
+    Box(modifier.onSizeChanged { viewportH = it.height }) {
+        Row(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Text(
+                text = numbers,
+                color = p.gutter,
+                fontSize = fs,
+                lineHeight = lineH,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.End,
+                modifier = Modifier.padding(top = 12.dp, bottom = 140.dp).width(46.dp).padding(end = 8.dp)
+            )
+            BasicTextField(
+                value = TextFieldValue(state.code, state.selection),
+                onValueChange = { v ->
+                    val old = state.code
+                    val paired = EditorAssist.autoPair(old, state.selection, v)
+                    val indented = autoIndent(old, state.selection, paired)
+                    // 退格删到左括号时，把配对的右括号一起删掉
+                    val res = if (indented.text.length == old.length - 1)
+                        EditorAssist.pairBackspace(old, state.selection, indented) ?: indented
+                    else indented
+                    state.pushUndo(old)
+                    state.code = res.text
+                    state.selection = res.selection
+                },
+                textStyle = textStyle,
+                visualTransformation = vt,
+                cursorBrush = SolidColor(p.accent),
+                modifier = Modifier.weight(1f).padding(top = 12.dp, bottom = 140.dp, end = 10.dp).onSizeChanged { fieldW = it.width }
+            )
+        }
     }
 }
 
+/** 按排版结果生成行号文本：逻辑行首行显示编号，被折行的续行留空，保证与右侧文字逐行对齐 */
+private fun gutterFor(code: String, layout: TextLayoutResult): String {
+    val starts = HashMap<Int, Int>()
+    var n = 1
+    starts[0] = 1
+    for (i in code.indices) if (code[i] == '\n') { n++; starts[i + 1] = n }
+    val sb = StringBuilder()
+    val total = layout.lineCount
+    for (i in 0 until total) {
+        val s = layout.getLineStart(i)
+        val num = starts[s]
+        if (num != null) sb.append(num)
+        if (i < total - 1) sb.append('\n')
+    }
+    return sb.toString()
+}
+
 @Composable
-private fun SnippetBar(state: AppState, p: Palette) {
+private fun SnippetBar(state: AppState, p: Palette, onOpenPicker: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(p.surface).border(1.dp, p.border).horizontalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 7.dp),
@@ -297,6 +401,7 @@ private fun SnippetBar(state: AppState, p: Palette) {
         for (s in SNIPPETS) {
             Pill(s.label, p, bg = p.surface2, fg = if (s.label.startsWith("#lnye")) p.design else p.text) { state.insertSnippet(s.template) }
         }
+        Pill("🖼 选图", p, bg = p.surface2, fg = p.design, onClick = onOpenPicker)
     }
 }
 
@@ -314,7 +419,7 @@ private fun UiTab(state: AppState, p: Palette) {
             Spacer(Modifier.height(14.dp))
             Text("还没有可渲染的界面", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
-            Text("在代码里写一个 #lnye 引号块，点 ▶ 运行。这里会用 Compose 原生渲染你的盒子（不走 WebView / HTML），点绑定了后端函数的盒子会真的调用玲语言函数。", color = p.sub, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text("在代码里写 #lnye{ <页面>…</页面> }，点 ▶ 运行。这里用 Compose 原生渲染标签（不走 WebView / HTML），点绑定了函数的标签会真的调用玲语言函数。", color = p.sub, fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(18.dp))
             Pill("插入 #lnye 界面模板", p, bg = p.accent, fg = p.accentInk) { state.editorTab = 0; state.insertSnippet(UiTemplate) }
             val oc = state.outcome
@@ -325,10 +430,31 @@ private fun UiTab(state: AppState, p: Palette) {
         }
     } else {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().background(p.surface).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(40.dp).background(p.surface).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(if (state.running) "实时刷新中" else "原生渲染", p, bg = p.accent.copy(alpha = 0.16f), fg = p.accent)
                 Spacer(Modifier.width(8.dp))
-                Text("点带事件的盒子 → 调后端函数", color = p.sub, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                val rootB = (ui.map["根"] as? com.lnye.ide.lang.ArrV)?.list?.filterIsInstance<com.lnye.ide.lang.MapV>()?.firstOrNull()
+                fun sizeOf(b: com.lnye.ide.lang.MapV): Pair<Float, Float>? {
+                    val attrs = (b.map["属性"] as? com.lnye.ide.lang.MapV)?.map ?: emptyMap()
+                    fun av(k: String) = (attrs[k] as? com.lnye.ide.lang.StrV)?.v
+                    val w = parsePx(av("宽") ?: av("宽度") ?: av("width"))
+                    val h = parsePx(av("高") ?: av("高度") ?: av("height"))
+                    if (w != null && h != null) return w to h
+                    val kids = (b.map["子"] as? com.lnye.ide.lang.ArrV)?.list?.filterIsInstance<com.lnye.ide.lang.MapV>() ?: emptyList()
+                    kids.forEach { sizeOf(it)?.let { return it } }
+                    return null
+                }
+                val rootSize = rootB?.let { sizeOf(it) }
+                val dimText = if (rootSize != null) "${rootSize.first.toInt()}×${rootSize.second.toInt()} dp" else "未写宽高"
+                Text(dimText, color = p.design, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.width(8.dp))
+                // 事件状态直接复用工具栏这一行：绝不额外占高度，预览卡片大小不会因点击而跳
+                Text(
+                    state.lastEvent.ifEmpty { "点带事件的盒子 → 调后端函数" },
+                    color = if (state.lastEvent.isNotEmpty()) p.accent else p.sub,
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (state.uiBusy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = p.accent)
                 if (state.running) TextButton(onClick = { state.stop() }) { Text("停止", color = p.error, fontSize = 12.sp) }
             }
@@ -337,12 +463,8 @@ private fun UiTab(state: AppState, p: Palette) {
                     .border(1.dp, p.border, RoundedCornerShape(14.dp)).background(p.surface)
             ) {
                 key(tick) {
-                    UiRenderer(ui, p, Modifier.fillMaxSize()) { el, ev -> state.fireUiEvent(el, ev) }
+                    UiRenderer(ui, p, Modifier.fillMaxSize(), baseDir = com.lnye.ide.relParent(state.currentFile)) { el, ev -> state.fireUiEvent(el, ev) }
                 }
-            }
-            if (state.lastEvent.isNotEmpty()) {
-                Text(state.lastEvent, color = p.sub, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -379,7 +501,7 @@ private fun OutputTab(state: AppState, p: Palette) {
             TextButton(onClick = {
                 try {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("玲语言输出", state.output))
+                    cm.setPrimaryClip(ClipData.newPlainText("LNYE Studio 输出", state.output))
                     state.toast("已复制输出")
                 } catch (e: Exception) { state.toast("复制失败") }
             }) { Text("复制", color = p.sub) }
@@ -463,4 +585,65 @@ private fun FindReplaceDialog(state: AppState, p: Palette, onDismiss: () -> Unit
             }
         }
     )
+}
+
+/* ---------------- VSCode 风格自动缩进 ---------------- */
+private const val INDENT_STEP = "    " // 4 空格，与内置示例一致
+private val BLOCK_OPENERS = listOf("函数", "如果", "否则如果", "否则", "当", "循环", "遍历", "尝试")
+
+/** 取一行开头的空白（空格/制表符）原样保留 */
+private fun leadingSpaces(line: String): String {
+    val i = line.indexOfFirst { it != ' ' && it != '\t' }
+    return if (i <= 0) "" else line.substring(0, i)
+}
+
+/** 这一行是否开始一个需要缩进的块（关键字开头，或行尾是未闭合的括号） */
+private fun opensBlock(trimmed: String): Boolean {
+    if (trimmed.endsWith("（") || trimmed.endsWith("(") || trimmed == "{" || trimmed.startsWith("{后端")) return true
+    if (Regex("^<\\s*[\\p{L}_][\\p{L}\\p{N}_]*(\\s[^>]*)?>$").matches(trimmed)) return true
+    return BLOCK_OPENERS.any { trimmed == it || trimmed.startsWith("$it ") || trimmed.startsWith("$it(") || trimmed.startsWith("$it（") }
+}
+
+/**
+ * 仅在“新敲一个换行”时补缩进：
+ *  1) 继承上一非空行的缩进；
+ *  2) 上一行是块开头（函数/如果/否则/当/循环/遍历/尝试，或结尾括号）再多加一级；
+ *  3) 粘贴、多选、删改等其它改动原样放行。
+ */
+internal fun autoIndent(old: String, oldSel: TextRange, new: TextFieldValue): TextFieldValue {
+    // 有选区被替换（粘贴/剪切）不自动缩进
+    if (oldSel.start != oldSel.end) return new
+    val insStart = oldSel.start
+    val insEnd = new.selection.start.coerceIn(0, new.text.length)
+    if (insEnd <= insStart) return new
+    val inserted = new.text.substring(insStart, insEnd)
+    if (inserted != "\n") return new
+
+    val lineStart = old.lastIndexOf('\n', (insStart - 1).coerceAtLeast(0)) + 1
+    val prevLine = old.substring(lineStart, insStart)
+    val parentBase = leadingSpaces(prevLine)
+    // VSCode 风格：光标在 <盒子>|</盒子> 之间按回车 → 中间行缩进一级，闭合标签留在外层缩进
+    val rest = old.substring(insStart)
+    if (Regex("^</\\s*[\\p{L}_][\\p{L}\\p{N}_]*\\s*>").containsMatchIn(rest)) {
+        val inner = parentBase + INDENT_STEP
+        val newText = old.substring(0, insStart) + "\n" + inner + "\n" + parentBase + rest
+        val pos = insStart + 1 + inner.length
+        return TextFieldValue(newText, TextRange(pos, pos))
+    }
+    // 上一行为空就继续往上找第一个非空行
+    var base: String = parentBase
+    if (prevLine.trim().isEmpty()) {
+        var scan = lineStart
+        while (scan > 0) {
+            val ps = old.lastIndexOf('\n', scan - 2) + 1
+            val pl = old.substring(ps, scan - 1)
+            if (pl.trim().isNotEmpty()) { base = leadingSpaces(pl); break }
+            scan = ps
+        }
+    }
+    if (opensBlock(prevLine.trim())) base += INDENT_STEP
+
+    val newText = old.substring(0, insStart) + "\n" + base + old.substring(insStart)
+    val pos = insStart + 1 + base.length
+    return TextFieldValue(newText, TextRange(pos, pos))
 }

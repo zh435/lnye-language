@@ -38,7 +38,7 @@ val Jade = Palette(
     key = "jade", label = "墨玉深空", desc = "深墨底 · 翡翠强调", isDark = true,
     bg = Color(0xFF07110F), surface = Color(0xFF0C1B18), surface2 = Color(0xFF102824), border = Color(0xFF1C3D35),
     accent = Color(0xFF1FD6A6), accentInk = Color(0xFF04231C), text = Color(0xFFE6F5F0), sub = Color(0xFF8FB3A9),
-    keyword = Color(0xFFFFB454), string = Color(0xFF9BE58A), number = Color(0xFFFF8E6E), comment = Color(0xFF5E847A),
+    keyword = Color(0xFFFFB454), string = Color(0xFF9BE58A), number = Color(0xFFFF8E6E), comment = Color(0xFF86B3A7),
     design = Color(0xFF66E0FF), error = Color(0xFFFF6B6B), ok = Color(0xFF1FD6A6), warn = Color(0xFFFFD166),
     codeBg = Color(0xFF091613), gutter = Color(0xFF3F6259),
 )
@@ -47,7 +47,7 @@ val Paper = Palette(
     key = "paper", label = "宣纸朱砂", desc = "暖纸底 · 朱砂印章", isDark = false,
     bg = Color(0xFFF5EFE3), surface = Color(0xFFFFFBF2), surface2 = Color(0xFFF0E7D6), border = Color(0xFFD9CCB5),
     accent = Color(0xFFB5472E), accentInk = Color(0xFFFFF8F0), text = Color(0xFF2B2118), sub = Color(0xFF7D6B57),
-    keyword = Color(0xFFA13D2D), string = Color(0xFF3F7A3A), number = Color(0xFFB25E1B), comment = Color(0xFF9A8B78),
+    keyword = Color(0xFFA13D2D), string = Color(0xFF3F7A3A), number = Color(0xFFB25E1B), comment = Color(0xFF806D55),
     design = Color(0xFF1E7E8C), error = Color(0xFFB3261E), ok = Color(0xFF2F7D4F), warn = Color(0xFF9A6A00),
     codeBg = Color(0xFFFBF6EA), gutter = Color(0xFFB5A68E),
 )
@@ -56,7 +56,7 @@ val Glass = Palette(
     key = "glass", label = "霓虹玻璃", desc = "冷黑底 · 青绿×玫红", isDark = true,
     bg = Color(0xFF0A0E13), surface = Color(0xFF121A23), surface2 = Color(0xFF182430), border = Color(0xFF253748),
     accent = Color(0xFF00E5C3), accentInk = Color(0xFF04231F), text = Color(0xFFEAF7F7), sub = Color(0xFF8FA6B8),
-    keyword = Color(0xFFFFD166), string = Color(0xFFA8FF60), number = Color(0xFFFF7AB6), comment = Color(0xFF627789),
+    keyword = Color(0xFFFFD166), string = Color(0xFFA8FF60), number = Color(0xFFFF7AB6), comment = Color(0xFF8AA5BC),
     design = Color(0xFFFF7AB6), error = Color(0xFFFF5470), ok = Color(0xFF00E5C3), warn = Color(0xFFFFD166),
     codeBg = Color(0xFF0C1219), gutter = Color(0xFF3E5468),
 )

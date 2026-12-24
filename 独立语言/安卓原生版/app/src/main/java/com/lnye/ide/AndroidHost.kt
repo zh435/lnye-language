@@ -143,7 +143,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         MainActivity.settingsCallback = null
         if (openErr != null) throw StdError("打不开「修改系统设置」页面（部分系统没有这个页面）：$openErr")
         if (!done) throw StdError("等待授权超时：请回到系统设置页把「允许修改系统设置」打开后再运行")
-        if (!Settings.System.canWrite(ctx)) throw StdError("没有拿到「修改系统设置」权限：请在系统设置里打开玲语言的该开关后重试")
+        if (!Settings.System.canWrite(ctx)) throw StdError("没有拿到「修改系统设置」权限：请在系统设置里打开LNYE Studio的该开关后重试")
     }
 
     override fun readLine(prompt: String): String? {
@@ -180,7 +180,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             }
             "剪贴板写" -> onMain {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("玲语言", args.getOrNull(0)?.let { (it as? StrV)?.v } ?: ""))
+                cm.setPrimaryClip(ClipData.newPlainText("LNYE Studio", args.getOrNull(0)?.let { (it as? StrV)?.v } ?: ""))
                 BoolV(true)
             }
             "分享" -> onMain {
@@ -191,7 +191,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
                     putExtra(Intent.EXTRA_SUBJECT, title)
                     putExtra(Intent.EXTRA_TEXT, if (title.isNotEmpty()) "$title\n\n$text" else text)
                 }
-                activity.startActivity(Intent.createChooser(send, "分享自 玲语言"))
+                activity.startActivity(Intent.createChooser(send, "分享自 LNYE Studio"))
                 BoolV(true)
             }
             "震动" -> onMain {
@@ -266,7 +266,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             }
 
             /* ---------------- 通知 ---------------- */
-            "通知" -> notify(args.getOrNull(0)?.let { (it as? StrV)?.v } ?: "玲语言", args.getOrNull(1)?.let { (it as? StrV)?.v } ?: "")
+            "通知" -> notify(args.getOrNull(0)?.let { (it as? StrV)?.v } ?: "LNYE Studio", args.getOrNull(1)?.let { (it as? StrV)?.v } ?: "")
 
             /* ---------------- 定位 ---------------- */
             "定位" -> location()
@@ -344,7 +344,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
                             throw StdError("打开手电筒失败：${e2.message}")
                         }
                     } else {
-                        throw StdError("系统拒绝了手电筒控制：请在系统设置里给玲语言开启相机权限")
+                        throw StdError("系统拒绝了手电筒控制：请在系统设置里给LNYE Studio开启相机权限")
                     }
                 } catch (e: Exception) {
                     throw StdError("打开手电筒失败（可能相机正被其他应用占用）：${e.message}")
@@ -384,7 +384,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
     private fun volume(kind: String, value: Value?): Value {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val stream = audioStream(kind)
-        // 注意：玲语言侧省略第二个参数时传进来的是 NullV（不是 Kotlin null），
+        // 注意：LNYE Studio侧省略第二个参数时传进来的是 NullV（不是 Kotlin null），
         // 必须一起当成「只读」，否则会被当成 0% 而把音量调到静音。
         if (value == null || value is NullV) {
             val max = am.getStreamMaxVolume(stream)
@@ -482,12 +482,12 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
 
     private fun notify(title: String, content: String): Value {
         if (Build.VERSION.SDK_INT >= 33 && !requestRuntimePerm(Manifest.permission.POST_NOTIFICATIONS)) {
-            throw StdError("没有通知权限：请在系统设置里允许玲语言发送通知")
+            throw StdError("没有通知权限：请在系统设置里允许LNYE Studio发送通知")
         }
         onMain {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) {
-                val channel = NotificationChannel("lnye_main", "玲语言通知", NotificationManager.IMPORTANCE_DEFAULT)
+                val channel = NotificationChannel("lnye_main", "LNYE Studio通知", NotificationManager.IMPORTANCE_DEFAULT)
                 nm.createNotificationChannel(channel)
             }
             val n = NotificationCompat.Builder(ctx, "lnye_main")
@@ -513,7 +513,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         if (!fine && !coarse) {
             if (!requestRuntimePerm(Manifest.permission.ACCESS_FINE_LOCATION) &&
                 !requestRuntimePerm(Manifest.permission.ACCESS_COARSE_LOCATION)) {
-                throw StdError("没有定位权限：请在弹窗里允许玲语言获取位置")
+                throw StdError("没有定位权限：请在弹窗里允许LNYE Studio获取位置")
             }
         }
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -603,7 +603,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             saveToDownloadsQ(safeName, content)
         } else {
             if (!requestRuntimePerm(Manifest.permission.WRITE_EXTERNAL_STORAGE)) throw StdError("没有存储权限，无法保存到下载目录")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "玲语言")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LNYE Studio")
             if (!dir.exists()) dir.mkdirs()
             val f = File(dir, safeName)
             f.writeText(content, Charsets.UTF_8)
@@ -615,13 +615,13 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         val cv = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/玲语言")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LNYE Studio")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
             ?: throw StdError("创建下载文件失败")
         ctx.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
             ?: throw StdError("写入下载文件失败")
-        return StrV("已保存到：下载/玲语言/$name")
+        return StrV("已保存到：下载/LNYE Studio/$name")
     }
 
     /* ============================================================ 拍照（调起系统相机） */
@@ -631,7 +631,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             throw StdError("这台设备没有相机")
         }
         if (!requestRuntimePerm(Manifest.permission.CAMERA)) {
-            throw StdError("没有相机权限：请在弹窗里允许玲语言使用相机")
+            throw StdError("没有相机权限：请在弹窗里允许LNYE Studio使用相机")
         }
         val dir = File(ctx.filesDir, "photos")
         if (!dir.exists()) dir.mkdirs()
@@ -687,16 +687,16 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
             val cv = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/玲语言")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/LNYE Studio")
             }
             val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return ""
             ctx.contentResolver.openOutputStream(uri)?.use { os -> src.inputStream().use { os.write(it.readBytes()) } } ?: return ""
-            return "相册/玲语言/$name"
+            return "相册/LNYE Studio/$name"
         } else {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                 if (!requestRuntimePerm(Manifest.permission.WRITE_EXTERNAL_STORAGE)) return ""
             }
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "玲语言")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "LNYE Studio")
             if (!dir.exists()) dir.mkdirs()
             val dst = File(dir, name)
             src.inputStream().use { ins -> dst.outputStream().use { ins.copyTo(it) } }
@@ -734,7 +734,7 @@ class AndroidHost(private val ctx: Context, private val activity: Activity, priv
         } catch (_: Exception) {}
         try {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-            m.map["应用"] = StrV("玲语言")
+            m.map["应用"] = StrV("LNYE Studio")
             m.map["版本"] = StrV(pi.versionName ?: "未知")
             m.map["包名"] = StrV(ctx.packageName)
         } catch (_: Exception) {}

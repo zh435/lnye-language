@@ -11,7 +11,8 @@ import java.net.URL
 import java.net.URLConnection
 
 object ImageLoader {
-    fun load(ctx: Context, src: String): Bitmap? {
+    /** baseDir：当前 .ly 文件所在文件夹（工作区相对路径）。相对路径先按项目文件夹找，找不到再回落到工作区根目录 */
+    fun load(ctx: Context, src: String, baseDir: String = ""): Bitmap? {
         val s = src.trim()
         if (s.isEmpty()) return null
         // 1) 网址
@@ -26,9 +27,11 @@ object ImageLoader {
         // 3) 绝对路径
         val f = File(s)
         if (f.isFile) return decode(f)
-        // 4) 工作区相对路径
+        // 4) 工作区相对路径：先按项目文件夹（.ly 所在文件夹）找，再回落到工作区根目录
         val base = File(ctx.filesDir, "workspace")
-        val rel = File(base, s.removePrefix("/"))
+        val relRaw = s.removePrefix("/")
+        if (baseDir.isNotEmpty() && File(base, "$baseDir/$relRaw").isFile) return decode(File(base, "$baseDir/$relRaw"))
+        val rel = File(base, relRaw)
         if (rel.isFile) return decode(rel)
         return null
     }
