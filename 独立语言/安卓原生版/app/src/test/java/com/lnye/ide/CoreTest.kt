@@ -216,10 +216,25 @@ class CoreTest {
     /* 9. 界面（#lnye）—— 只支持中文 HTML 规范语法 */
     private val 占位界面 = """#lnye{
   <页面>
-    <块 标识="盒子1" 宽="300px" 高="600px" 圆角="15px" 位置="相对">
-      <块 标识="盒子2" 宽="50px" 高="50px" 圆角="10px" 位置="绝对"></块>
+    <块 标识="盒子1" 类="盒子1">
+      <块 标识="盒子2" 类="盒子2"></块>
     </块>
   </页面>
+
+  <样式>
+    .盒子1 {
+      宽: 300px;
+      高: 600px;
+      圆角: 15px;
+      位置: 相对;
+    }
+    .盒子2 {
+      宽: 50px;
+      高: 50px;
+      圆角: 10px;
+      位置: 绝对;
+    }
+  </样式>
 
   {后端
     点击“盒子2”时调用=******
@@ -241,28 +256,35 @@ class CoreTest {
         assertTrue(html, html.contains("width:300px") && html.contains("data-lnye-event"))
 
         // 事件函数不存在 → 编译期报错
-        val bad = err("#lnye{\n <页面><块 标识=\"盒子1\" 宽=\"10px\">\n </块></页面>\n {后端\n 点击“盒子1”时调用=根本不存在\n }\n}")
+        val bad = err("#lnye{\n <页面><块 标识=\"盒子1\">\n </块></页面>\n {后端\n 点击“盒子1”时调用=根本不存在\n }\n}")
         assertTrue(bad.display, bad.display.contains("未定义"))
 
         // 界面块夹在普通代码之间
-        assertEquals("前\n后 1", out("输出(\"前\")\n#lnye{\n <页面><块 标识=\"界面A\" 宽=\"1px\"></块></页面>\n}\n输出(\"后\", 界面.数量())"))
+        assertEquals("前\n后 1", out("输出(\"前\")\n#lnye{\n <页面><块 标识=\"界面A\"></块></页面>\n}\n输出(\"后\", 界面.数量())"))
         // 多个界面
-        assertEquals("2 页面 2px", out("#lnye{\n <页面><块 标识=\"界面A\"></块></页面>\n}\n#lnye{\n <页面><块 标识=\"界面B\" 宽=\"2px\"></块></页面>\n}\n输出(界面.数量(), 界面.当前().根[0].名, 界面.查找(界面.当前(), \"界面B\").属性.宽)"))
+        assertEquals("2 页面 2px", out("#lnye{\n <页面><块 标识=\"界面A\"></块></页面>\n}\n#lnye{\n <页面><块 标识=\"界面B\" 类=\"界面B\"></块></页面>\n <样式>\n .界面B { 宽: 2px; }\n </样式>\n}\n输出(界面.数量(), 界面.当前().根[0].名, 界面.查找(界面.当前(), \"界面B\").属性.宽)"))
     }
 
     @Test fun uiHtmlSyntaxDetails() {
         val src = """
 #lnye{
   <页面>
-    <块 标识="锁屏" 宽="300px" 高="600px">
+    <块 标识="锁屏" 类="锁屏">
       <!-- 灵动岛 -->
-      <块 标识="灵动岛" 宽="90px" 高="29px" 背景色="黑" 点击="被点"></块>
-      <标题1 标识="标题" 字号="100px" 对齐="中">08:08</标题1>
-      <图片 标识="壁纸" 源="image_25600" 宽="300px" 高="600px"/>
+      <块 标识="灵动岛" 类="灵动岛" 点击="被点"></块>
+      <标题1 标识="标题" 类="标题">08:08</标题1>
+      <图片 标识="壁纸" 类="壁纸" 源="image_25600"/>
       <换行/>
-      <分割线 宽="300px"/>
+      <分割线 标识="横线"/>
     </块>
   </页面>
+  <样式>
+    .锁屏 { 宽: 300px; 高: 600px; }
+    .灵动岛 { 宽: 90px; 高: 29px; 背景色: 黑; }
+    .标题 { 字号: 100px; 对齐: 中; }
+    .壁纸 { 宽: 300px; 高: 600px; }
+    分割线 { 宽: 300px; }
+  </样式>
 }
 """
         val desc = UiDsl.parse(src.trimIndent(), 1)
@@ -332,8 +354,11 @@ class CoreTest {
         assertEquals("ok", out("""
 #lnye{
  <页面>
-  <按钮 标识="按钮" 宽="100px" 点击="被点">点我</按钮>
+  <按钮 标识="按钮" 类="按钮" 点击="被点">点我</按钮>
  </页面>
+ <样式>
+  .按钮 { 宽: 100px; }
+ </样式>
 }
 函数 被点()
   输出("ok")
@@ -490,7 +515,7 @@ class CoreTest {
     @Test fun unclosedQuotesGiveHint() {
         val e = err("输出(\"没有收尾)")
         assertTrue("应提示引号没配对", e.errorMessage?.contains("收尾") == true)
-        val e2 = err("#lnye{\n <页面>\n <块 标识=\"a\" 宽=\"100px\">\n </页面>\n}")
+        val e2 = err("#lnye{\n <页面>\n <块 标识=\"a\">\n </页面>\n}")
         assertTrue("应提示标签对不上", e2.errorMessage?.contains("对不上") == true)
     }
 
@@ -504,7 +529,7 @@ class CoreTest {
             // 界面块里的 背景色= 不许写死十六进制（写死深色在浅色主题下文字看不见，写死浅色在深色主题下同样瞎）
             for ((i, line) in src.lines().withIndex()) {
                 val t = line.trim()
-                if (t.contains("背景色=\"") && hex.containsMatchIn(t)) bad += "\n【${f.name}】第${i + 1}行背景色写死：$t"
+                if ((t.contains("背景色=\"") || t.startsWith("背景色:")) && hex.containsMatchIn(t)) bad += "\n【${f.name}】第${i + 1}行背景色写死：$t"
             }
         }
         assertEquals("示例背景色应使用主题语义色（表面/次表面/背景/强调色）：$bad", "", bad)
@@ -559,7 +584,7 @@ class CoreTest {
     }
 
     @Test fun exportHtmlUsesColorNamesAndOpacity() {
-        val src = "#lnye{\n <页面 背景色=\"白\">\n  <块 标识=\"条\" 宽=\"100px\" 高=\"3px\" 背景色=\"灰色\" 透明度=\"50\"></块>\n </页面>\n}\n输出(1)"
+        val src = "#lnye{\n <页面 类=\"页\">\n  <块 标识=\"条\" 类=\"条\"></块>\n </页面>\n <样式>\n .页 { 背景色: 白; }\n .条 { 宽: 100px; 高: 3px; 背景色: 灰色; 透明度: 50; }\n </样式>\n}\n输出(1)"
         val (_, oc, rt) = runFull(src)
         assertTrue("期望运行成功：" + oc.display, oc.ok)
         val ui = rt.uiList.lastOrNull()
@@ -583,10 +608,10 @@ class CoreTest {
 
     @Test
     fun 选图在标签内补源属性() {
-        val code = "#lnye{\n  <页面>\n    <图片 标识=\"图1\" 宽=\"120px\">\n  </页面>\n}"
-        val cursor = code.indexOf("宽=\"120px\"")
+        val code = "#lnye{\n  <页面>\n    <图片 标识=\"图1\" 替代文字=\"示例\">\n  </页面>\n}"
+        val cursor = code.indexOf("替代文字=\"示例\"")
         val (next, pos) = com.lnye.ide.ui.ImageInsert.apply(code, cursor, "a.png")
-        assertTrue(next, next.contains("""宽="120px" 源="a.png""""))
+        assertTrue(next, next.contains("""替代文字="示例" 源="a.png""""))
         assertTrue("光标位置应合法", pos in 0..next.length)
     }
 
@@ -655,6 +680,61 @@ class CoreTest {
         val (next, pos) = EditorAssist.applySuggestion(code, code.length, "输出")
         assertEquals("输出", next)
         assertEquals(2, pos)
+    }
+
+    @Test
+    fun 标签片段展开与自闭合() {
+        // 行首裸词选「块」→ 展开 <块></块>，光标在中间
+        val code1 = "#lnye{\n  "
+        val (next1, pos1) = EditorAssist.applySuggestion(code1, code1.length, "块")
+        assertEquals("#lnye{\n  <块></块>", next1)
+        assertEquals(code1.length + "<块>".length, pos1)
+        // 已敲过 `<块` → 不出现双尖括号
+        val code2 = "#lnye{\n<块"
+        val (next2, pos2) = EditorAssist.applySuggestion(code2, code2.length, "块")
+        assertEquals("#lnye{\n<块></块>", next2)
+        assertEquals("#lnye{\n<块>".length, pos2)
+        // 自闭合标签：敲 `>` 不补结束标签
+        val old = "#lnye{\n<图片"
+        val v = TextFieldValue("#lnye{\n<图片>", TextRange(old.length + 1))
+        val r = EditorAssist.autoPair(old, TextRange(old.length), v)
+        assertEquals("#lnye{\n<图片 />", r.text)
+        assertEquals(old.length, r.selection.start)
+    }
+
+    @Test
+    fun 斜杠补最近未闭合标签() {
+        val old = "#lnye{\n<块 标识=\"a\">\n<"
+        val v = TextFieldValue(old + "/", TextRange(old.length + 1))
+        val r = EditorAssist.autoPair(old, TextRange(old.length), v)
+        assertEquals("#lnye{\n<块 标识=\"a\">\n</块>", r.text)
+        assertEquals(old.length + "/块>".length, r.selection.start)
+    }
+
+    @Test
+    fun 属性与样式属性补全() {
+        // 标签内选「标识」→ 标识=""，光标停引号中间
+        val code1 = "#lnye{\n<块 "
+        val (next1, pos1) = EditorAssist.applySuggestion(code1, code1.length, "标识")
+        assertEquals("#lnye{\n<块 标识=\"\"", next1)
+        assertEquals(code1.length + 标识Len("标识"), pos1)
+        // 样式块内选「宽」→ 宽: ，光标在冒号后
+        val code2 = "#lnye{\n<样式>\n  .x {\n 宽"
+        val (next2, pos2) = EditorAssist.applySuggestion(code2, code2.length, "宽")
+        assertEquals("#lnye{\n<样式>\n  .x {\n 宽: ", next2)
+        assertEquals(next2.length, pos2)
+    }
+
+    private fun 标识Len(w: String) = w.length + 2
+
+    @Test
+    fun 样式规则回车补闭合括号() {
+        val old = "#lnye{\n<样式>\n  .x {"
+        val entered = old + "\n"
+        val ind = autoIndent(old, TextRange(old.length), TextFieldValue(entered, TextRange(old.length + 1)))
+        val inner = "  " + "    "
+        assertEquals("#lnye{\n<样式>\n  .x {\n" + inner + "\n  }", ind.text)
+        assertEquals(old.length + ("\n" + inner).length, ind.selection.start)
     }
 
     @Test
@@ -800,11 +880,14 @@ class CoreTest {
         val src = """#lnye{
   <页面>
     <!-- 灵动岛 -->
-    <块 标识="面板" 宽="300px" 显示="隐藏">
+    <块 标识="面板" 类="面板">
       08:08
       点击="盒"
     </块>
   </页面>
+  <样式>
+    .面板 { 宽: 300px; 显示: 隐藏; }
+  </样式>
   {后端
     点击“面板”时调用=开关 # 行尾注释
   }
@@ -814,8 +897,9 @@ class CoreTest {
         assertEquals(Jade.accent, colorAt(a, src.indexOf("页面")))
         assertEquals(Jade.design, colorAt(a, src.indexOf("标识")))
         assertEquals(Jade.string, colorAt(a, src.indexOf("\"面板\"")))
-        assertEquals(Jade.design, colorAt(a, src.indexOf("宽=")))
-        assertEquals(Jade.string, colorAt(a, src.indexOf("\"300px\"")))
+        assertEquals(Jade.accent, colorAt(a, src.indexOf("样式>")))
+        assertEquals(Jade.design, colorAt(a, src.indexOf("宽: 300px")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("300px")))
         assertEquals(Jade.keyword, colorAt(a, src.indexOf("后端")))
         assertEquals(Jade.string, colorAt(a, src.indexOf("“面板”")))
         assertEquals(Jade.keyword, colorAt(a, src.indexOf("开关")))
@@ -849,21 +933,52 @@ class CoreTest {
         val base = "#lnye{\n <页面>\n  <块 标"
         val c1 = EditorAssist.suggestDetailed(base, base.length)
         assertTrue("标签内应联想属性 标识：" + c1, c1.any { it.text == "标识" && it.kind == EditorAssist.Kind.PROP })
+        // 标签内只联想结构属性：外观属性不再出现
         val c2 = EditorAssist.suggestDetailed("#lnye{\n <页面>\n  <块 标识=\"a\" 字", "#lnye{\n <页面>\n  <块 标识=\"a\" 字".length)
-        assertTrue("应联想出 字号/字重/字体：" + c2, c2.any { it.text == "字号" })
-        val code3 = "#lnye{\n <页面>\n  <块 标识=\"a\" 位置=\"绝"
-        assertTrue(EditorAssist.suggestions(code3, code3.length).contains("绝对"))
-        val code4 = "#lnye{\n <页面>\n  <块 标识=\"a\" 字体=\"宋"
+        assertTrue("标签内不该联想 字号：" + c2, c2.none { it.text == "字号" })
+        // <样式> 里联想外观属性与取值
+        val styleHead = "#lnye{\n <页面>\n  <块 标识=\"a\" 类=\"面板\"></块>\n </页面>\n <样式>\n .面板 {\n  字"
+        assertTrue("样式块应联想 字号：" + EditorAssist.suggestions(styleHead, styleHead.length), EditorAssist.suggestions(styleHead, styleHead.length).contains("字号"))
+        val styleBase = styleHead.dropLast(1)
+        val code3 = styleBase + "位置: 绝"
+        assertTrue("位置: 绝 应联想 绝对：" + EditorAssist.suggestions(code3, code3.length), EditorAssist.suggestions(code3, code3.length).contains("绝对"))
+        val code4 = styleBase + "字体: 宋"
         assertTrue(EditorAssist.suggestions(code4, code4.length).contains("宋体"))
-        val code5 = "#lnye{\n <页面>\n  <块 标识=\"a\" 背景色=\"透"
+        val code5 = styleBase + "背景色: 透"
         assertTrue(EditorAssist.suggestions(code5, code5.length).contains("透明"))
-        // 刚写完引号 → 提示下一个属性
-        val code6 = "#lnye{\n <页面>\n  <块 标识=\"a\" 宽=\"10px\" "
-        assertTrue(EditorAssist.suggestions(code6, code6.length).contains("高"))
+        // 选择器补全：代码里的类名
+        val selHead = "#lnye{\n <页面>\n  <块 标识=\"a\" 类=\"面板\"></块>\n </页面>\n <样式>\n ."
+        assertTrue(EditorAssist.suggestions(selHead, selHead.length).contains(".面板"))
+        // 刚写完引号 → 提示下一个结构属性
+        val code6 = "#lnye{\n <页面>\n  <块 标识=\"a\" 类=\"x\" "
+        assertTrue(EditorAssist.suggestions(code6, code6.length).contains("源"))
         // 标签名未写完 → 只出标签
         val code7 = "#lnye{\n <页"
         val c7 = EditorAssist.suggestDetailed(code7, code7.length)
         assertTrue(c7.any { it.text == "页面" } && c7.none { it.text == "宽" })
+    }
+
+    @Test
+    fun 样式规则体内只推样式属性顶层只推选择器() {
+        // 规则体内部（depth>0）：出样式属性，禁止再推 .类名/#标识 选择器
+        val body = "#lnye{\n <页面>\n  <块 标识=\"a\" 类=\"面板\"></块>\n </页面>\n <样式>\n .面板 {\n  字"
+        val cb = EditorAssist.suggestDetailed(body, body.length)
+        assertTrue("规则体内应联想 字号：" + cb, cb.any { it.text == "字号" })
+        assertTrue("规则体内不该推选择器 .面板：" + cb.map { it.text }, cb.none { it.text.startsWith(".") || it.text.startsWith("#") })
+        // 样式顶层（不在 {} 内）：只推选择器，不推样式属性
+        val top = "#lnye{\n <页面>\n  <块 标识=\"a\" 类=\"面板\"></块>\n </页面>\n <样式>\n ."
+        val ct = EditorAssist.suggestDetailed(top, top.length)
+        assertTrue("顶层应联想选择器 .面板：" + ct, ct.any { it.text == ".面板" })
+        assertTrue("顶层不该推样式属性 宽：" + ct.map { it.text }, ct.none { it.text == "宽" || it.text == "字号" })
+    }
+
+    @Test
+    fun 标签属性之间自动补空格() {
+        val code = "#lnye{\n <页面>\n  <块 标识=\"a\" "
+        val (next, pos) = EditorAssist.applySuggestion(code, code.length, "类")
+        assertTrue(next, next.contains("""标识="a" 类=""""))
+        assertTrue("光标应在引号中间：" + pos, next.substring(0, pos).endsWith("""类=""""))
+        assertTrue("光标后紧跟右引号", next.substring(pos).startsWith("\""))
     }
 
     @Test
@@ -910,10 +1025,25 @@ class CoreTest {
 
     private val 新语法界面 = """#lnye{
   <页面>
-    <块 标识="盒子1" 宽="300px" 高="600px" 圆角="15px" 位置="相对">
-      <块 标识="盒子2" 宽="50px" 高="50px" 圆角="10px" 位置="绝对"></块>
+    <块 标识="盒子1" 类="盒子1">
+      <块 标识="盒子2" 类="盒子2"></块>
     </块>
   </页面>
+
+  <样式>
+    .盒子1 {
+      宽: 300px;
+      高: 600px;
+      圆角: 15px;
+      位置: 相对;
+    }
+    .盒子2 {
+      宽: 50px;
+      高: 50px;
+      圆角: 10px;
+      位置: 绝对;
+    }
+  </样式>
 }"""
 
     @Test
@@ -929,18 +1059,18 @@ class CoreTest {
         val b1 = page.children[0]
         assertEquals("盒子1", b1.name)
         assertEquals(3, b1.line)
-        assertEquals(listOf("300px", "600px", "15px", "相对"), b1.attrs.map { it.value })
+        assertEquals(listOf("300px", "600px", "15px", "相对"), b1.attrs.filter { it.key != "类" }.map { it.value })
         assertEquals(1, b1.children.size)
         val b2 = b1.children[0]
         assertEquals("盒子2", b2.name)
         assertEquals(4, b2.line)
-        assertEquals(listOf("50px", "50px", "10px", "绝对"), b2.attrs.map { it.value })
+        assertEquals(listOf("50px", "50px", "10px", "绝对"), b2.attrs.filter { it.key != "类" }.map { it.value })
         assertEquals(0, b2.children.size)
     }
 
     @Test
     fun 新语法标签内文字与注释() {
-        val src = "#lnye{\n <页面>\n  <!-- 顶部 -->\n  <标题1 标识=\"标题\" 字号=\"100px\">08:08</标题1>\n </页面>\n}"
+        val src = "#lnye{\n <页面>\n  <!-- 顶部 -->\n  <标题1 标识=\"标题\" 类=\"标题\">08:08</标题1>\n </页面>\n <样式>\n .标题 { 字号: 100px; }\n </样式>\n}"
         val desc = UiDsl.parse(src, 1)
         val page = desc.roots[0]
         assertEquals(1, page.children.size)
@@ -953,7 +1083,7 @@ class CoreTest {
 
     @Test
     fun 新语法事件写在标签属性上() {
-        val src = "#lnye{\n <页面>\n  <块 标识=\"锁屏\" 宽=\"100px\" 高=\"200px\" 上滑=\"解锁\"></块>\n </页面>\n}"
+        val src = "#lnye{\n <页面>\n  <块 标识=\"锁屏\" 类=\"锁屏\" 上滑=\"解锁\"></块>\n </页面>\n <样式>\n .锁屏 { 宽: 100px; 高: 200px; }\n </样式>\n}"
         val desc = UiDsl.parse(src, 1)
         assertEquals(1, desc.events.size)
         val ev = desc.events[0]
@@ -988,7 +1118,7 @@ class CoreTest {
 
     @Test
     fun 新语法花括号后端事件行() {
-        val src = "#lnye{\n <页面>\n  <块 标识=\"a\" 宽=\"1px\"></块>\n </页面>\n {后端\n  点击“a”时调用=被点\n }\n}\n函数 被点(元素)\n  输出(\"ok:\" + 元素)\n结束\n界面.触发(\"a\", \"点击\")"
+        val src = "#lnye{\n <页面>\n  <块 标识=\"a\"></块>\n </页面>\n {后端\n  点击“a”时调用=被点\n }\n}\n函数 被点(元素)\n  输出(\"ok:\" + 元素)\n结束\n界面.触发(\"a\", \"点击\")"
         assertEquals("ok:a", out(src))
     }
 
@@ -1006,7 +1136,7 @@ class CoreTest {
 
     @Test
     fun 新语法长界面解析后续代码不被截断() {
-        val long = "#lnye{\n <页面>\n <块 标识=\"a\" 宽=\"10px\">\n" + "\n".repeat(80) + "</块>\n </页面>\n}\n输出(\"完整\")"
+        val long = "#lnye{\n <页面>\n <块 标识=\"a\">\n" + "\n".repeat(80) + "</块>\n </页面>\n}\n输出(\"完整\")"
         assertEquals("完整", out(long))
     }
 
@@ -1039,15 +1169,124 @@ class CoreTest {
     }
 
     @Test
+    fun 新语法外观属性必须写进样式块() {
+        val e = err("#lnye{\n <页面>\n <块 标识=\"a\" 宽=\"300px\"></块>\n </页面>\n}")
+        assertTrue(e.display, e.display.contains("外观属性") && e.display.contains("<样式>"))
+        assertTrue("要带行列号", e.display.contains("行") && e.display.contains("列"))
+        // 样式块里的选择器/声明也严格校验
+        val badKey = err("#lnye{\n <页面></页面>\n <样式>\n .a { 颜色: 白; }\n </样式>\n}")
+        assertTrue(badKey.display, badKey.display.contains("颜色") && badKey.display.contains("文字色"))
+        val badSel = err("#lnye{\n <页面></页面>\n <样式>\n .a { 宽 300px; }\n </样式>\n}")
+        assertTrue(badSel.display, badSel.display.contains("缺少 :"))
+        // 样式里不能写结构属性
+        val structInStyle = err("#lnye{\n <页面></页面>\n <样式>\n .a { 标识: x; }\n </样式>\n}")
+        assertTrue(structInStyle.display, structInStyle.display.contains("结构"))
+        // <样式> 不能塞进 <页面>
+        val nested = err("#lnye{\n <页面>\n <样式>\n .a { 宽: 1px; }\n </样式>\n </页面>\n}")
+        assertTrue(nested.display, nested.display.contains("<样式>"))
+    }
+
+    @Test
+    fun 字间距横向缩放与字重映射() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="锁屏" 类="锁屏">
+   <标题2 标识="日期" 类="日期">12.20 周日</标题2>
+   <标题1 标识="时间" 类="时间">08:08</标题1>
+  </块>
+ </页面>
+ <样式>
+  .日期 { 宽: 300px; 位置: 绝对; 左: 0px; 上: 40px; 对齐: 中; 字号: 12px; 文字色: 白; }
+  .时间 { 宽: 300px; 位置: 绝对; 左: 0px; 上: 62px; 对齐: 中; 字号: 120px; 字重: 细; 文字色: 白; 横向缩放: 0.62; 字间距: -4px; 数字等宽: 是; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        fun 找(b: com.lnye.ide.lang.UiBlock, name: String): com.lnye.ide.lang.UiBlock? {
+            if (b.name == name) return b
+            for (c in b.children) 找(c, name)?.let { return it }
+            return null
+        }
+        fun v(name: String, k: String): String? {
+            val hit = desc.roots.mapNotNull { 找(it, name) }.firstOrNull() ?: return null
+            return hit.attrs.firstOrNull { it.key == k }?.value
+        }
+        assertEquals("0.62", v("时间", "横向缩放"))
+        assertEquals("-4px", v("时间", "字间距"))
+        assertEquals("120px", v("时间", "字号"))   // 横向缩放不改字号
+        assertEquals("300px", v("日期", "宽"))     // 日期与时间同宽，同轴居中
+        assertEquals("300px", v("时间", "宽"))
+        // 导出 HTML 的 CSS 映射
+        val (_, oc, rt) = runFull(src + "\n输出(1)")
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val html = UiDsl.generateHtml(rt.uiList.lastOrNull()!!)
+        assertTrue("应导出 scaleX(0.62)：" + html.take(600), html.contains("transform:scaleX(0.62)"))
+        assertTrue("应有 transform-origin:center top", html.contains("transform-origin:center top"))
+        assertTrue("应导出 letter-spacing:-4px", html.contains("letter-spacing:-4px"))
+        assertTrue("字重 细 应导出 300：" + html.take(600), html.contains("font-weight:300"))
+        assertTrue("数字等宽 应导出 tabular-nums", html.contains("tabular-nums"))
+        // 字重词表：细 / 100 / 200 / normal / bold
+        assertEquals(listOf("300", "100", "200", "400", "700"),
+            listOf("细", "100", "200", "normal", "bold").map { UiDsl.fontWeightCss(it) })
+        // 安卓原生字重
+        assertEquals(androidx.compose.ui.text.font.FontWeight.W300,
+            com.lnye.ide.ui.parseFontWeight("细"))
+    }
+
+    @Test
+    fun 样式按标签标识类顺序叠加() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="卡片" 类="大卡">
+   <块 标识="小点" 类="大卡"></块>
+  </块>
+ </页面>
+ <样式>
+  块 { 宽: 100px; 高: 50px; }
+  .大卡 { 宽: 200px; }
+  #卡片 { 高: 300px; 圆角: 12px; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        val card = desc.roots[0].children[0]
+        fun v(b: com.lnye.ide.lang.UiBlock, k: String) = b.attrs.firstOrNull { it.key == k }?.value
+        assertEquals("200px", v(card, "宽"))     // .类 最后叠加，覆盖标签选择器
+        assertEquals("300px", v(card, "高"))     // #标识 覆盖标签选择器
+        assertEquals("12px", v(card, "圆角"))
+        val dot = card.children[0]
+        assertEquals("200px", v(dot, "宽"))
+        assertEquals(null, v(dot, "圆角"))
+        // 运行时也能读到样式值
+        assertEquals("200px 300px", out(src + "\n定义 c = 界面.查找(界面.当前(), \"卡片\")\n输出(c.属性.宽, c.属性.高)"))
+    }
+
+    @Test
+    fun 内置示例全部符合新语法() {
+        val dir = File("src/main/assets/samples")
+        var bad = ""
+        for (f in dir.listFiles { x -> x.name.endsWith(".ly") }!!) {
+            val src = f.readText()
+            if (!src.contains("#lnye")) continue
+            try {
+                val tokens = Lexer.lex(src)
+                val ui = tokens.filter { it.value.trimStart().startsWith("#lnye") }
+                for (t in ui) UiDsl.parse(t.value, 1)
+            } catch (ex: Throwable) {
+                bad += "\n【${f.name}】" + (ex.message ?: ex.toString())
+            }
+        }
+        assertEquals("内置示例必须能通过 v1.4.17 解析：$bad", "", bad)
+    }
+
+    @Test
     fun 新语法高亮标签属性与后端() {
-        val src = "#lnye{\n <页面>\n  <块 标识=\"盒子1\" 宽=\"300px\" 点击=\"盒子2\"></块>\n  {后端\n   点击“盒子1”时调用=开关\n  }\n}"
+        val src = "#lnye{\n <页面>\n  <块 标识=\"盒子1\" 类=\"盒子1\" 点击=\"盒子2\"></块>\n </页面>\n <样式>\n .盒子1 { 宽: 300px; }\n </样式>\n {后端\n   点击“盒子1”时调用=开关\n }\n}"
         val a = Highlighter.highlight(src, Jade)
         assertEquals(Jade.design, colorAt(a, src.indexOf("#lnye")))
         assertEquals(Jade.accent, colorAt(a, src.indexOf("页面")))
         assertEquals(Jade.accent, colorAt(a, src.indexOf("块 ")))
         assertEquals(Jade.design, colorAt(a, src.indexOf("标识")))
         assertEquals(Jade.string, colorAt(a, src.indexOf("\"盒子1\"")))
-        assertEquals(Jade.string, colorAt(a, src.indexOf("\"300px\"")))
+        assertEquals(Jade.string, colorAt(a, src.indexOf("300px")))
         assertEquals(Jade.sub, colorAt(a, src.indexOf("<页面")))
         assertEquals(Jade.keyword, colorAt(a, src.indexOf("后端")))
         assertEquals(Jade.keyword, colorAt(a, src.indexOf("开关")))
@@ -1070,9 +1309,13 @@ class CoreTest {
     fun swipeEvents() {
         val src = """#lnye{
  <页面>
-  <块 标识="锁屏" 宽="100px" 高="200px" 上滑="解锁"></块>
-  <块 标识="桌面" 宽="100px" 高="200px" 显示="隐藏" 滑动="划桌面"></块>
+  <块 标识="锁屏" 类="锁屏" 上滑="解锁"></块>
+  <块 标识="桌面" 类="桌面" 滑动="划桌面"></块>
  </页面>
+ <样式>
+  .锁屏 { 宽: 100px; 高: 200px; }
+  .桌面 { 宽: 100px; 高: 200px; 显示: 隐藏; }
+ </样式>
 }
 函数 解锁(元素, 事件)
   界面.设置("锁屏", "显示", "隐藏")

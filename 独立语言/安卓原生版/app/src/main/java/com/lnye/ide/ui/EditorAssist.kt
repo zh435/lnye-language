@@ -57,6 +57,34 @@ object EditorAssist {
             if (trimmed.startsWith("{") || trimmed.startsWith("}")) return emptyList()
             val first = trimmed.firstOrNull()
             if (first != null && isQuote(first)) return emptyList()          // 旧引号块已废弃，不联想
+            // <样式> 块内：按花括号深度区分——规则体内只推样式属性，顶层才推选择器
+            if (!trimmed.startsWith("<") && inStyleBlock(code, pos)) {
+                val depth = styleBraceDepth(code, pos)
+                val lineText = code.substring(lineStartOf(code, pos), pos).trimStart()
+                if (depth > 0) {
+                    // 规则体内部：只推 CSS 样式属性 / 取值，禁止 .类名 / #标识 选择器
+                    val colon = lineText.lastIndexOf(':')
+                    if (colon >= 0) {
+                        val key = lineText.substring(0, colon).trim()
+                        val vPrefix = lineText.substring(colon + 1).trimStart()
+                        return filterPrefix(AutoComplete.UI_VALUES[key] ?: emptyList(), vPrefix, limit).map { Suggestion(it, Kind.VALUE) }
+                    }
+                    return filterPrefix(AutoComplete.UI_STYLE_PROPS, prefix, limit).map { Suggestion(it, Kind.PROP) }
+                }
+                // 样式块顶层（不在 {} 内）：只推选择器
+                val lineT = lineText.trim()
+                if (lineT.startsWith(".") || lineT.startsWith("#")) {
+                    val hit = filterPrefix(styleSelectors(code, block.first), lineT, limit)
+                    if (hit.isNotEmpty()) return hit.map { Suggestion(it, Kind.VALUE) }
+                }
+                val sels = styleSelectors(code, block.first)
+                return filterPrefix(sels, "", limit).map { Suggestion(it, Kind.VALUE) }
+            }
+            // 行首裸词：也提示固定标签（选了展开成 <tag></tag>）
+            if (!trimmed.startsWith("<")) {
+                val tagCands = filterPrefix(AutoComplete.UI_TAGS + listOf("样式"), prefix, limit)
+                if (tagCands.isNotEmpty()) return tagCands.map { Suggestion(it, Kind.PROP) }
+            }
             // 标签内：<标题1 …> 补标签名；标签名后补属性名；属性="…" 补取值
             if (trimmed.startsWith("<")) {
                 val gt = trimmed.lastIndexOf('>')
@@ -64,7 +92,7 @@ object EditorAssist {
                 if (trimmed.contains('>')) return emptyList()
                 val afterLt = if (head.startsWith("</")) head.substring(2) else head.substring(1)
                 val hasSpace = afterLt.any { it == ' ' || it == '\t' }
-                if (!hasSpace) return filterPrefix(AutoComplete.UI_TAGS, afterLt.trim(), limit).map { Suggestion(it, Kind.PROP) }
+                if (!hasSpace) return filterPrefix(AutoComplete.UI_TAGS + listOf("样式"), afterLt.trim(), limit).map { Suggestion(it, Kind.PROP) }
                 val trimmedLine = trimmed.trimEnd()
                 if (trimmedLine.endsWith("\"")) {
                     // 属性值刚写完引号 → 提示下一个属性
@@ -154,12 +182,89 @@ object EditorAssist {
         return out
     }
 
-    /** 点选候选：把光标前的前缀替换成候选词，返回新代码与光标位置 */
+    /** 点选候选：标签展开成片段；结构属性补 `=""`；样式属性补 `: `；普通标识符原样替换 */
     fun applySuggestion(code: String, cursor: Int, word: String): Pair<String, Int> {
-        val ctx = contextAt(code, cursor)
         val pos = cursor.coerceIn(0, code.length)
+        val block = uiBlockRange(code, pos)
+        val lineStart = lineStartOf(code, pos)
+        val lineBefore = code.substring(lineStart, pos)
+        val inTag = block != null && lineBefore.contains('<') && !lineBefore.contains('>')
+        val inStyle = block != null && inStyleBlock(code, pos)
+
+        // 标签片段展开：块 / 页面 / 图片…
+        if (block != null && word in AutoComplete.UI_TAGS) return expandTagSnippet(code, pos, word, inTag)
+
+        // 结构/事件属性：补 标识=""，光标停在引号中间；前一个属性后自动补空格
+        if (block != null && inTag && word in AutoComplete.UI_PROPS) {
+            val ctx = contextAt(code, pos)
+            val before = code.substring(0, ctx.wordStart)
+            val prev = before.lastOrNull()
+            val needsSpace = prev != null && prev != ' ' && prev != '\t' && prev != '>' && prev != '<'
+            val ins = (if (needsSpace) " " else "") + "$word=\"\""
+            val next = before + ins + code.substring(pos)
+            return next to (before.length + ins.length - 1)
+        }
+
+        // <样式> 内：样式属性补 宽: ，光标在冒号后
+        if (inStyle && word in AutoComplete.UI_STYLE_PROPS) {
+            val ctx = contextAt(code, pos)
+            val ins = "$word: "
+            val next = code.substring(0, ctx.wordStart) + ins + code.substring(pos)
+            return next to (ctx.wordStart + ins.length)
+        }
+
+        val ctx = contextAt(code, pos)
         val next = code.substring(0, ctx.wordStart) + word + code.substring(pos)
         return next to (ctx.wordStart + word.length)
+    }
+
+    /** 自闭合标签（中文）：图片/输入框/换行/分割线，不补结束标签 */
+    private val VOID_CHINESE = setOf("图片", "输入框", "换行", "分割线")
+    private fun isVoidTag(name: String): Boolean = name in VOID_CHINESE
+
+    /** 标签片段展开：`<tag></tag>`（样式块多行）；自闭合 `<tag />`；光标落位 */
+    private fun expandTagSnippet(code: String, cursor: Int, tag: String, inTag: Boolean): Pair<String, Int> {
+        val ctx = contextAt(code, cursor)
+        val pos = cursor.coerceIn(0, code.length)
+        var before = code.substring(0, ctx.wordStart)
+        // 已经敲过 `<` 时把它合并进片段，避免出现 `<<块>`
+        if (inTag && before.endsWith("<")) before = before.substring(0, before.length - 1)
+        val after = code.substring(pos)
+        val snippet: String
+        val caret: Int
+        when {
+            tag == "样式" -> {
+                snippet = "<样式>\n\n</样式>"
+                caret = before.length + "<样式>\n".length
+            }
+            isVoidTag(tag) -> {
+                snippet = "<$tag />"
+                caret = before.length + "<$tag".length
+            }
+            else -> {
+                snippet = "<$tag></$tag>"
+                caret = before.length + "<$tag>".length
+            }
+        }
+        return (before + snippet + after) to caret
+    }
+
+    /** 光标前最近一个尚未闭合的固定标签名（栈顶）；没有返回 null */
+    private fun nearestOpenTag(code: String, cursor: Int): String? {
+        val block = uiBlockRange(code, cursor) ?: return null
+        val text = code.substring(block.first, cursor)
+        val stack = ArrayList<String>()
+        val re = Regex("<(/?)([\\p{L}_][\\p{L}\\p{N}_]*)[^>]*?(/?)>")
+        for (m in re.findAll(text)) {
+            val closing = m.groupValues[1] == "/"
+            val name = m.groupValues[2]
+            val selfClose = m.groupValues[3] == "/" || isVoidTag(name)
+            when {
+                closing -> if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
+                !selfClose -> stack.add(name)
+            }
+        }
+        return stack.lastOrNull()
     }
 
     /* ============================ 自动配对 ============================ */
@@ -204,6 +309,14 @@ object EditorAssist {
                 return TextFieldValue(text, TextRange(s + 1))
             }
         }
+        // 敲 `<` 后再敲 `/`：自动补最近未闭合标签名 + `>`（保留刚敲的 `/`）
+        if (ch == '/' && s > 0 && old[s - 1] == '<' && uiBlockRange(old, s) != null) {
+            val open = nearestOpenTag(old, s)
+            if (open != null) {
+                val text = old.substring(0, s) + "/" + open + ">" + old.substring(s)
+                return TextFieldValue(text, TextRange(s + open.length + 2))
+            }
+        }
         if (ch == '>') {
             val closed = autoCloseTag(old, s, new)
             if (closed != null) return closed
@@ -236,6 +349,13 @@ object EditorAssist {
         if (!Regex("[\\p{L}_][\\p{L}\\p{N}_]*").matches(name)) return null
         if (raw.any { it == '>' || it == '<' || it == '/' }) return null
         val closing = "</$name>"
+        // 自闭合标签：<图片 /> 不补结束标签
+        if (isVoidTag(name)) {
+            val rest = old.substring(s)
+            val afterGt = if (rest.startsWith(">")) rest.substring(1) else rest
+            val text = old.substring(0, s) + " />" + afterGt
+            return TextFieldValue(text, TextRange(s))
+        }
         val rest = old.substring(s)
         // `<` 自动配对留下过 `>`，或者用户已在闭合标签里：都只保留一对尖括号和一套闭合标签
         val hadGt = rest.startsWith(">")
@@ -359,6 +479,60 @@ object EditorAssist {
     }
 
     /** 当前 #lnye 块里所有 标识="…" 的值（事件只能按标识绑定） */
+    /** 光标是否在 <样式 …> … </样式> 里面（未写完的样式块也算） */
+    fun inStyleBlock(code: String, pos: Int): Boolean {
+        val p = pos.coerceIn(0, code.length)
+        val blockEnd = code.lastIndexOf("#lnye", p, ignoreCase = true)
+        if (blockEnd < 0) return false
+        // 界面前缀里再往前找 <样式 / </样式，谁更靠后就处在谁里面
+        val head = code.substring(blockEnd, p)
+        val open = head.lastIndexOf("<样式")
+        if (open < 0) return false
+        val close = head.lastIndexOf("</样式")
+        return close < open
+    }
+
+    /** <样式> 里光标所在的花括号深度：0 = 顶层（写选择器），>0 = 规则体内（写样式属性） */
+    fun styleBraceDepth(code: String, pos: Int): Int {
+        val p = pos.coerceIn(0, code.length)
+        val open = code.lastIndexOf("<样式", p)
+        if (open < 0) return 0
+        val bodyStart = code.indexOf('>', open)
+        if (bodyStart < 0) return 0
+        var depth = 0
+        var q: Char? = null
+        var i = bodyStart + 1
+        while (i < p) {
+            val c = code[i]
+            if (q != null) {
+                if (c == closeQuote(q)) q = null
+            } else if (isQuote(c)) {
+                q = c
+            } else if (c == '{') depth++
+            else if (c == '}') depth--
+            i++
+        }
+        return depth.coerceAtLeast(0)
+    }
+
+    /** <样式> 里的选择器候选：代码里出现过的 .类名、#标识，再加固定标签名 */
+    private fun styleSelectors(code: String, from: Int): List<String> {
+        val text = code.substring(from.coerceIn(0, code.length))
+        val out = LinkedHashSet<String>()
+        for (m in CLASS_ATTR_RE.findAll(text)) {
+            val v = m.groupValues[1].trim()
+            if (v.isNotEmpty()) for (c in v.split(Regex("\\s+")).filter { it.isNotEmpty() }) out.add(".$c")
+        }
+        for (m in ID_ATTR_RE.findAll(text)) {
+            val v = m.groupValues[1].trim()
+            if (v.isNotEmpty()) out.add("#$v")
+        }
+        for (t in AutoComplete.UI_TAGS) out.add(t)
+        return out.toList()
+    }
+
+    private val CLASS_ATTR_RE = Regex("类\\s*=\\s*\"([^\"\\n]+)\"")
+
     private fun uiBlockNames(code: String, block: IntRange): List<String> {
         val text = code.substring(block.first, block.last + 1)
         val out = LinkedHashSet<String>()

@@ -193,6 +193,22 @@ object Highlighter {
                         if (src[k] == '#') { style(p.comment, k, le, italic = true); break }
                         k++
                     }
+                } else if (!src.substring(s, le).contains('<') && !src.substring(s, le).contains('=') && src.substring(s, le).contains(':')) {
+                    // <样式> 里的声明行：宽: 300px;
+                    val line = src.substring(s, le)
+                    val colon = line.indexOf(':')
+                    if (colon > 0) {
+                        style(p.design, s, s + colon)
+                        style(p.sub, s + colon, s + colon + 1)
+                        var vs2 = s + colon + 1
+                        while (vs2 < le && src[vs2] == ' ') vs2++
+                        var ve = le
+                        while (ve > vs2 && (src[ve - 1] == ';' || src[ve - 1] == ' ')) ve--
+                        if (ve > vs2) style(p.string, vs2, ve)
+                        if (ve < le) style(p.sub, ve, le)
+                    } else {
+                        style(p.text, s, le)
+                    }
                 } else if (src.substring(s, le).contains('=') && !src.substring(s, le).contains('<')) {
                     // {后端 … } 里的事件行：点击“盒子2”时调用=函数名
                     var eq = -1
@@ -232,7 +248,7 @@ object Highlighter {
                                 val ns = k
                                 while (k < le && UiDsl.isIdentChar(src[k])) k++
                                 val tagName = src.substring(ns, k)
-                                val known = UiDsl.TAG_ALIASES.containsKey(tagName)
+                                val known = UiDsl.TAG_ALIASES.containsKey(tagName) || tagName == "样式"
                                 style(if (known || closing) p.accent else p.error, ns, k)
                             }
                             ch == '>' -> { style(p.sub, k, k + 1); k++ }

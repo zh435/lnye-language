@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const 这里 = __dirname;
-const 源目录 = path.resolve(这里, '../示例');
+const 源目录 = path.join(这里, 'samples');
 const 输出 = path.resolve(这里, '../玲语言编译器IDE.html');
 
 function 读(p) { return fs.readFileSync(p, 'utf8'); }

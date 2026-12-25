@@ -71,6 +71,33 @@ function 扫描界面块段(行, st) {
   const n = 行.length;
   while (i < n) {
     const c = 行[i];
+    if (st.花括号 && c === '<') {
+      // 标签整段着色：标签名 + 属性名 + 引号值 + 尖括号
+      out += 切片('lnye-tag', '<'); i++;
+      if (行[i] === '/') { out += 切片('lnye-tag', '/'); i++; }
+      const nm = /^[\p{L}\p{N}_]+/u.exec(行.slice(i));
+      if (nm) {
+        out += 切片(nm[0] === '样式' ? 'lnye-kw' : 'lnye-tag', nm[0]); i += nm[0].length;
+      }
+      while (i < n && 行[i] !== '>') {
+        const ch = 行[i];
+        if (ch === ' ' || ch === '\t') { out += ch; i++; continue; }
+        if (ch === '/') { out += 切片('lnye-tag', '/'); i++; continue; }
+        if (ch === '=') { out += 切片('op', '='); i++; continue; }
+        if (ch === '"' || ch === '“' || ch === '‘' || ch === "'") {
+          const 闭 = 引号闭[ch] || ch;
+          let j = i + 1;
+          while (j < n && 行[j] !== 闭) j++;
+          if (j < n) j++;
+          out += 切片('lnye-quote', 行.slice(i, j)); i = j; continue;
+        }
+        const am = /^[\p{L}\p{N}_-]+/u.exec(行.slice(i));
+        if (am) { out += 切片('attr', am[0]); i += am[0].length; continue; }
+        out += 转义(ch); i++;
+      }
+      if (i < n && 行[i] === '>') { out += 切片('lnye-tag', '>'); i++; }
+      continue;
+    }
     if (c === '“' || c === '‘' || c === '"' || c === "'") {
       // 中文引号：到同行闭合引号或空白为止（“盒子1 是块名；点击“盒子2”时调用 是事件行）
       // 英文引号：到同行同种引号或行尾为止
@@ -85,11 +112,20 @@ function 扫描界面块段(行, st) {
       }
       out += 切片('lnye-quote', 行.slice(i, j)); i = j; continue;
     }
-    if (c === '(' || c === '（') { st.深++; out += 切片('op', c); i++; continue; }
-    if (c === ')' || c === '）') {
-      st.深--; out += 切片('op', c); i++;
-      if (st.深 <= 0) st.界面块中 = false;
-      continue;
+    if (st.花括号) {
+      if (c === '{') { st.深++; out += 切片('op', c); i++; continue; }
+      if (c === '}') {
+        st.深--; out += 切片('op', c); i++;
+        if (st.深 <= 0) { st.界面块中 = false; st.花括号 = false; }
+        continue;
+      }
+    } else {
+      if (c === '(' || c === '（') { st.深++; out += 切片('op', c); i++; continue; }
+      if (c === ')' || c === '）') {
+        st.深--; out += 切片('op', c); i++;
+        if (st.深 <= 0) st.界面块中 = false;
+        continue;
+      }
     }
     if (c === ' ' || c === '\t') { out += c; i++; continue; }
     const m = /^[\p{L}\p{N}_]+/u.exec(行.slice(i));
@@ -108,7 +144,7 @@ function 扫描界面块段(行, st) {
 
 function 高亮代码(全文, 错误行集) {
   const 行数组 = String(全文).split('\n');
-  const st = { 界面块中: false, 深: 0, 引号: null, 上词: '' };
+  const st = { 界面块中: false, 深: 0, 花括号: false, 引号: null, 上词: '' };
   let out = '';
   for (let li = 0; li < 行数组.length; li++) {
     const 原行 = 行数组[li];
@@ -118,9 +154,9 @@ function 高亮代码(全文, 错误行集) {
       if (m) {
         const 后 = 原行.slice(m[0].length);
         const 去空 = 后.replace(/^[ \t]+/, '');
-        if (去空[0] === '(' || 去空[0] === '（') {
+        if (去空[0] === '(' || 去空[0] === '（' || 去空[0] === '{') {
           inner += m[1] + 切片('lnye-kw', m[2]);
-          st.界面块中 = true; st.深 = 0;
+          st.界面块中 = true; st.深 = 0; st.花括号 = (去空[0] === '{');
           inner += 扫描界面块段(后, st);
           out += 包装高亮行(li, inner, 错误行集);
           continue;
@@ -365,7 +401,7 @@ function 检查当前文本() {
     try {
       const 块s = LNYE.扫描界面块(文本);
       for (const b of 块s) {
-        if (b.解析错误) { 结果 = { 名称: '界面语法错误', 信息: b.解析错误, 行: 0 }; break; }
+        if (b.解析错误) { 结果 = { 名称: '界面语法错误', 信息: b.解析错误, 行: b.解析错误行 || b.起始行 || 0 }; break; }
       }
     } catch (e) { /* ignore */ }
   }

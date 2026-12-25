@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-/* 构建浏览器运行包：把 独立语言/ 的 src/*.js 包进 runtime-core.js 的模块表 → dist/runtime-bundle.js */
+/* 构建浏览器运行包：把本项目 js-core/*.js 包进 runtime-core.js 的模块表 → dist/runtime-bundle.js */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const 源目录 = path.resolve(__dirname, '../src');
+const 源目录 = path.join(__dirname, 'js-core');
 const 模块名 = ['界面语法', '词法分析', '语法分析', '字节码编译器', '虚拟机', '标准库'];
 
 const 模块条目 = 模块名.map(function (名) {

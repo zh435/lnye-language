@@ -1,5 +1,5 @@
 /* 玲语言 · 浏览器运行时包（由 build-runtime.js 自动生成，请勿手改产物）
-   把 v1.1.0 的 词法分析 / 语法分析 / 字节码编译器 / 虚拟机 / 标准库 / 界面语法
+   把 v1.4.19 的 词法分析 / 语法分析 / 字节码编译器 / 虚拟机 / 标准库 / 界面语法
    打包成一个可在浏览器（主线程 + Web Worker）里直接使用的运行包，
    并自带一套内存虚拟文件系统 + Node API 垫片（fs/path/os/child_process/process）。
    对外暴露：globalThis.LNYE
@@ -325,7 +325,7 @@
   const 运行时错误 = 虚拟机模块.运行时错误;
   const 创建标准库 = 标准库模块.创建标准库;
 
-  const 版本号 = '1.1.0';
+  const 版本号 = '1.4.19';
 
   /* ===================== 五、对外 API ===================== */
 
@@ -345,7 +345,12 @@
     输出回调 = 写;
     重置虚拟文件(选项.文件表 || {});
     try {
-      const 标准库 = 创建标准库({ 写: 写, 读行: typeof 选项.读行 === 'function' ? 选项.读行 : function () { return ''; } });
+      const 标准库 = 创建标准库({
+        写: 写,
+        读行: typeof 选项.读行 === 'function' ? 选项.读行 : function () { return ''; },
+        界面变化: typeof 选项.界面变化 === 'function' ? 选项.界面变化 : null,
+        下载: typeof 选项.下载 === 'function' ? 选项.下载 : null
+      });
       const 令牌 = 词法分析(String(源));
       const ast = 语法分析(令牌);
       const 码 = 编译字节码(ast, 标准库.名称, 选项.文件名 || '程序.ly');
@@ -378,6 +383,24 @@
     }
   }
 
+  function 位置在注释或字符串里(源, 位置) {
+    const 行首 = 源.lastIndexOf('\n', 位置 - 1) + 1;
+    const 前 = 源.slice(行首, 位置);
+    let 引号 = null;
+    for (let i = 0; i < 前.length; i++) {
+      const c = 前[i];
+      if (引号) {
+        if (c === '\\') { i++; continue; }
+        if ((引号 === '“' && c === '”') || (引号 === '‘' && c === '’') || c === 引号) 引号 = null;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '“' || c === '‘') { 引号 = c; continue; }
+      if (c === '#') return true;
+      if (c === '/' && 前[i + 1] === '/') return true;
+    }
+    return 引号 !== null;
+  }
+
   /** 扫描源码里所有 #lnye 块并解析（供设计器/诊断使用，不执行代码） */
   function 扫描界面块(源) {
     源 = String(源 == null ? '' : 源);
@@ -386,21 +409,22 @@
     let m;
     while ((m = 正则.exec(源))) {
       const 位置 = m.index;
+      if (位置在注释或字符串里(源, 位置)) continue;
       const 起始行 = 源.slice(0, 位置).split('\n').length;
       let 块;
       try {
         块 = 界面语法.提取界面块(源, 位置, 起始行);
       } catch (e) {
-        结果.push({ 起始索引: 位置, 内容: '', 结束索引: 源.length, 起始行: 起始行, 结束行: 起始行, 解析: null, 解析错误: e.message });
+        结果.push({ 起始索引: 位置, 内容: '', 结束索引: 源.length, 起始行: 起始行, 结束行: 起始行, 解析: null, 解析错误: e.message, 解析错误行: e.行 || 起始行 });
         break;
       }
       if (!块) continue;
-      let 解析 = null, 解析错误 = null;
+      let 解析 = null, 解析错误 = null, 解析错误行 = 0;
       try { 解析 = 界面语法.解析界面块(块.内容, 块.起始行); }
-      catch (e) { 解析错误 = e.message; }
+      catch (e) { 解析错误 = e.message; 解析错误行 = e.行 || 块.起始行; }
       结果.push({
         起始索引: 位置, 内容: 块.内容, 结束索引: 块.结束索引,
-        起始行: 块.起始行, 结束行: 块.结束行, 解析: 解析, 解析错误: 解析错误
+        起始行: 块.起始行, 结束行: 块.结束行, 解析: 解析, 解析错误: 解析错误, 解析错误行: 解析错误行
       });
       正则.lastIndex = 块.结束索引 + 1;
     }

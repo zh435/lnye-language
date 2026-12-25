@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b1110">
-<title>玲语言编译器 IDE · LNYE Studio</title>
+<title>LNYE Studio · 玲语言中文编程 IDE</title>
 <style>
 /* ============================================================
    玲语言编译器 IDE · 样式 v2「不抄 VSCode」
@@ -330,6 +330,7 @@ input, select, textarea { font-family: inherit; color: var(--fg); }
 .tok-op { color: var(--c-op); }
 .tok-lnye-kw { color: var(--c-lnye-kw); font-weight: 700; }
 .tok-lnye-quote { color: var(--c-lnye-quote); }
+.tok-lnye-tag { color: var(--c-prop); font-weight: 600; }
 .tok-attr { color: var(--c-attr); }
 .tok-lnye-word { color: var(--c-ident); }
 
@@ -624,11 +625,11 @@ kbd { background: var(--btn-bg); border: 1px solid var(--border2); border-radius
   <header id="titlebar">
     <div class="tb-left">
       <button id="btn-mobile-menu" title="菜单 / 命令面板">☰</button>
-      <div class="logo" title="玲语言 · LNYE Studio">玲</div>
-      <div class="brand"><span class="brand-name">玲语言</span><span class="brand-sub">LNYE STUDIO</span></div>
+      <div class="logo" title="LNYE Studio · 玲语言中文编程 IDE">玲</div>
+      <div class="brand"><span class="brand-name">LNYE Studio</span><span class="brand-sub">玲语言 IDE</span></div>
       <nav id="menubar"></nav>
     </div>
-    <div class="tb-center" id="title-text">玲语言编译器 IDE</div>
+    <div class="tb-center" id="title-text">LNYE Studio</div>
     <div class="tb-right">
       <button class="tb-btn primary" id="btn-run" title="运行当前文件 (F5)"><span class="tb-ico" data-ico="run"></span><span class="tb-label">运行</span></button>
       <button class="tb-btn" id="btn-preview" title="生成并预览 #lnye 界面网页"><span class="tb-ico" data-ico="preview"></span><span class="tb-label">网页预览</span></button>
@@ -770,7 +771,7 @@ kbd { background: var(--btn-bg); border: 1px solid var(--border2); border-radius
     <span class="sb-item sb-btn" id="sb-problems">✖ 0　⚠ 0</span>
     <span class="sb-spacer"></span>
     <span class="sb-item" id="sb-env">浏览器内置 VM</span>
-    <span class="sb-item" id="sb-version">玲语言 v1.1.0</span>
+    <span class="sb-item" id="sb-version">LNYE Studio · Web 版</span>
     <span class="sb-item sb-btn" id="sb-encoding">UTF-8</span>
     <span class="sb-item sb-btn" id="sb-indent">空格: 4</span>
     <span class="sb-item" id="sb-lang">玲语言</span>
@@ -790,10 +791,10 @@ kbd { background: var(--btn-bg); border: 1px solid var(--border2); border-radius
 <div id="dropdown-root"></div>
 <div id="toasts"></div>
 
-<!-- ============ 内联的玲语言 v1.1.0 运行时（词法/语法/编译器/虚拟机/标准库/界面语法） ============ -->
+<!-- ============ 内联的 LNYE Studio v1.4.19 运行时（词法/语法/编译器/虚拟机/标准库/界面语法） ============ -->
 <script id="lnye-runtime-bundle">
 /* 玲语言 · 浏览器运行时包（由 build-runtime.js 自动生成，请勿手改产物）
-   把 v1.1.0 的 词法分析 / 语法分析 / 字节码编译器 / 虚拟机 / 标准库 / 界面语法
+   把 v1.4.19 的 词法分析 / 语法分析 / 字节码编译器 / 虚拟机 / 标准库 / 界面语法
    打包成一个可在浏览器（主线程 + Web Worker）里直接使用的运行包，
    并自带一套内存虚拟文件系统 + Node API 垫片（fs/path/os/child_process/process）。
    对外暴露：globalThis.LNYE
@@ -805,123 +806,138 @@ kbd { background: var(--btn-bg); border: 1px solid var(--border2); border-radius
   const 模块工厂 = {
     './src/界面语法': function (module, exports, require, __dirname, __filename) {
 'use strict';
-/* 玲语言 · 界面声明语法（#lnye 引号块）
- * ------------------------------------------------------------------
- * 照用户设计稿实现的一种「易语言式」声明式界面写法：
+/* 玲语言 · 界面声明语法（v1.4.19 · 结构标签 + <样式> 中文 CSS，唯一语法）
  *
- *   #lnye （
- *     “盒子1
- *     宽=300px;
- *     高=600px;
- *     圆角=15px;
- *     位置=相对;
- *       “盒子2
- *       宽=50px;
- *       高=50px;
- *       圆角=10px;
- *       位置=绝对;
- *       ”
- *     ”
- *     “后端
- *     点击“盒子2”时调用=******
- *     ”
- *   )
+ *   #lnye{
+ *     <页面>
+ *       <!-- 注释 -->
+ *       <块 标识="锁屏" 类="锁屏">文字</块>
+ *       <图片 标识="壁纸" 类="壁纸" 源="image_25600"/>
+ *     </页面>
+ *     <样式>
+ *       .锁屏 { 宽: 300px; 高: 600px; 位置: 相对; }
+ *     </样式>
+ *     {后端
+ *       点击“锁屏”时调用=解锁
+ *     }
+ *   }
  *
- * 规则：
- *   1. #lnye 后跳过空白必须是 ( 或 （，外层括号配对（引号内括号不计）。
- *   2. 每个块以行首的左引号 “ / " 加块名开始，以单独一行的右引号 ” / " 结束；
- *      块可以嵌套，缩进只用于阅读，不参与语法（靠引号配对）。
- *   3. 块内属性行：键=值;（分号可省），值原样保留为文本（300px、相对 都不拆）。
- *   4. 事件行：点击“盒子2”时调用=函数名；函数名写成 ******（全是星号）表示暂未绑定。
- *   5. 全角/半角括号、中文弯引号/英文直引号、#lnye 大小写都兼容。
- *
- * 本模块是纯函数：不依赖虚拟机 / 标准库，词法、语法、标准库三处共用。
+ * 规则（独立语言 v1.4.19 内核）：
+ *   1. 标签只能用固定词表（页面/块/行内/文字/段落/标题1~6/图片/按钮/…）；
+ *      节点名字写 标识="…"，不许自造 <锁屏> 这种标签。
+ *   2. 标签只留结构/事件属性；宽高颜色字号等外观全部写进 <样式> 块，
+ *      每行一条 属性: 值;，不允许 宽=300px; 分号写法、无引号值。
+ *   3. 图片/输入框/换行/分割线 是自闭合标签，必须写 <图片 …/>。
+ *   4. 文字直接写在标签之间；事件写在标签属性上（点击/上滑…）或 {后端 … } 里按 标识 绑定。
+ *   5. 旧语法（#lnye（…）引号块、分号属性块、颜色=、新旧混写）一律报错，带 行/列 与修复建议，不兼容。
  */
 
-/* ============================ 一、从源码里切出 #lnye(...) 整块 ============================ */
+/* ============================ 一、固定词表 ============================ */
+
+const 标签别名 = {
+  '页面': 'html', 'html': 'html',
+  '主体': 'body', 'body': 'body',
+  '块': 'div', 'div': 'div',
+  '行内': 'span', 'span': 'span',
+  '文字': 'span',
+  '段落': 'p', 'p': 'p',
+  '标题1': 'h1', '标题2': 'h2', '标题3': 'h3', '标题4': 'h4', '标题5': 'h5', '标题6': 'h6',
+  '标题': 'h1', 'h1': 'h1', 'h2': 'h2', 'h3': 'h3', 'h4': 'h4', 'h5': 'h5', 'h6': 'h6',
+  '图片': 'img', 'img': 'img',
+  '按钮': 'button', 'button': 'button',
+  '输入框': 'input', 'input': 'input',
+  '文本域': 'textarea', 'textarea': 'textarea',
+  '表单': 'form', 'form': 'form',
+  '链接': 'a', 'a': 'a',
+  '列表': 'ul', 'ul': 'ul', '列表项': 'li', 'li': 'li',
+  '表格': 'table', 'table': 'table', '表行': 'tr', 'tr': 'tr', '单元格': 'td', 'td': 'td',
+  '头部': 'header', 'header': 'header', '页脚': 'footer', 'footer': 'footer',
+  '导航': 'nav', 'nav': 'nav', '区域': 'section', 'section': 'section',
+  '文章': 'article', 'article': 'article', '侧栏': 'aside', 'aside': 'aside',
+  '换行': 'br', 'br': 'br', '分割线': 'hr', 'hr': 'hr'
+};
+const 自闭合标签 = new Set(['img', 'input', 'br', 'hr']);
+const 事件属性 = new Set(['点击', '双击', '长按', '上滑', '下滑', '左滑', '右滑', '滑动']);
+/* 结构标签只允许写结构属性；外观属性一律进 <样式> 块 */
+const 结构属性 = new Set(['标识', '类', '源', '替代文字', '占位', '值', '类型', '链接', '禁用', '提示']);
+const 样式属性 = new Set([
+  '宽', '高', '圆角', '背景色', '背景图', '文字色', '字号', '字重', '字体',
+  '字间距', '横向缩放', '数字等宽',
+  '位置', '上', '右', '下', '左', '对齐', '竖对齐', '背景大小', '背景重复', '背景位置',
+  '显示', '排列', '外边距', '内边距', '透明度', '层级'
+]);
+const 属性名表 = new Set([...结构属性, ...样式属性]);
+
+/* ============================ 二、基础工具 ============================ */
 
 const 左引号 = new Set(['“', '"', '‘', "'"]);
-const 右引号 = new Set(['”', '"', '’', "'"]);
-// 每种左引号对应的闭合引号
 const 配对引号 = { '“': '”', '‘': '’', '"': '"', "'": "'" };
 
 function 是空白(c) { return c === ' ' || c === '\t' || c === '\r' || c === '\n'; }
+function 是标识字符(c) { return /[\p{L}\p{N}_]/u.test(c); }
+function 去首尾空白(s) { return String(s).replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''); }
 
-/**
- * 从源码 i 位置（指向 '#'）尝试提取一个 #lnye(...) 块。
- * 成功返回 { 内容, 结束索引, 起始行, 结束行 }；不是界面块返回 null。
- * 是 #lnye 开头但括号没闭合时抛错（明显写了一半）。
- */
+function 建语法错误(信息, 行) {
+  const e = new Error(信息);
+  e.name = '语法错误';
+  e.行 = 行 || 0;
+  return e;
+}
+
+function 旧语法错误(提示, 行) {
+  const e = new Error('第 ' + 行 + ' 行：旧语法已废弃：' + 提示);
+  e.name = '语法错误';
+  e.行 = 行;
+  return e;
+}
+
+/* ============================ 三、从源码里切出 #lnye{ … } 整块 ============================ */
+
 function 提取界面块(源, i, 起始行) {
   const n = 源.length;
-  // #lnye 标记（大小写不敏感），后面不能紧跟字母数字下划线，避免误伤 #lnyeabc
   if (!/^#lnye(?![A-Za-z0-9_])/i.test(源.slice(i, i + 5))) return null;
-
-  // 跳过空白找开括号
   let j = i + 5;
   while (j < n && 是空白(源[j])) j++;
+  if (j >= n) return null;
   const 开 = 源[j];
-  if (开 !== '(' && 开 !== '（') return null; // #lnye 后面不是括号 → 当普通注释
+  if (开 === '(' || 开 === '（') {
+    const 行 = 起始行 + (源.slice(i, j).match(/\n/g) || []).length;
+    throw 旧语法错误('#lnye（…）引号块不再支持，界面内容必须写在 #lnye{ … } 里，节点写 <块 标识="名字" 宽="300px">…</块>', 行);
+  }
+  if (开 !== '{') return null;
 
   const 开括号行 = 起始行 + (源.slice(i, j).match(/\n/g) || []).length;
   let 深 = 1;
   let k = j + 1;
-  let 引号态 = null; // null=不在引号内；否则为当前左引号
+  let 引号态 = null;
   let 结束 = -1;
-
   while (k < n) {
     const c = 源[k];
     if (引号态) {
-      // 引号内：处理转义（仅 ASCII 引号需要），遇到配对闭合引号退出
       if ((引号态 === '"' || 引号态 === "'") && c === '\\') { k += 2; continue; }
-      if (c === 配对引号[引号态]) { 引号态 = null; }
+      if (c === 配对引号[引号态]) 引号态 = null;
       k++;
       continue;
     }
     if (左引号.has(c)) { 引号态 = c; k++; continue; }
-    if (c === '(' || c === '（') { 深++; k++; continue; }
-    if (c === ')' || c === '）') {
-      深--;
-      if (深 === 0) { 结束 = k; break; }
-      k++;
-      continue;
-    }
+    if (c === '{') { 深++; k++; continue; }
+    if (c === '}') { 深--; if (深 === 0) { 结束 = k; break; } k++; continue; }
     k++;
   }
-
   if (结束 < 0) {
-    const e = new Error('第 ' + 开括号行 + ' 行：#lnye 界面块的括号没有闭合（缺少对应的 ) 或 ））');
+    const e = new Error('第 ' + 开括号行 + ' 行：#lnye{ … } 根块没有闭合（缺少最外层 }）\n修复建议：在最后一个 </页面> 下面补一个 }');
     e.name = '词法错误';
     e.行 = 开括号行;
     throw e;
   }
-
   const 内容 = 源.slice(j + 1, 结束);
   const 结束行 = 开括号行 + (内容.match(/\n/g) || []).length;
-  return { 内容, 结束索引: 结束, 起始行: 起始行, 结束行 };
+  return { 内容, 结束索引: 结束, 起始行: 起始行, 结束行: 结束行, 花括号式: true };
 }
 
-/* ============================ 二、解析块内容 → 纯数据描述 ============================ */
+/* ============================ 四、事件行（{后端 … } 里那一行） ============================ */
 
-function 去首尾空白(s) { return String(s).replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''); }
-
-// 一行 trim 后是否为「块开始」：行首是左引号，且引号后还有名字
-function 是块开始行(trim) {
-  return /^[“"‘']\s*\S/.test(trim);
-}
-// 一行 trim 后是否为「块结束」：整行只有一个右引号
-function 是块结束行(trim) {
-  return /^[”"’']\s*$/.test(trim);
-}
-function 取块名(trim) {
-  let s = trim.replace(/^[“"‘']/, '');
-  s = s.replace(/[”"’']\s*$/, '');
-  s = s.replace(/[:：]\s*$/, '');
-  return 去首尾空白(s);
-}
-
-// 事件行：点击“盒子2”时调用=******
-const 事件正则 = /^(点击|单击|点按|按下|双击|长按|点一下|点中|变化|改变|输入|选择|选中|勾选|加载|显示|隐藏|提交|确认|取消|跳转)\s*[“"‘']?\s*([^”"’'\s时]+?)\s*[”"’']?\s*时\s*(调用|执行|触发|运行|回调|绑定)\s*=\s*(.*?)\s*;?\s*$/;
+const 事件正则 = /^(点击|单击|点按|按下|双击|长按|点一下|点中|上滑|下滑|左滑|右滑|滑动|变化|改变|输入|选择|选中|勾选|加载|显示|隐藏|提交|确认|取消|跳转)\s*[“"‘']?\s*([^”"’'\s时]+?)\s*[”"’']?\s*时\s*(调用|执行|触发|运行|回调|绑定)\s*=\s*(.*?)\s*;?\s*$/;
 
 function 解析事件行(trim, 行号, 块名) {
   const m = trim.match(事件正则);
@@ -932,101 +948,434 @@ function 解析事件行(trim, 行号, 块名) {
   let 占位 = false;
   let 调用名 = '';
   if (目标 === '' || /^\*+$/.test(目标)) {
-    占位 = true; // ****** 或空：暂未绑定
+    占位 = true;
   } else {
-    // 去掉可能包裹的引号
     目标 = 目标.replace(/^[“"‘']+|[”"’']+$/g, '');
-    调用名 = 去首尾空白(目标);
+    const 简 = /^([\p{L}_][\p{L}\p{N}_]*)\s*\(\s*\)$/u.exec(目标);
+    调用名 = 去首尾空白(简 ? 简[1] : 目标);
   }
   return { 类型: '事件', 事件, 元素, 调用名, 占位, 块名, 行: 行号 };
-}
-
-function 解析属性行(trim, 行号) {
-  const eq = trim.search(/[=：]/);
-  if (eq <= 0) return null;
-  const 键 = 去首尾空白(trim.slice(0, eq));
-  let 值 = 去首尾空白(trim.slice(eq + 1));
-  值 = 值.replace(/;+\s*$/, ''); // 去掉行尾分号（可多个）
-  if (!键) return null;
-  return { 类型: '属性', 键, 值, 行: 行号 };
-}
-
-/**
- * 递归解析一个块（行数组，i 指向块开始行）。
- * 返回 { 块, 下一行 }。
- */
-function 解析一个块(行数组, i, 起始行) {
-  const 首行 = 行数组[i];
-  const 块名 = 取块名(去首尾空白(首行));
-  const 块 = {
-    类型: '块',
-    名: 块名,
-    行: 起始行 + i,
-    属性: [],
-    事件: [],
-    子块: [],
-    备注: []
-  };
-  i++;
-  while (i < 行数组.length) {
-    const 原始 = 行数组[i];
-    const trim = 去首尾空白(原始);
-    const 行号 = 起始行 + i;
-    if (trim === '') { i++; continue; }
-    if (是块结束行(trim)) { i++; break; }
-    if (是块开始行(trim)) {
-      const 子 = 解析一个块(行数组, i, 起始行);
-      块.子块.push(子.块);
-      i = 子.下一行;
-      continue;
-    }
-    const 事件 = 解析事件行(trim, 行号, 块名);
-    if (事件) { 块.事件.push(事件); i++; continue; }
-    const 属性 = 解析属性行(trim, 行号);
-    if (属性) { 块.属性.push(属性); i++; continue; }
-    // 无法识别的行不报错，留作备注（避免用户随手写的说明导致整段失败）
-    块.备注.push({ 文本: trim, 行: 行号 });
-    i++;
-  }
-  return { 块, 下一行: i };
-}
-
-/**
- * 解析 #lnye 块括号内的原文 → 界面描述（纯数据）。
- */
-function 解析界面块(内容, 起始行) {
-  const 行数组 = String(内容).split('\n');
-  const 根 = [];
-  let i = 0;
-  while (i < 行数组.length) {
-    const trim = 去首尾空白(行数组[i]);
-    if (trim === '') { i++; continue; }
-    if (是块开始行(trim)) {
-      const r = 解析一个块(行数组, i, 起始行);
-      根.push(r.块);
-      i = r.下一行;
-      continue;
-    }
-    // 外层括号里、块之外的杂散行：跳过（理论上不该有）
-    i++;
-  }
-  const 事件 = 收集事件(根);
-  return { 类型: '界面程序', 行: 起始行, 根, 事件 };
 }
 
 function 收集事件(块列表, 出) {
   出 = 出 || [];
   for (const 块 of 块列表) {
-    for (const e of 块.事件) 出.push(e);
-    if (块.子块 && 块.子块.length) 收集事件(块.子块, 出);
+    for (const e of (块.事件 || [])) 出.push(e);
+    const 子 = 块.子块 || 块.子 || [];
+    if (子 && 子.length) 收集事件(子, 出);
   }
   return 出;
 }
 
+function 校验事件目标(根, 事件们) {
+  if (!事件们.length) return;
+  const 名集 = new Set();
+  (function 收(列表) {
+    for (const b of 列表 || []) {
+      if (b.名) 名集.add(b.名);
+      if (b.子块 && b.子块.length) 收(b.子块);
+    }
+  })(根);
+  for (const e of 事件们) {
+    if (!名集.has(e.元素)) {
+      const 行 = e.行 > 0 ? e.行 : (根[0] && 根[0].行) || 1;
+      throw 建语法错误('第 ' + 行 + ' 行：事件「' + e.事件 + '」绑定的标识「' + e.元素 + '」不存在\n修复建议：事件只能按 标识 绑定，先写 <块 标识="' + e.元素 + '">…</块>', 行);
+    }
+  }
+}
+
+/* ============================ 五、中文 HTML 规范字符级解析 ============================ */
+
+class 中文HTML解析器 {
+  constructor(内容, 起始行) {
+    this.内容 = String(内容 == null ? '' : 内容);
+    this.起始行 = 起始行 || 1;
+    this.pos = 0;
+    this.line = this.起始行;
+    this.根 = [];
+    this.事件 = [];
+    this.样式表 = [];
+    this.后端语句 = [];
+    this.标识集 = new Set();
+  }
+
+  错(信息, 提示, at, atLine) {
+    const 位置 = at == null ? this.pos : at;
+    const 行 = atLine == null ? this.line : atLine;
+    let k = 位置 - 1;
+    while (k >= 0 && this.内容[k] !== '\n') k--;
+    const 列 = Math.max(1, 位置 - k);
+    const 尾巴 = 提示 ? '\n修复建议：' + 提示 : '';
+    const e = new Error('第 ' + 行 + ' 行第 ' + 列 + ' 列：' + 信息 + 尾巴);
+    e.name = '语法错误';
+    e.行 = 行;
+    throw e;
+  }
+
+  eof() { return this.pos >= this.内容.length; }
+  peek() { return this.eof() ? '\0' : this.内容[this.pos]; }
+  starts(s) { return this.内容.startsWith(s, this.pos); }
+  advance() { const c = this.内容[this.pos++]; if (c === '\n') this.line++; return c; }
+  skipInline() { while (!this.eof() && (this.peek() === ' ' || this.peek() === '\t' || this.peek() === '\r')) this.pos++; }
+  skipBlank() { while (!this.eof() && 是空白(this.peek())) this.advance(); }
+  readName() {
+    const begin = this.pos;
+    while (!this.eof() && 是标识字符(this.peek())) this.pos++;
+    return this.内容.slice(begin, this.pos);
+  }
+  backendAt(index) {
+    if (index >= this.内容.length || this.内容[index] !== '{') return false;
+    let j = index + 1;
+    while (j < this.内容.length && (this.内容[j] === ' ' || this.内容[j] === '\t' || this.内容[j] === '\r')) j++;
+    return this.内容.startsWith('后端', j);
+  }
+  读注释() {
+    this.skipInline();
+    if (this.starts('<!--')) {
+      this.pos += 4;
+      const begin = this.pos;
+      while (!this.eof() && !this.starts('-->')) this.advance();
+      const 文本 = 去首尾空白(this.内容.slice(begin, this.pos));
+      if (!this.eof()) this.pos += 3;
+      this.skipBlank();
+      return 文本;
+    }
+    if (this.starts('//')) {
+      const begin = this.pos;
+      while (!this.eof() && this.peek() !== '\n') this.advance();
+      const 文本 = 去首尾空白(this.内容.slice(begin, this.pos));
+      this.skipBlank();
+      return 文本;
+    }
+    return null;
+  }
+
+  parse() {
+    this.skipBlank();
+    while (!this.eof()) {
+      if (this.读注释() != null) continue;
+      if (this.starts('</')) this.错('多余的结束标签，找不到对应的开始标签', '检查标签有没有多写 </…>');
+      if (this.peek() === '<') {
+        // <样式>…</样式> 是中文 CSS 外观块，单独解析
+        const 预览 = this.内容.slice(this.pos, this.pos + 8);
+        if (/^<\s*样式\s*(\/?>|[>])/.test(预览)) {
+          this.parse样式();
+        } else {
+          const 块 = this.parse标签();
+          if (块.标签 !== 'html' && 块.标签 !== 'body') {
+            this.错('根层只能放 <页面>…</页面>', '把 <' + 块.标签名 + '> 放进 <页面 标识="根">…</页面> 里', this.pos, 块.行);
+          }
+          this.根.push(块);
+        }
+      } else if (this.backendAt(this.pos)) {
+        this.parse后端();
+      } else if (this.peek() === '“' || this.peek() === '"' || this.peek() === '‘' || this.peek() === "'") {
+        this.错('旧语法已废弃：引号块 “名字 … ” 不再支持', '改成 <块 标识="名字">…</块>');
+      } else {
+        this.错('根块里只能写 <页面>…</页面>、<样式>…</样式> 或 {后端 … }', '界面内容放进 <页面>，外观写进 <样式>，事件写 {后端 点击“标识”时调用=函数名 }');
+      }
+      this.skipBlank();
+    }
+    if (!this.根.length) this.错('界面块是空的', '至少写一个 <页面>…</页面>');
+    校验事件目标(this.根, this.事件);
+    填充样式(this.样式表, this.根);
+    return { 类型: '界面程序', 行: this.起始行, 根: this.根, 事件: this.事件, 样式表: this.样式表, 后端语句: this.后端语句, 语法: 'html' };
+  }
+
+  /* 解析 <样式> 块：选择器 .类 / #标识 / 标签名；每行一条 属性: 值; */
+  parse样式() {
+    const 开位置 = this.pos;
+    const 开行 = this.line;
+    this.advance(); // <
+    this.skipInline();
+    this.readName(); // 样式
+    this.skipInline();
+    let 自闭合 = false;
+    if (this.starts('/>')) { this.pos += 2; 自闭合 = true; }
+    else if (this.peek() === '>') this.advance();
+    else this.错('<样式> 标签写法不正确', '写成 <样式> … </样式>', 开位置, 开行);
+    if (自闭合) return;
+    while (true) {
+      this.skipBlank();
+      if (this.eof()) this.错('<样式> 块没有闭合（缺少 </样式>）', '补上 </样式>', 开位置, 开行);
+      if (this.starts('</')) {
+        const 闭位置 = this.pos;
+        this.pos += 2; this.skipInline();
+        const 闭名 = this.readName(); this.skipInline();
+        if (this.eof() || this.peek() !== '>') this.错('结束标签 </' + 闭名 + '> 缺少 >', '写成 </样式>', 闭位置, this.line);
+        this.advance();
+        if (闭名 !== '样式') this.错('<样式> 块和结束标签 </' + 闭名 + '> 对不上', '结束标签写成 </样式>', 闭位置, this.line);
+        return;
+      }
+      if (this.读注释() != null) continue;
+      // 选择器
+      const 选位置 = this.pos;
+      let 类型2 = '标签', 名字 = '';
+      const c = this.peek();
+      if (c === '.') { this.advance(); 类型2 = '类'; 名字 = this.readName(); }
+      else if (c === '#') { this.advance(); 类型2 = '标识'; 名字 = this.readName(); }
+      else { 名字 = this.readName(); }
+      if (!名字) this.错('样式选择器不能为空', '写法：.类名 { 宽: 300px; }、#标识 { … } 或 标签名 { … }', 选位置, this.line);
+      if (类型2 === '标签' && !标签别名[名字]) {
+        this.错('样式选择器「' + 名字 + '」不是固定标签名', '标签选择器只能用固定标签：页面/块/行内/文字/段落/标题1~6/图片/按钮/…；类用 .类名，标识用 #标识', 选位置, this.line);
+      }
+      this.skipInline();
+      if (this.peek() !== '{') this.错('样式规则「' + (类型2 === '类' ? '.' : 类型2 === '标识' ? '#' : '') + 名字 + '」后面缺少 {', '写法：' + (类型2 === '类' ? '.' : 类型2 === '标识' ? '#' : '') + 名字 + ' { 宽: 300px; }', 选位置, this.line);
+      this.advance(); // {
+      const 规则 = {};
+      while (true) {
+        this.skipBlank();
+        if (this.eof()) this.错('样式规则「' + 名字 + '」没有闭合（缺少 }）', '补上 }', 选位置, this.line);
+        if (this.peek() === '}') { this.advance(); break; }
+        if (this.读注释() != null) continue;
+        const 键位置 = this.pos;
+        const 键行 = this.line;
+        const 键 = this.readName();
+        if (!键) this.错('样式属性名不能为空', '每行一条：属性: 值;', 键位置, 键行);
+        if (!样式属性.has(键)) {
+          if (键 === '颜色') this.错('样式属性「颜色」有歧义，已废弃', '文字颜色写 文字色: 白;，盒子背景写 背景色: #102824;', 键位置, 键行);
+          this.错('未知样式属性「' + 键 + '」', '可用：宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/字间距/横向缩放/数字等宽/位置/上/右/下/左/对齐/竖对齐/背景大小/背景重复/背景位置/显示/排列/外边距/内边距/透明度/层级', 键位置, 键行);
+        }
+        this.skipInline();
+        if (this.peek() !== ':') this.错('样式属性「' + 键 + '」后面缺少 :', '写成 ' + 键 + ': 值;', 键位置, 键行);
+        this.advance();
+        this.skipInline();
+        const 值起 = this.pos;
+        while (!this.eof() && this.peek() !== ';' && this.peek() !== '\n' && this.peek() !== '}') this.advance();
+        const 值 = 去首尾空白(this.内容.slice(值起, this.pos));
+        if (!值) this.错('样式属性「' + 键 + '」缺少值', '写成 ' + 键 + ': 值;', 键位置, 键行);
+        if (this.peek() === ';') this.advance();
+        规则[键] = { 值, 行: 键行 };
+      }
+      this.样式表.push({ 类型: '样式规则', 选择器: (类型2 === '类' ? '.' : 类型2 === '标识' ? '#' : '') + 名字, 类型2, 名字, 规则, 行: 开行 });
+    }
+  }
+
+  parse标签() {
+    const 开行 = this.line;
+    const 开位置 = this.pos;
+    this.advance(); // <
+    this.skipInline();
+    const 标签名 = this.readName();
+    if (!标签名) this.错('标签名不能为空', '写成 <块 …>', 开位置, 开行);
+    const 标签 = 标签别名[标签名];
+    if (!标签) {
+      this.错('未知标签「' + 标签名 + '」',
+        '只能用固定标签：页面/块/行内/段落/标题1~6/图片/按钮/输入框/文本域/表单/链接/列表/列表项/表格/表行/单元格/头部/页脚/导航/主体/区域/文章/侧栏/换行/分割线；' +
+        '要给节点起名字请写 标识="' + 标签名 + '"，例如 <块 标识="' + 标签名 + '">…</块>', 开位置, 开行);
+    }
+    const 块 = {
+      类型: '块', 名: '', 标签: 标签, 标签名: 标签名, 行: 开行, 类: '',
+      属性: [], 事件: [], 子块: [], 备注: [], 文字: ''
+    };
+    let 自闭合 = false;
+    while (true) {
+      this.skipBlank();
+      if (this.eof()) this.错('标签 <' + 标签名 + '> 没有闭合（缺少 </' + 标签名 + '>）', '补上 </' + 标签名 + '>；自闭合标签写成 <' + 标签名 + ' … />', 开位置, 开行);
+      if (this.starts('/>')) { this.pos += 2; 自闭合 = true; break; }
+      if (this.peek() === '>') { this.advance(); break; }
+      if (this.peek() === '<') this.错('标签 <' + 标签名 + '> 里不能再直接写 <', '属性之间用空格分隔，例如 <块 标识="面板" 宽="300px">');
+      const 键位置 = this.pos;
+      const 键行 = this.line;
+      const 键 = this.readName();
+      if (!键) {
+        if (this.peek() === '“' || this.peek() === '"' || this.peek() === '‘' || this.peek() === "'") {
+          this.错('旧语法已废弃：标签里不能套引号块', '改成嵌套 <块 标识="名字">…</块>');
+        }
+        this.错('这里应该是属性名或标签结束符 >', '属性写成 名字="值"', 键位置, 键行);
+      }
+      if (键 === '颜色') {
+        this.错('属性「颜色」有歧义，已废弃', '文字颜色写 文字色="白"，盒子背景写 背景色="#102824"，外观属性请写进 <样式> 块', 键位置, 键行);
+      }
+      if (样式属性.has(键)) {
+        this.错('「' + 键 + '」是外观属性，禁止写进结构标签',
+          '把外观写进 <样式> 块：.类名 { ' + 键 + ': 值; }；结构标签只留 标识/类/源/替代文字/占位/值/类型/链接/禁用/提示/点击', 键位置, 键行);
+      }
+      if (!结构属性.has(键) && !事件属性.has(键)) {
+        this.错('未知属性「' + 键 + '」',
+          '结构属性：标识/类/源/替代文字/占位/值/类型/链接/禁用/提示；事件属性：点击/双击/长按/上滑/下滑/左滑/右滑/滑动；外观属性全部写进 <样式> 块',
+          键位置, 键行);
+      }
+      this.skipInline();
+      if (this.eof() || this.peek() !== '=') {
+        if (this.peek() === '：') this.错('属性「' + 键 + '」后面不能用中文冒号', '写成 ' + 键 + '="值"', 键位置, 键行);
+        this.错('属性「' + 键 + '」后面缺少 =', '写成 ' + 键 + '="值"', 键位置, 键行);
+      }
+      this.advance();
+      this.skipInline();
+      if (this.eof() || this.peek() !== '"') {
+        this.错('属性「' + 键 + '」的值缺少英文双引号',
+          '属性值必须用英文双引号，例如 ' + 键 + '="值"；旧写法 ' + 键 + '=值; 已废弃', 键位置, 键行);
+      }
+      this.advance();
+      const 值起 = this.pos;
+      while (!this.eof() && this.peek() !== '"') {
+        if (this.peek() === '\n') this.错('属性「' + 键 + '」的双引号没有闭合', '同一行写完 ' + 键 + '="值"', 键位置, 键行);
+        this.advance();
+      }
+      if (this.eof()) this.错('属性「' + 键 + '」的双引号没有闭合', '补上结尾的 "', 键位置, 键行);
+      const 值 = this.内容.slice(值起, this.pos);
+      this.advance(); // 收尾引号
+      if (键 === '标识') {
+        const v = 值.trim();
+        if (!v) this.错('标识不能为空', '标识="面板"', 键位置, 键行);
+        if (this.标识集.has(v)) this.错('标识「' + v + '」重复了', '同一个界面里标识必须唯一', 键位置, 键行);
+        this.标识集.add(v);
+        块.名 = v;
+      } else if (事件属性.has(键)) {
+        const 目标 = 值.trim();
+        let 占位 = false;
+        let 调用名 = '';
+        if (目标 === '' || /^\*+$/.test(目标)) 占位 = true;
+        else {
+          const 干净 = 目标.replace(/^[“"‘']+|[”"’']+$/g, '');
+          const 简 = /^([\p{L}_][\p{L}\p{N}_]*)\s*(?:\(\s*\))?$/u.exec(干净);
+          if (!简) this.错('事件「' + 键 + '」只支持函数名或函数名()', '例如 点击="开关手电筒"；带参数的事件暂不支持', 键位置, 键行);
+          调用名 = 简[1];
+        }
+        块.事件.push({ 类型: '事件', 事件: 键, 元素: '', 调用名, 占位, 块名: '', 行: 键行 });
+      } else {
+        if (键 === '类') 块.类 = 去首尾空白(值);
+        块.属性.push({ 类型: '属性', 键, 值, 行: 键行 });
+      }
+    }
+    if (!自闭合) this.parse子节点(块, 标签名, 开位置, 开行);
+    // 兜底：标签里的文字整段长得像「属性=值;」时，按旧写法报错（不静默当文字渲染）
+    if (块.文字 && /^[\p{L}_][\p{L}\p{N}_]*\s*=\s*[^\n=]+;?$/u.test(块.文字.trim())) {
+      this.错('旧语法已废弃：标签里不能写「属性=值;」',
+        '属性写进开始标签：<块 标识="面板" 宽="300px">；文字直接写在标签之间，例如 <标题1>08:08</标题1>', 开位置, 开行);
+    }
+    if (!块.名) 块.名 = 标签名;
+    for (const e of 块.事件) {
+      if (e.占位 && !调用名占位允许()) { /* 占位不校验函数名 */ }
+      e.元素 = 块.名;
+      this.事件.push(e);
+    }
+    return 块;
+  }
+
+  parse子节点(父块, 标签名, 开位置, 开行) {
+    const 文本 = [];
+    while (true) {
+      if (this.eof()) this.错('标签 <' + 标签名 + '> 没有闭合（缺少 </' + 标签名 + '>）', '补上 </' + 标签名 + '>', 开位置, 开行);
+      this.skipInline();
+      if (this.starts('</')) {
+        const 闭行 = this.line;
+        const 闭位置 = this.pos;
+        this.pos += 2;
+        this.skipInline();
+        const 闭名 = this.readName();
+        this.skipInline();
+        if (this.eof() || this.peek() !== '>') this.错('结束标签 </' + 闭名 + '> 缺少 >', '写成 </' + 闭名 + '>', 闭位置, 闭行);
+        this.advance();
+        if (闭名 !== 标签名) {
+          this.错('开始标签 <' + 标签名 + '>（第 ' + 开行 + ' 行）和结束标签 </' + 闭名 + '> 对不上', '结束标签要和开始标签同名：</' + 标签名 + '>', 闭位置, 闭行);
+        }
+        break;
+      }
+      const 注释 = this.读注释();
+      if (注释 != null) { 父块.备注.push({ 文本: 注释, 行: this.line }); continue; }
+      if (this.peek() === '<') { 父块.子块.push(this.parse标签()); continue; }
+      if (this.peek() === '{') this.错('{后端 … } 只能放在 #lnye 根块里', '事件统一写到界面块末尾的 {后端 点击“标识”时调用=函数名 }');
+      const 起 = this.pos;
+      while (!this.eof() && this.peek() !== '<' && this.peek() !== '\n') this.advance();
+      const 段 = 去首尾空白(this.内容.slice(起, this.pos));
+      if (段) {
+        if (/^[\p{L}_][\p{L}\p{N}_]*\s*=/.test(段)) {
+          this.错('旧语法已废弃：标签里不能写「属性=值;」', '属性写进开始标签：<块 标识="面板" 宽="300px">；文字直接写在标签之间，例如 <标题1>08:08</标题1>', 起, this.line);
+        }
+        文本.push(段);
+      }
+      if (!this.eof() && this.peek() === '\n') this.advance();
+    }
+    const 全文 = 去首尾空白(文本.join(' '));
+    if (全文) {
+      父块.文字 = 全文;
+      父块.属性.push({ 类型: '属性', 键: '文字', 值: 全文, 行: 父块.行 });
+    }
+  }
+
+  parse后端() {
+    const 后端行 = this.line;
+    this.advance(); // {
+    this.skipInline();
+    this.advance(); this.advance(); // 后端
+    while (true) {
+      this.skipBlank();
+      if (this.读注释() != null) continue;
+      if (this.eof()) this.错('{后端 … } 没有闭合（缺少 }）', '补上 }', this.pos, 后端行);
+      if (this.peek() === '}') { this.advance(); return; }
+      if (this.peek() === ';') { this.advance(); continue; }
+      const 事件行 = this.line;
+      const begin = this.pos;
+      let 引号 = null;
+      let 括号深 = 0;
+      let 花括号深 = 0;
+      while (!this.eof()) {
+        const c = this.peek();
+        if (引号) {
+          if ((引号 === '"' || 引号 === "'") && c === '\\') { this.advance(); if (!this.eof()) this.advance(); continue; }
+          this.advance();
+          if (c === 配对引号[引号]) 引号 = null;
+          continue;
+        }
+        if (左引号.has(c)) { 引号 = c; this.advance(); continue; }
+        if (c === '(' || c === '（') { 括号深++; this.advance(); continue; }
+        if (c === ')' || c === '）') { if (括号深 > 0) 括号深--; this.advance(); continue; }
+        if (c === '{') { 花括号深++; this.advance(); continue; }
+        if (c === '}') {
+          if (花括号深 > 0) { 花括号深--; this.advance(); continue; }
+          break;
+        }
+        if (括号深 === 0 && 花括号深 === 0 && (c === '\n' || c === ';' || c === '}')) break;
+        this.advance();
+      }
+      const 语句 = 去首尾空白(this.内容.slice(begin, this.pos));
+      if (!语句) continue;
+      const ev = 解析事件行(语句, 事件行, '');
+      if (ev) this.事件.push(ev);
+      else this.后端语句.push({ 语句, 行: 事件行 });
+      if (!this.eof() && this.peek() === ';') this.advance();
+    }
+  }
+}
+
+function 调用名占位允许() { return true; }
+
+/* 容错：外部直接把整段 #lnye{ … } 递进来时只取花括号里的内容 */
+function 去外壳(src) {
+  const t = String(src == null ? '' : src).replace(/^\s+/, '');
+  if (!t.startsWith('#lnye')) return String(src == null ? '' : src);
+  const 开 = t.indexOf('{');
+  if (开 < 0) return t;
+  let 深 = 0, 引号 = null;
+  for (let i = 开; i < t.length; i++) {
+    const c = t[i];
+    if (引号) { if (c === 配对引号[引号]) 引号 = null; continue; }
+    if (左引号.has(c)) { 引号 = c; continue; }
+    if (c === '{') 深++;
+    else if (c === '}') { 深--; if (深 === 0) return t.slice(开 + 1, i); }
+  }
+  return t.slice(开 + 1);
+}
+
+/* ============================ 六、统一入口 ============================ */
+
+function 解析界面块(内容, 起始行) {
+  const 正文 = 去外壳(内容);
+  const 头 = 正文.replace(/^\s+/, '');
+  if (头.startsWith('“') || 头.startsWith('"') || 头.startsWith('‘') || 头.startsWith("'")) {
+    throw 旧语法错误('引号块 “名字 … ” 不再支持', 起始行);
+  }
+  if (头 && !头.startsWith('<') && !头.startsWith('{')) {
+    throw 旧语法错误('无标签的属性块不再支持', 起始行);
+  }
+  return new 中文HTML解析器(正文, 起始行).parse();
+}
+
 function 查找块(块列表, 名) {
-  for (const 块 of 块列表) {
+  for (const 块 of 块列表 || []) {
     if (块.名 === 名) return 块;
-    // 运行时 VM 表字段为「子」，解析期纯数据字段为「子块」，两者都兼容
     const 子 = 块.子 || 块.子块;
     if (子 && 子.length) {
       const found = 查找块(子, 名);
@@ -1036,7 +1385,7 @@ function 查找块(块列表, 名) {
   return null;
 }
 
-/* ============================ 三、描述 → 语法 AST（复用现有表/数组/调用编译） ============================ */
+/* ============================ 五、描述 → 语法 AST ============================ */
 
 function 文本AST(v, 行) { return { 类型: '文本', 值: String(v), 行 }; }
 function 空AST(行) { return { 类型: '空', 行 }; }
@@ -1056,32 +1405,29 @@ function 事件转AST(e) {
     ['元素', 文本AST(e.元素, 行)],
     ['调用名', 文本AST(e.调用名 || '', 行)],
     ['占位', 布尔AST(e.占位, 行)],
-    // 占位 → 空；否则 → 函数名标识符（编译器会查全局函数，不存在直接编译报错）
     ['调用', e.占位 ? 空AST(行) : 标识符AST(e.调用名, 行)]
   ], 行);
 }
 
 function 块转AST(块) {
   const 行 = 块.行;
-  const 属性键值 = 块.属性.map(p => [p.键, 文本AST(p.值, p.行)]);
+  const 属性键值 = (块.属性 || []).map(p => [p.键, 文本AST(p.值, p.行)]);
   return 表AST([
     ['名', 文本AST(块.名, 行)],
+    ['标签', 文本AST(块.标签 || 'div', 行)],
+    ['备注', 文本AST(((块.备注 || [])[0] || {}).文本 || '', 行)],
     ['属性', 表AST(属性键值, 行)],
-    ['子', 数组AST(块.子块.map(块转AST), 行)],
-    ['事件', 数组AST(块.事件.map(事件转AST), 行)]
+    ['子', 数组AST((块.子块 || []).map(块转AST), 行)],
+    ['事件', 数组AST((块.事件 || []).map(事件转AST), 行)]
   ], 行);
 }
 
-/**
- * 界面描述 → 一条表达式语句 AST：注册界面({...})
- * 语法分析器在遇到「界面块」token 时调用。
- */
 function 描述转语句AST(描述) {
   const 行 = 描述.行;
   const 界面表 = 表AST([
     ['类型', 文本AST('界面', 行)],
-    ['根', 数组AST(描述.根.map(块转AST), 行)],
-    ['事件', 数组AST(描述.事件.map(事件转AST), 行)]
+    ['根', 数组AST((描述.根 || []).map(块转AST), 行)],
+    ['事件', 数组AST((描述.事件 || []).map(事件转AST), 行)]
   ], 行);
   return {
     类型: '表达式语句',
@@ -1095,94 +1441,454 @@ function 描述转语句AST(描述) {
   };
 }
 
-/* ============================ 四、运行时：可序列化 / HTML 预览 ============================ */
+/* ============================ 六、运行时：可序列化 / HTML 预览 ============================ */
 
-// 把 VM 里的界面表（普通对象/数组/函数）转成可 JSON 序列化的纯数据
 function 可序列化(v) {
   if (v === null || v === undefined) return null;
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
   if (typeof v === 'function') return { __函数__: v.名字 || '<内置函数>' };
-  if (v && v.__玲函数__ !== undefined) {
-    // 语言函数对象本身不带名字，调用名在事件表的「调用名」字段；这里给占位
-    return { __玲函数__: v.__玲函数__ };
-  }
+  if (v && v.__玲函数__ !== undefined) return { __玲函数__: v.__玲函数__ };
   if (Array.isArray(v)) return v.map(可序列化);
   if (typeof v === 'object') {
     const o = {};
     for (const k of Object.keys(v)) {
-      if (k === '调用' && v[k] && v[k].__玲函数__ !== undefined) {
-        // 事件的函数引用：优先用同表的 调用名
-        o[k] = v.调用名 || ('<函数#' + v[k].__玲函数__ + '>');
-      } else {
-        o[k] = 可序列化(v[k]);
-      }
+      if (k === '调用' && v[k] && v[k].__玲函数__ !== undefined) o[k] = v.调用名 || ('<函数#' + v[k].__玲函数__ + '>');
+      else o[k] = 可序列化(v[k]);
     }
     return o;
   }
   return String(v);
 }
 
-function 导出JSON(界面表) {
-  return JSON.stringify(可序列化(界面表), null, 2);
-}
+function 导出JSON(界面表) { return JSON.stringify(可序列化(界面表), null, 2); }
 
-// 中文属性 → CSS（精简映射，覆盖常用界面属性；未命中的放进 data-* 不污染样式）
+const 色名表 = {
+  '白': '#FFFFFF',
+  '白色': '#FFFFFF',
+  '纯白': '#FFFFFF',
+  '雪白': '#FFFAFA',
+  '象牙白': '#FFFFF0',
+  '米白': '#FAF8EF',
+  '乳白': '#FFFDD0',
+  '奶油色': '#FFFDD0',
+  '灰白': '#E0E0E0',
+  '银': '#C0C0C0',
+  '银色': '#C0C0C0',
+  '银灰': '#C0C0C0',
+  '浅灰': '#D3D3D3',
+  '淡灰': '#D3D3D3',
+  '灰': '#9E9E9E',
+  '灰色': '#9E9E9E',
+  '中灰': '#808080',
+  '深灰': '#616161',
+  '暗灰': '#616161',
+  '铅灰': '#757575',
+  '炭灰': '#424242',
+  '炭黑': '#212121',
+  '墨黑': '#1A1A1A',
+  '墨色': '#1A1A1A',
+  '黑': '#121212',
+  '黑色': '#121212',
+  '纯黑': '#000000',
+  '红': '#E53935',
+  '红色': '#E53935',
+  '正红': '#E53935',
+  '大红': '#E53935',
+  '深红': '#B71C1C',
+  '暗红': '#8B0000',
+  '枣红': '#7B241C',
+  '酒红': '#8E1B3A',
+  '朱红': '#E34234',
+  '朱砂': '#D4380D',
+  '猩红': '#DC143C',
+  '浅红': '#EF9A9A',
+  '淡红': '#FFCDD2',
+  '粉红': '#FFC0CB',
+  '桃红': '#FF6F91',
+  '玫红': '#E91E63',
+  '玫瑰红': '#E91E63',
+  '珊瑚': '#FF7F50',
+  '珊瑚红': '#FF7F50',
+  '番茄红': '#FF6347',
+  '粉': '#F48FB1',
+  '粉色': '#F48FB1',
+  '浅粉': '#F8BBD0',
+  '淡粉': '#FCE4EC',
+  '桃粉': '#FFD1DC',
+  '橙': '#FB8C00',
+  '橙色': '#FB8C00',
+  '橘': '#FB8C00',
+  '橘色': '#FB8C00',
+  '橘黄': '#FFA726',
+  '深橙': '#E65100',
+  '浅橙': '#FFB74D',
+  '杏': '#FFE5B4',
+  '杏色': '#FFE5B4',
+  '黄': '#FDD835',
+  '黄色': '#FDD835',
+  '金黄': '#FFD700',
+  '金色': '#FFD700',
+  '金': '#FFD700',
+  '深黄': '#F9A825',
+  '浅黄': '#FFF59D',
+  '淡黄': '#FFF9C4',
+  '柠檬黄': '#FFF44F',
+  '香槟金': '#F7E7CE',
+  '香槟': '#F7E7CE',
+  '土黄': '#D2B48C',
+  '米色': '#F5DEB3',
+  '米黄': '#F5DEB3',
+  '绿': '#2E9E5B',
+  '绿色': '#2E9E5B',
+  '深绿': '#1B5E20',
+  '暗绿': '#006400',
+  '墨绿': '#0B3D2E',
+  '浅绿': '#A5D6A7',
+  '淡绿': '#C8E6C9',
+  '草绿': '#7CB342',
+  '翠绿': '#00C853',
+  '苹果绿': '#8BC34A',
+  '薄荷': '#98FF98',
+  '薄荷绿': '#98FF98',
+  '橄榄': '#808000',
+  '橄榄绿': '#808000',
+  '森林绿': '#228B22',
+  '青绿': '#20B2AA',
+  '松石绿': '#40E0D0',
+  '黄绿': '#CDDC39',
+  '荧光绿': '#39FF14',
+  '青': '#00BCD4',
+  '青色': '#00BCD4',
+  '深青': '#00838F',
+  '浅青': '#B2EBF2',
+  '蓝': '#1E88E5',
+  '蓝色': '#1E88E5',
+  '深蓝': '#1565C0',
+  '暗蓝': '#0D47A1',
+  '浅蓝': '#90CAF9',
+  '淡蓝': '#BBDEFB',
+  '天蓝': '#87CEEB',
+  '湖蓝': '#1CA9C9',
+  '宝蓝': '#4169E1',
+  '藏蓝': '#1A237E',
+  '藏青': '#1A237E',
+  '海军蓝': '#000080',
+  '靛蓝': '#3F51B5',
+  '孔雀蓝': '#005F73',
+  '蒂芙尼蓝': '#81D8D0',
+  '冰蓝': '#AFEEEE',
+  '牛仔蓝': '#1565C0',
+  '紫': '#8E24AA',
+  '紫色': '#8E24AA',
+  '深紫': '#4A148C',
+  '浅紫': '#CE93D8',
+  '淡紫': '#E6E6FA',
+  '紫罗兰': '#8A2BE2',
+  '葡萄紫': '#6A1B9A',
+  '紫红': '#C2185B',
+  '洋红': '#FF00FF',
+  '品红': '#FF00FF',
+  '藕荷': '#D7C4D7',
+  '藕荷色': '#D7C4D7',
+  '棕': '#795548',
+  '棕色': '#795548',
+  '褐色': '#795548',
+  '深棕': '#4E342E',
+  '浅棕': '#BCAAA4',
+  '咖啡': '#6F4E37',
+  '咖啡色': '#6F4E37',
+  '卡其': '#C3B091',
+  '卡其色': '#C3B091',
+  '驼色': '#C19A6B',
+  '巧克力': '#795548',
+  '巧克力色': '#795548',
+  '古铜': '#B87333',
+  '铜色': '#B87333',
+  '透明': '#00000000',
+  '无色': '#00000000',
+  'white': '#FFFFFF',
+  'snow': '#FFFAFA',
+  'ivory': '#FFFFF0',
+  'beige': '#F5F5DC',
+  'linen': '#FAF0E6',
+  'cornsilk': '#FFF8DC',
+  'wheat': '#F5DEB3',
+  'whitesmoke': '#F5F5F5',
+  'gainsboro': '#DCDCDC',
+  'lightgray': '#D3D3D3',
+  'lightgrey': '#D3D3D3',
+  'silver': '#C0C0C0',
+  'darkgray': '#A9A9A9',
+  'darkgrey': '#A9A9A9',
+  'gray': '#9E9E9E',
+  'grey': '#9E9E9E',
+  'dimgray': '#696969',
+  'slategray': '#708090',
+  'lightslategray': '#778899',
+  'darkslategray': '#2F4F4F',
+  'black': '#121212',
+  'dimgrey': '#696969',
+  'red': '#E53935',
+  'darkred': '#8B0000',
+  'crimson': '#DC143C',
+  'firebrick': '#B22222',
+  'indianred': '#CD5C5C',
+  'lightcoral': '#F08080',
+  'salmon': '#FA8072',
+  'darksalmon': '#E9967A',
+  'lightsalmon': '#FFA07A',
+  'tomato': '#FF6347',
+  'coral': '#FF7F50',
+  'rosybrown': '#BC8F8F',
+  'brown': '#795548',
+  'maroon': '#800000',
+  'sienna': '#A0522D',
+  'saddlebrown': '#8B4513',
+  'chocolate': '#D2691E',
+  'peru': '#CD853F',
+  'sandybrown': '#F4A460',
+  'burlywood': '#DEB887',
+  'tan': '#D2B48C',
+  'mistyrose': '#FFE4E1',
+  'pink': '#F48FB1',
+  'lightpink': '#FFB6C1',
+  'hotpink': '#FF69B4',
+  'deeppink': '#FF1493',
+  'palevioletred': '#DB7093',
+  'mediumvioletred': '#C71585',
+  'magenta': '#FF00FF',
+  'fuchsia': '#FF00FF',
+  'orange': '#FB8C00',
+  'darkorange': '#FF8C00',
+  'orangered': '#FF4500',
+  'gold': '#FFD700',
+  'yellow': '#FDD835',
+  'lightyellow': '#FFFFE0',
+  'lemonchiffon': '#FFFACD',
+  'khaki': '#F0E68C',
+  'darkkhaki': '#BDB76B',
+  'palegoldenrod': '#EEE8AA',
+  'moccasin': '#FFE4B5',
+  'goldenrod': '#DAA520',
+  'darkgoldenrod': '#B8860B',
+  'olive': '#808000',
+  'darkolivegreen': '#556B2F',
+  'olivedrab': '#6B8E23',
+  'green': '#2E9E5B',
+  'darkgreen': '#006400',
+  'lightgreen': '#90EE90',
+  'lime': '#00FF00',
+  'limegreen': '#32CD32',
+  'lawngreen': '#7CFC00',
+  'greenyellow': '#ADFF2F',
+  'palegreen': '#98FB98',
+  'lightseagreen': '#20B2AA',
+  'mediumseagreen': '#3CB371',
+  'seagreen': '#2E8B57',
+  'springgreen': '#00FF7F',
+  'mediumspringgreen': '#00FA9A',
+  'forestgreen': '#228B22',
+  'darkseagreen': '#8FBC8F',
+  'yellowgreen': '#9ACD32',
+  'chartreuse': '#7FFF00',
+  'aquamarine': '#7FFFD4',
+  'mediumaquamarine': '#66CDAA',
+  'teal': '#008080',
+  'turquoise': '#40E0D0',
+  'darkturquoise': '#00CED1',
+  'mediumturquoise': '#48D1CC',
+  'paleturquoise': '#AFEEEE',
+  'cadetblue': '#5F9EA0',
+  'steelblue': '#4682B4',
+  'powderblue': '#B0E0E6',
+  'lightblue': '#ADD8E6',
+  'skyblue': '#87CEEB',
+  'lightskyblue': '#87CEFA',
+  'deepskyblue': '#00BFFF',
+  'dodgerblue': '#1E90FF',
+  'cornflowerblue': '#6495ED',
+  'royalblue': '#4169E1',
+  'blue': '#1E88E5',
+  'mediumblue': '#0000CD',
+  'darkblue': '#00008B',
+  'navy': '#000080',
+  'midnightblue': '#191970',
+  'indigo': '#4B0082',
+  'slateblue': '#6A5ACD',
+  'darkslateblue': '#483D8B',
+  'mediumslateblue': '#7B68EE',
+  'lightsteelblue': '#B0C4DE',
+  'aliceblue': '#F0F8FF',
+  'cyan': '#00BCD4',
+  'aqua': '#00FFFF',
+  'lightcyan': '#E0FFFF',
+  'purple': '#8E24AA',
+  'violet': '#EE82EE',
+  'darkviolet': '#9400D3',
+  'blueviolet': '#8A2BE2',
+  'mediumpurple': '#9370DB',
+  'mediumorchid': '#BA55D3',
+  'orchid': '#DA70D6',
+  'plum': '#DDA0DD',
+  'thistle': '#D8BFD8',
+  'lavender': '#E6E6FA',
+  'lavenderblush': '#FFF0F5',
+  'darkorchid': '#9932CC',
+  'darkmagenta': '#8B008B',
+  'transparent': '#00000000'
+};;
+
 const 属性映射 = {
-  '宽': 'width', '宽度': 'width',
-  '高': 'height', '高度': 'height',
-  '最小宽': 'min-width', '最小宽度': 'min-width',
-  '最大宽': 'max-width', '最大宽度': 'max-width',
-  '最小高': 'min-height', '最小高度': 'min-height',
-  '最大高': 'max-height', '最大高度': 'max-height',
+  '宽': 'width', '宽度': 'width', '高': 'height', '高度': 'height',
+  '最小宽': 'min-width', '最小宽度': 'min-width', '最大宽': 'max-width', '最大宽度': 'max-width',
+  '最小高': 'min-height', '最小高度': 'min-height', '最大高': 'max-height', '最大高度': 'max-height',
   '圆角': 'border-radius', '圆角半径': 'border-radius',
-  '圆角左上': 'border-top-left-radius', '圆角右上': 'border-top-right-radius',
-  '圆角左下': 'border-bottom-left-radius', '圆角右下': 'border-bottom-right-radius',
+  '圆角左上': 'border-top-left-radius', '圆角右上': 'border-top-right-radius', '圆角左下': 'border-bottom-left-radius', '圆角右下': 'border-bottom-right-radius',
   '位置': 'position', '定位': 'position', '定位方式': 'position',
   '背景色': 'background-color', '背景': 'background', '背景颜色': 'background-color',
-  '背景图': 'background-image', '背景图片': 'background-image',
   '边框': 'border', '边框宽': 'border-width', '边框样式': 'border-style', '边框颜色': 'border-color',
-  '内边距': 'padding', '外边距': 'margin',
-  '字号': 'font-size', '字体大小': 'font-size',
-  '颜色': 'color', '文字颜色': 'color',
-  '文字': null, '内容': null, '文本': null, // 内容类，放到元素文本里
-  '显示': 'display', '透明度': 'opacity',
-  '对齐': 'text-align', '水平对齐': 'text-align',
-  '垂直对齐': 'align-items', '弹性方向': 'flex-direction',
-  '阴影': 'box-shadow', '字重': 'font-weight', '粗体': 'font-weight',
-  '斜体': 'font-style', '行高': 'line-height', '字间距': 'letter-spacing',
-  '溢出': 'overflow', '层级': 'z-index',
+  '内边距': 'padding', '外边距': 'margin', '字号': 'font-size', '字体大小': 'font-size',
+  '颜色': 'color', '文字颜色': 'color', '显示': 'display', '透明度': 'opacity',
+  '对齐': 'text-align', '水平对齐': 'text-align', '垂直对齐': 'align-items', '弹性方向': 'flex-direction',
+  '阴影': 'box-shadow', '字重': 'font-weight', '粗体': 'font-weight', '斜体': 'font-style',
+  '行高': 'line-height', '字间距': 'letter-spacing', '溢出': 'overflow', '层级': 'z-index',
+  '横向缩放': null, '数字等宽': null,
   '左': 'left', '右': 'right', '上': 'top', '下': 'bottom',
-  '宽高比': 'aspect-ratio', '对象适配': 'object-fit',
-  '最小宽度': 'min-width', '最大宽度': 'max-width'
+  '宽高比': 'aspect-ratio', '对象适配': 'object-fit', '图片缩放': null,
+  '文字色': 'color', '竖对齐': 'align-items', '排列': 'flex-direction',
+  '背景大小': 'background-size', '背景重复': 'background-repeat', '背景位置': 'background-position',
+  '背景图': null, '源': null, '链接': null, '替代文字': null, '占位': null, '值': null,
+  '类型': null, '提示': null, '禁用': null, '标识': null, '类': null, '样式': null
 };
 const 位置值 = { '相对': 'relative', '绝对': 'absolute', '固定': 'fixed', '静态': 'static', '粘性': 'sticky' };
-const 显示值 = { '隐藏': 'none', '显示': 'block', '块': 'block', '弹性': 'flex', '行内': 'inline' };
+const 显示值 = { '隐藏': 'none', '不显示': 'none', '显示': 'block', '块': 'block', '弹性': 'flex', '行内': 'inline' };
+const 字体值 = { '宋体': '"SimSun","Songti SC",serif', '黑体': '"SimHei","Heiti SC",sans-serif', '等宽': 'ui-monospace,Consolas,monospace', '手写': 'cursive', '系统': 'system-ui,sans-serif' };
 
-function 转义HTML(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function 转义HTML(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function 色值(v) { const s = String(v).trim(); return 色名表[s.toLowerCase()] || 色名表[s] || s; }
+function 透明度值(v) {
+  const s = String(v).trim();
+  if (s.endsWith('%')) return String(Math.max(0, Math.min(1, parseFloat(s) / 100)));
+  const n = Number(s);
+  if (!isFinite(n)) return '1';
+  return String(Math.max(0, Math.min(1, n > 1 ? n / 100 : n)));
+}
+function 边框值(v) {
+  return String(v).trim().split(/\s+/).map(x => 色名表[x.toLowerCase()] || x).join(' ');
 }
 
-function 块转HTML(块, 事件映射) {
-  const 样式 = [];
-  const data = [];
-  let 文本内容 = '';
-  const 属性 = 块.属性 || {};
-  for (const 键 of Object.keys(属性)) {
-    const 原值 = 属性[键];
-    const css = 属性映射[键];
-    if (键 === '文字' || 键 === '内容' || 键 === '文本') { 文本内容 = 原值; continue; }
-    if (css === null) { 文本内容 = 原值; continue; }
-    if (键 === '位置' || 键 === '定位') {
-      样式.push(css + ':' + (位置值[原值] || 原值));
-    } else if (键 === '显示') {
-      样式.push(css + ':' + (显示值[原值] || 原值));
-    } else if (css) {
-      样式.push(css + ':' + 原值);
-    } else {
-      data.push('data-' + 键 + '="' + 转义HTML(原值) + '"');
-    }
+const 标签默认字号 = { h1: 32, h2: 28, h3: 24, h4: 20, h5: 18, h6: 16 };
+
+/* 字重：中文别名 / 数字 / 英文都归一成 CSS font-weight */
+function 字重值(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '400';
+  if (/^(细|细体|轻|细黑)$/.test(s) || /^thin$/i.test(s)) return '300';
+  if (/^(极细|超细)$/.test(s)) return '200';
+  if (/^(粗|粗体|加粗|黑体加粗)$/.test(s) || /^bold$/i.test(s)) return '700';
+  if (/^(半粗|中黑|中等)$/.test(s) || /^semibold$/i.test(s)) return '600';
+  if (/^normal$/i.test(s) || /^(常规|正常)$/.test(s)) return '400';
+  if (/^\d{3}$/.test(s)) return String(Math.max(100, Math.min(900, parseInt(s, 10))));
+  return s;
+}
+
+/* 横向缩放系数：默认 1，必须 > 0 */
+function 缩放系数(v) {
+  const n = parseFloat(String(v == null ? '' : v));
+  if (!isFinite(n) || n <= 0) return '1';
+  return String(n);
+}
+
+function 拍平结构(块) {
+  const 表 = {};
+  if (Array.isArray(块.属性)) {
+    for (const 项 of 块.属性) if (项 && 项.键) 表[项.键] = 项.值;
+  } else if (块.属性 && typeof 块.属性 === 'object') {
+    Object.assign(表, 块.属性);
   }
-  // 事件标注：块内自带的事件 + 「后端」块里按 元素名 引用到本块的事件
+  return 表;
+}
+
+/* 按 标签选择器 → #标识 → .类 的顺序，把 <样式> 规则叠到一块上 */
+function 样式命中(规则表, 块, 结构) {
+  const 表 = {};
+  if (!规则表) return 表;
+  const 属 = 结构 || 拍平结构(块);
+  const 类表 = String(块.类 || 属['类'] || '').split(/\s+/).filter(Boolean);
+  const 合并 = (r) => { for (const k of Object.keys(r.规则 || {})) 表[k] = r.规则[k].值; };
+  const 本标签名 = 块.标签名 || 属['标签名'] || '';
+  for (const r of 规则表) if (r.类型2 === '标签' && 本标签名 && r.名字 === 本标签名) 合并(r);
+  if (块.名) for (const r of 规则表) if (r.类型2 === '标识' && r.名字 === 块.名) 合并(r);
+  for (const c of 类表) for (const r of 规则表) if (r.类型2 === '类' && r.名字 === c) 合并(r);
+  return 表;
+}
+
+/* 把 <样式> 解析出的样式叠到块上，供运行时 界面.取值/属性 读取 */
+function 填充样式(规则表, 块列表) {
+  for (const b of 块列表 || []) {
+    const 表 = 样式命中(规则表, b);
+    for (const k of Object.keys(表)) {
+      if (!Array.isArray(b.属性)) b.属性 = [];
+      const 已有 = b.属性.find(p => p.键 === k);
+      if (已有) 已有.值 = 表[k];
+      else b.属性.push({ 类型: '属性', 键: k, 值: 表[k], 行: 0 });
+    }
+    填充样式(规则表, b.子块);
+  }
+}
+
+function 块转HTML(块, 事件映射, 样式表) {
+  const 结构 = 拍平结构(块);
+  const 样式 = 样式命中(样式表, 块, 结构);
+  // 运行时注册过来的界面表已经把 <样式> 叠进了「属性」，这里补回来，避免生成 HTML 时丢外观
+  for (const k of Object.keys(结构)) if (样式属性.has(k) && 样式[k] === undefined) 样式[k] = 结构[k];
+  const 标签 = String(块.标签 || 'div').toLowerCase();
+  if (样式['显示'] === '隐藏' || 样式['显示'] === 'none') return '';
+
+  const css = [], data = [];
+  let 文本内容 = 块.文字 || 结构['文字'] || 结构['内容'] || 结构['文本'] || '';
+  const 图片 = 结构['源'] || '';
+  const 背景图 = 样式['背景图'] || '';
+  const 对齐值 = String(样式['对齐'] || '').trim();
+  const 盒对齐 = /中|center/i.test(对齐值) ? 'center' : /右|end/i.test(对齐值) ? 'flex-end' : /左|start/i.test(对齐值) ? 'flex-start' : 'center';
+
+  // 结构属性 → 原生标签属性
+  if (结构['链接']) data.push('href="' + 转义HTML(结构['链接']) + '"');
+  if (结构['替代文字']) data.push('alt="' + 转义HTML(结构['替代文字']) + '"');
+  if (结构['占位']) data.push('placeholder="' + 转义HTML(结构['占位']) + '"');
+  if (结构['值']) data.push('value="' + 转义HTML(结构['值']) + '"');
+  if (结构['类型']) data.push('type="' + 转义HTML(结构['类型']) + '"');
+  if (结构['禁用'] && /真|是|true/i.test(结构['禁用'])) data.push('disabled');
+
+  // 外观属性（来自 <样式> 块）→ CSS
+  for (const 键 of Object.keys(样式)) {
+    const 原值 = 样式[键];
+    if (键 === '背景图') continue;
+    if (键 === '排列') css.push('flex-direction:' + (/横|row/i.test(原值) ? 'row' : 'column'));
+    else if (键 === '位置') css.push('position:' + (位置值[原值] || 原值));
+    else if (键 === '显示') css.push('display:' + (显示值[原值] || 原值));
+    else if (键 === '透明度') css.push('opacity:' + 透明度值(原值));
+    else if (键 === '背景色' || 键 === '文字色') css.push(属性映射[键] + ':' + 色值(原值));
+    else if (键 === '字重') css.push('font-weight:' + 字重值(原值));
+    else if (键 === '字间距') css.push('letter-spacing:' + 原值);
+    else if (键 === '横向缩放') css.push('transform:scaleX(' + 缩放系数(原值) + ')', 'transform-origin:center top');
+    else if (键 === '数字等宽') css.push('font-variant-numeric:' + (/是|真|true|yes/i.test(原值) ? 'tabular-nums' : 'normal'));
+    else if (键 === '字体') css.push('font-family:' + (字体值[原值] || 原值));
+    else if (键 === '竖对齐') css.push('align-items:' + (/上|top/i.test(原值) ? 'flex-start' : /下|bottom/i.test(原值) ? 'flex-end' : 'center'));
+    else if (键 === '对齐') css.push('text-align:' + (/中|center/i.test(原值) ? 'center' : /右|end/i.test(原值) ? 'right' : /左|start/i.test(原值) ? 'left' : 原值));
+    else if (键 === '背景大小') css.push('background-size:' + (/覆盖|cover/i.test(原值) ? 'cover' : /含|contain/i.test(原值) ? 'contain' : 原值));
+    else if (键 === '背景重复') css.push('background-repeat:' + (/不|no/i.test(原值) ? 'no-repeat' : 'repeat'));
+    else if (键 === '背景位置') css.push('background-position:' + (/中|center/i.test(原值) ? 'center' : 原值));
+    else { const m = 属性映射[键]; if (m) css.push(m + ':' + 原值); }
+  }
+  if (对齐值) css.push('justify-content:' + 盒对齐);
+  if (!样式['字号'] && 标签默认字号[标签]) {
+    css.push('font-size:' + 标签默认字号[标签] + 'px', 'font-weight:700');
+  }
+  if (背景图) {
+    css.push('background-image:url("' + 转义HTML(背景图) + '")', 'background-position:center');
+    if (!样式['背景大小']) css.push('background-size:cover');
+  }
   const 本块事件 = [];
   if (Array.isArray(块.事件)) 本块事件.push.apply(本块事件, 块.事件);
   if (事件映射 && 事件映射[块.名]) 本块事件.push.apply(本块事件, 事件映射[块.名]);
@@ -1190,20 +1896,32 @@ function 块转HTML(块, 事件映射) {
     const 目标 = e.占位 ? '（未绑定）' : (e.调用名 || '');
     data.push('data-lnye-event="' + 转义HTML(e.事件 + ':' + e.元素 + '→' + 目标) + '"');
   }
-  const 子列表 = 块.子 || 块.子块 || [];
-  const 子 = 子列表.map(子块 => 块转HTML(子块, 事件映射)).join('\n');
+
   const 名 = 转义HTML(块.名 || '');
+  const 类名 = 转义HTML(块.类 || 结构['类'] || '');
+  const 类属性 = ' class="lnye-box' + (类名 ? ' ' + 类名 : '') + '"';
   const dataAttr = data.length ? ' ' + data.join(' ') : '';
-  return '<div class="lnye-box" data-name="' + 名 + '"' + dataAttr + ' style="' + 样式.join(';') + '">' +
-    (文本内容 ? '<span class="lnye-text">' + 转义HTML(文本内容) + '</span>' : '') +
-    (子 ? '\n' + 子 + '\n' : '') +
-    '</div>';
+  const 样式串 = css.length ? ' style="' + css.join(';') + '"' : '';
+
+  if (标签 === 'br') return '<br>';
+  if (标签 === 'hr') return '<hr class="lnye-hr' + (类名 ? ' ' + 类名 : '') + '"' + 样式串 + '>';
+  if (标签 === 'img') {
+    return '<div' + 类属性 + ' data-name="' + 名 + '"' + dataAttr + 样式串 + '>' +
+      '<img class="lnye-img" src="' + 转义HTML(图片) + '" alt="' + 转义HTML(结构['替代文字'] || '') + '" style="width:100%;height:100%;display:block;object-fit:cover">' +
+      '</div>';
+  }
+
+  const 子 = (块.子 || 块.子块 || []).map(子块 => 块转HTML(子块, 事件映射, 样式表)).join('\n');
+  let 内容 = '';
+  if (文本内容) 内容 += '<span class="lnye-text">' + 转义HTML(文本内容) + '</span>';
+  const 内层HTML = 内容 + (子 ? '\n' + 子 + '\n' : '');
+  const 原生标签 = /^(h[1-6]|p|span|button|li|td|a|ul|ol|table|tr|header|footer|nav|section|article|aside|form|textarea)$/.test(标签) ? 标签 : 'div';
+  return '<' + 原生标签 + 类属性 + ' data-name="' + 名 + '"' + dataAttr + 样式串 + '>' + 内层HTML + '</' + 原生标签 + '>';
 }
 
 function 生成HTML(界面表) {
   const 根 = 界面表.根 || [];
   const 事件 = 界面表.事件 || [];
-  // 「后端」块里的事件通过 元素 字段引用目标盒子；按元素名建映射，渲染时挂回对应盒子
   const 事件映射 = {};
   for (const e of 事件) {
     const key = e.元素 || '';
@@ -1214,40 +1932,38 @@ function 生成HTML(界面表) {
     '<li><b>' + 转义HTML(e.事件) + '</b> 「' + 转义HTML(e.元素) + '」 → ' +
     (e.占位 ? '<span class="unbound">****** 未绑定</span>' : '<code>' + 转义HTML(e.调用名) + '()</code>') +
     '</li>').join('');
-  const 盒子 = 根.map(块 => 块转HTML(块, 事件映射)).join('\n');
+  const 盒子 = 根.filter(b => b && b.名 !== '后端').map(块 => 块转HTML(块, 事件映射, 界面表.样式表 || [])).join('\n');
   return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-    '<title>LNYE 界面预览</title>\n<style>\n' +
+    '<title>LNYE Studio · 界面预览</title>\n<style>\n' +
     'body{margin:0;padding:24px;background:#f5f6f8;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#222;}\n' +
     'h1{font-size:18px;margin:0 0 12px;}\n' +
-    '.stage{position:relative;background:#fff;border:1px dashed #d0d4dc;border-radius:12px;padding:16px;min-height:200px;}\n' +
-    '.lnye-box{box-sizing:border-box;position:relative;}\n' +
+    '.stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;border:1px dashed #d0d4dc;border-radius:12px;padding:16px;min-height:200px;overflow:hidden;}\n' +
+    '.lnye-box{box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;}\n' +
     '.lnye-box[data-name]{outline:1px solid rgba(0,0,0,.06);}\n' +
     '.lnye-text{display:block;width:100%;height:100%;}\n' +
+    '.lnye-img{pointer-events:none;}\n' +
+    '.lnye-hr{border:none;border-top:1px solid #d0d4dc;margin:0;}\n' +
     '.panel{margin-top:16px;background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:12px 16px;}\n' +
     '.panel h2{font-size:14px;margin:0 0 8px;}\n' +
     '.panel ul{margin:0;padding-left:20px;font-size:13px;line-height:1.9;}\n' +
     '.unbound{color:#c0392b;}\n' +
     '#log{margin-top:8px;font-size:12px;color:#666;min-height:18px;}\n' +
     '</style></head>\n<body>\n' +
-    '<h1>LNYE 界面预览（#lnye 引号块）</h1>\n' +
+    '<h1>LNYE Studio · 界面预览（#lnye 中文 HTML 规范语法）</h1>\n' +
     '<div class="stage" id="stage">' + 盒子 + '</div>\n' +
     '<div class="panel"><h2>后端事件绑定（' + 事件.length + '）</h2><ul>' + (事件清单 || '<li>无</li>') + '</ul>' +
-    '<div id="log">点击带事件的盒子，这里会显示触发记录（浏览器预览，真实函数在玲语言虚拟机里执行）。</div></div>\n' +
-    '<script>\n' +
-    'document.querySelectorAll("[data-lnye-event]").forEach(function(el){\n' +
-    '  el.style.cursor="pointer";\n' +
-    '  el.addEventListener("click",function(){\n' +
-    '    var msg="触发："+el.getAttribute("data-lnye-event");\n' +
-    '    var log=document.getElementById("log");\n' +
-    '    log.textContent=msg;\n' +
-    '    console.log(msg);\n' +
-    '  });\n' +
-    '});\n' +
+    '<div id="log">点击或滑动带事件的盒子，这里会显示触发记录（浏览器预览，真实函数在玲语言虚拟机里执行）。</div></div>\n' +
+    '<script>\n(function(){\n  function show(msg){var log=document.getElementById("log");if(log)log.textContent=msg;console.log(msg);}\n  document.querySelectorAll("[data-lnye-event]").forEach(function(el){\n    el.style.cursor="pointer";\n    el.addEventListener("click",function(){\n      var raw=el.getAttribute("data-lnye-event")||"";\n      if(!/^(上滑|下滑|左滑|右滑|滑动):/.test(raw)) show("触发："+raw);\n    });\n    var sx=0,sy=0,swiping=false;\n    el.addEventListener("pointerdown",function(e){sx=e.clientX;sy=e.clientY;swiping=true;});\n    el.addEventListener("pointerup",function(e){\n      if(!swiping)return;swiping=false;\n      var dx=e.clientX-sx,dy=e.clientY-sy;\n      if(Math.max(Math.abs(dx),Math.abs(dy))<36)return;\n      var dir=Math.abs(dx)>Math.abs(dy)?(dx<0?"左滑":"右滑"):(dy<0?"上滑":"下滑");\n      var raw=el.getAttribute("data-lnye-event")||"";\n      var hit=raw.split("|").filter(function(part){return part.indexOf(dir+":")===0||part.indexOf("滑动:")===0;});\n      if(hit.length) show("触发："+hit[0]);\n    });\n    el.addEventListener("pointercancel",function(){swiping=false;});\n  });\n})();\n' +
     '<\/script>\n</body>\n</html>\n';
 }
 
 module.exports = {
+  标签别名,
+  属性名表,
+  结构属性,
+  样式属性,
+  事件属性,
   提取界面块,
   解析界面块,
   描述转语句AST,
@@ -1255,9 +1971,9 @@ module.exports = {
   收集事件,
   可序列化,
   导出JSON,
-  生成HTML
+  生成HTML,
+  色名表
 };
-
     },
     './src/词法分析': function (module, exports, require, __dirname, __filename) {
 'use strict';
@@ -1804,6 +2520,37 @@ module.exports = { 语法分析, 解析器, 语法错误 };
 /* 玲语言 · 字节码编译器：AST → 栈式虚拟机字节码（.lyc）。
    一个前端、一条字节码：运行时不经过任何其他语言源码，由内置虚拟机直接执行。 */
 
+
+/* ---------- 返回路径分析（v1.4.11 回灌） ---------- */
+function 有值返回(语句们) {
+  for (const 语 of 语句们 || []) {
+    if (语.类型 === '返回语句') { if (语.值) return true; continue; }
+    if (语.类型 === '如果语句') {
+      for (const 枝 of 语.分支) if (有值返回(枝.体)) return true;
+      if (语.否则体 && 有值返回(语.否则体)) return true;
+    } else if (语.类型 === '当语句') { if (有值返回(语.体)) return true; }
+    else if (语.类型 === '循环语句') { if (有值返回(语.体)) return true; }
+    else if (语.类型 === '遍历语句') { if (有值返回(语.体)) return true; }
+    else if (语.类型 === '尝试语句') { if (有值返回(语.体) || 有值返回(语.捕获体)) return true; }
+  }
+  return false;
+}
+
+function 一定返回(语句们) {
+  for (const 语 of 语句们 || []) {
+    if (语.类型 === '返回语句') return true;
+    if (语.类型 === '如果语句') {
+      const 全枝 = 语.分支.every(枝 => 一定返回(枝.体));
+      if (全枝 && 语.否则体 && 一定返回(语.否则体)) return true;
+    } else if (语.类型 === '尝试语句') {
+      if (一定返回(语.体) && 一定返回(语.捕获体)) return true;
+    } else if (语.类型 === '当语句') {
+      if (语.条件 && 语.条件.类型 === '布尔' && 语.条件.值 === true && 一定返回(语.体)) return true;
+    }
+  }
+  return false;
+}
+
 class 编译错误 extends Error {
   constructor(信息, 行) { super(信息); this.name = '编译错误'; this.行 = 行; }
 }
@@ -1966,6 +2713,9 @@ class 编译器 {
       顶.set(参, { 类型: '局部', 槽, 只读: false });
     }
     this.编译块(语.体);
+    if (有值返回(语.体) && !一定返回(语.体)) {
+      throw new 编译错误('第 ' + 语.行 + ' 行：函数「' + 语.名 + '」有分支可能不返回值（要么补上 返回 空，要么让每条路径都 返回）', 语.行);
+    }
     // 隐式返回空
     this.发('载入常量', this.加常量(null), 语.行);
     this.发('返回', undefined, 语.行);
@@ -2048,10 +2798,12 @@ class 编译器 {
         return;
       }
       case '循环语句': {
+        // 边界表达式在外层作用域求值，循环变量只活在循环自己的作用域内
+        this.编译表达式(语.起);
+        this.压作用域();
         const 变量项 = this.声明变量(语.变量, 行, false);
         const 限槽 = this.隐藏局部();
         const 步槽 = this.隐藏局部();
-        this.编译表达式(语.起);
         this.发(变量项.类型 === '全局' ? '存全局' : '存局部', 变量项.槽, 行);
         this.编译表达式(语.止);
         this.发('存局部', 限槽, 行);
@@ -2077,10 +2829,10 @@ class 编译器 {
         for (const p of 循环项.继续跳) this.补(p, 加步);
         for (const p of 循环项.跳出跳) this.补(p, 终);
         this.当前.循环栈.pop();
+        this.弹作用域();
         return;
       }
       case '遍历语句': {
-        const 变量项 = this.声明变量(语.变量, 行, false);
         const 列表槽 = this.隐藏局部();
         const 序槽 = this.隐藏局部();
         this.编译表达式(语.被遍历);
@@ -2088,6 +2840,8 @@ class 编译器 {
         this.发('存局部', 列表槽, 行);
         this.发('载入常量', this.加常量(0), 行);
         this.发('存局部', 序槽, 行);
+        this.压作用域();
+        const 变量项 = this.声明变量(语.变量, 行, false);
         const 判断 = this.这里();
         this.发('载入局部', 序槽, 行);
         this.发('载入局部', 列表槽, 行);
@@ -2112,6 +2866,7 @@ class 编译器 {
         for (const p of 循环项.继续跳) this.补(p, 加一);
         for (const p of 循环项.跳出跳) this.补(p, 终);
         this.当前.循环栈.pop();
+        this.弹作用域();
         return;
       }
       case '返回语句': {
@@ -2681,6 +3436,136 @@ function 随机整数(小, 大) {
 
 /* ---------------- 文本（按码点处理，中文/emoji 不会切坏） ---------------- */
 function 码点数组(s) { return Array.from(String(s)); }
+
+/* ---------------- 纯 JS 哈希（浏览器/Worker 无 Node crypto 也能同步算） ---------------- */
+function 字节化(v) {
+  if (是字节集(v)) {
+    const d = v.数据;
+    return d instanceof Uint8Array ? d : new Uint8Array(d);
+  }
+  return Buffer.from(String(v), 'utf8');
+}
+function 十六进制字节(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+  return out;
+}
+function 轮转左(x, n) { return ((x << n) | (x >>> (32 - n))) >>> 0; }
+function md5字节(input) {
+  const m = new Uint32Array([1732584193,4023233417,2562383102,271733878]);
+  const K = new Int32Array(64);
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const data = new Uint8Array(input);
+  const bitLen = data.length * 8;
+  const total = ((data.length + 9 + 63) >> 6) << 6;
+  const msg = new Uint8Array(total); msg.set(data); msg[data.length] = 128;
+  const dv = new DataView(msg.buffer);
+  dv.setUint32(total - 8, bitLen >>> 0, true);
+  dv.setUint32(total - 4, Math.floor(bitLen / 4294967296), true);
+  for (let off = 0; off < total; off += 64) {
+    const M = new Int32Array(16);
+    for (let i = 0; i < 16; i++) M[i] = dv.getInt32(off + i * 4, true);
+    let A = m[0] | 0, B = m[1] | 0, C = m[2] | 0, D = m[3] | 0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = (F + A + K[i] + M[g]) | 0;
+      A = D; D = C; C = B; B = (B + 轮转左(F >>> 0, S[i])) | 0;
+    }
+    m[0] = (m[0] + A) >>> 0; m[1] = (m[1] + B) >>> 0; m[2] = (m[2] + C) >>> 0; m[3] = (m[3] + D) >>> 0;
+  }
+  const out = new Uint8Array(16);
+  for (let i = 0; i < 4; i++) { out[i*4] = m[i] & 255; out[i*4+1] = (m[i]>>>8)&255; out[i*4+2] = (m[i]>>>16)&255; out[i*4+3] = (m[i]>>>24)&255; }
+  return out;
+}
+function sha1字节(input) {
+  const data = new Uint8Array(input);
+  const padLen = ((data.length + 9 + 63) >> 6) << 6;
+  const msg = new Uint8Array(padLen); msg.set(data); msg[data.length] = 0x80;
+  const dv = new DataView(msg.buffer); const bitLen = data.length * 8;
+  dv.setUint32(padLen - 8, Math.floor(bitLen / 4294967296));
+  dv.setUint32(padLen - 4, bitLen >>> 0);
+  let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+  for (let off = 0; off < padLen; off += 64) {
+    const w = new Int32Array(80);
+    for (let i = 0; i < 16; i++) w[i] = dv.getInt32(off + i * 4);
+    for (let i = 16; i < 80; i++) w[i] = 轮转左((w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16]) >>> 0, 1) | 0;
+    let a = h0 | 0, b = h1 | 0, c = h2 | 0, d = h3 | 0, e = h4 | 0;
+    for (let i = 0; i < 80; i++) {
+      let f, k;
+      if (i < 20) { f = (b & c) | (~b & d); k = 0x5A827999; }
+      else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const t = (轮转左(a, 5) + f + e + k + (w[i] >>> 0)) >>> 0;
+      e = d; d = c; c = 轮转左(b, 30); b = a; a = t;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = new Uint8Array(20); const odv = new DataView(out.buffer);
+  [h0,h1,h2,h3,h4].forEach((h,i) => odv.setUint32(i*4, h, false));
+  return out;
+}
+function sha256字节(input) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const data = new Uint8Array(input); const padLen = ((data.length + 9 + 63) >> 6) << 6;
+  const msg = new Uint8Array(padLen); msg.set(data); msg[data.length] = 0x80;
+  const dv = new DataView(msg.buffer); const bitLen = data.length * 8;
+  dv.setUint32(padLen - 8, Math.floor(bitLen / 4294967296)); dv.setUint32(padLen - 4, bitLen >>> 0);
+  let h = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const rr = (x,n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+  for (let off = 0; off < padLen; off += 64) {
+    const w = new Uint32Array(64);
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = (rr(w[i-15],7) ^ rr(w[i-15],18) ^ (w[i-15] >>> 3)) >>> 0;
+      const s1 = (rr(w[i-2],17) ^ rr(w[i-2],19) ^ (w[i-2] >>> 10)) >>> 0;
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],hh=h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rr(e,6) ^ rr(e,11) ^ rr(e,25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = (rr(a,2) ^ rr(a,13) ^ rr(a,22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + maj) >>> 0;
+      hh=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+    }
+    h[0]=(h[0]+a)>>>0; h[1]=(h[1]+b)>>>0; h[2]=(h[2]+c)>>>0; h[3]=(h[3]+d)>>>0;
+    h[4]=(h[4]+e)>>>0; h[5]=(h[5]+f)>>>0; h[6]=(h[6]+g)>>>0; h[7]=(h[7]+hh)>>>0;
+  }
+  const out = new Uint8Array(32); const odv = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) odv.setUint32(i * 4, h[i], false);
+  return out;
+}
+function 哈希字节(算法, input) {
+  const a = String(算法).toUpperCase().replace(/-/g, '');
+  if (a === 'MD5') return md5字节(input);
+  if (a === 'SHA1') return sha1字节(input);
+  if (a === 'SHA256') return sha256字节(input);
+  throw new Error('哈希.HMAC 不支持算法：' + 算法 + '（可用 MD5/SHA1/SHA256）');
+}
+function hmac字节(算法, key, data) {
+  const a = String(算法).toUpperCase().replace(/-/g, '');
+  const block = (a === 'MD5') ? 64 : 64;
+  let k = 字节化(key);
+  if (k.length > block) k = 哈希字节(a, k);
+  const kp = new Uint8Array(block); kp.set(k);
+  const inner = new Uint8Array(block + data.length);
+  const outer = new Uint8Array(block + (a === 'MD5' ? 16 : a === 'SHA1' ? 20 : 32));
+  for (let i = 0; i < block; i++) { inner[i] = kp[i] ^ 0x36; outer[i] = kp[i] ^ 0x5c; }
+  inner.set(data, block);
+  const h1 = 哈希字节(a, inner);
+  outer.set(h1, block);
+  return 哈希字节(a, outer);
+}
+
+function 基名文本(路径) { const p = String(路径).replace(/\\/g, '/'); const i = p.lastIndexOf('/'); return i < 0 ? p : p.slice(i + 1); }
 function 文本查找(s, 子, 起) {
   const a = 码点数组(s), b = 码点数组(子);
   if (b.length === 0) return Math.max(0, Math.min(起 || 0, a.length));
@@ -2804,6 +3689,8 @@ function 创建标准库(io) {
   io = io || {};
   const 写 = io.写 || function (s) { process.stdout.write(s); };
   const 读行 = io.读行 || function () { return null; };
+  const 界面变化回调 = (typeof io.界面变化 === 'function') ? io.界面变化 : null;
+  const 下载回调 = (typeof io.下载 === 'function') ? io.下载 : null;
   let 程序参数 = [];
 
   const 输出 = function () {
@@ -2845,7 +3732,18 @@ function 创建标准库(io) {
     正弦: function (x) { return Math.sin(Number(x)); },
     余弦: function (x) { return Math.cos(Number(x)); },
     正切: function (x) { return Math.tan(Number(x)); },
-    取符号: function (x) { const n = Number(x); return n > 0 ? 1 : n < 0 ? -1 : 0; }
+    取符号: function (x) { const n = Number(x); return n > 0 ? 1 : n < 0 ? -1 : 0; },
+    对数: function (x) { return Math.log(Number(x)); },
+    对数10: function (x) { return Math.log10(Number(x)); },
+    指数: function (x) { return Math.exp(Number(x)); },
+    反正弦: function (x) { return Math.asin(Number(x)); },
+    反余弦: function (x) { return Math.acos(Number(x)); },
+    反正切: function (x) { return Math.atan(Number(x)); },
+    角度转弧度: function (x) { return Number(x) * Math.PI / 180; },
+    弧度转角度: function (x) { return Number(x) * 180 / Math.PI; },
+    最大公约数: function (a, b) { let x = Math.abs(转整数(a)), y = Math.abs(转整数(b)); while (y) { const t = x % y; x = y; y = t; } return x; },
+    最小公倍数: function (a, b) { const x = Math.abs(转整数(a)), y = Math.abs(转整数(b)); if (!x || !y) return 0; let p = x, q = y; while (q) { const t = p % q; p = q; q = t; } return x / p * y; },
+    保留小数: function (x, n) { return Number(x).toFixed(Math.max(0, 转整数(n || 0))); }
   };
 
   const 文本 = {
@@ -2881,6 +3779,8 @@ function 创建标准库(io) {
       return String(s).split(旧).join(String(新));
     },
     去空白: function (s) { return String(s).trim(); },
+    去左空白: function (s) { return String(s).replace(/^\s+/, ''); },
+    去右空白: function (s) { return String(s).replace(/\s+$/, ''); },
     转大写: function (s) { return String(s).toUpperCase(); },
     转小写: function (s) { return String(s).toLowerCase(); },
     开头是: function (s, 前) { return String(s).startsWith(String(前)); },
@@ -2895,7 +3795,14 @@ function 创建标准库(io) {
         if (i < 参.length) return 文本化(参[i++]);
         return '{}';
       });
-    }
+    },
+    左: function (s, n) { return 码点数组(s).slice(0, Math.max(0, 转整数(n))).join(''); },
+    右: function (s, n) { const a = 码点数组(s); const k = Math.max(0, Math.min(转整数(n), a.length)); return a.slice(a.length - k).join(''); },
+    补左: function (s, w, c) { const a = 码点数组(s); const ch = (c === undefined || c === null) ? ' ' : String(c); return ch && a.length < 转整数(w) ? ch.repeat(转整数(w) - a.length) + String(s) : String(s); },
+    补右: function (s, w, c) { const a = 码点数组(s); const ch = (c === undefined || c === null) ? ' ' : String(c); return ch && a.length < 转整数(w) ? String(s) + ch.repeat(转整数(w) - a.length) : String(s); },
+    是数字: function (s) { const t = String(s).trim(); return t !== '' && isFinite(Number(t)); },
+    按行分割: function (s) { return String(s).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n'); },
+    计数: function (s, 子) { s = String(s); const sub = String(子); if (!sub) return 码点数组(s).length + 1; let c = 0, idx = 0; while (true) { const p = s.indexOf(sub, idx); if (p < 0) break; c++; idx = p + sub.length; } return c; }
   };
 
   const 数组 = {
@@ -2927,7 +3834,11 @@ function 创建标准库(io) {
         return sx < sy ? -1 : sx > sy ? 1 : 0;
       });
       return a;
-    }
+    },
+    求和: function (a) { if (!Array.isArray(a)) throw new Error('数组.求和 需要数组'); let sum = 0; for (const v of a) { if (typeof v !== 'number' || !isFinite(v)) throw new Error('数组.求和 只能算数字数组，遇到了：' + 文本化(v)); sum += v; } return sum; },
+    去重: function (a) { if (!Array.isArray(a)) throw new Error('数组.去重 需要数组'); const out = []; for (const v of a) if (!out.some(x => x === v || (typeof x === 'object' && typeof v === 'object' && JSON.stringify(x) === JSON.stringify(v)))) out.push(v); return out; },
+    合并: function (a, b) { if (!Array.isArray(a) || !Array.isArray(b)) throw new Error('数组.合并 需要数组'); return a.concat(b); },
+    计数: function (a, v) { if (!Array.isArray(a)) throw new Error('数组.计数 需要数组'); return a.filter(x => x === v).length; }
   };
 
   const 文件 = {
@@ -2953,6 +3864,10 @@ function 创建标准库(io) {
       fs.writeFileSync(String(路径), b.数据);
       return null;
     },
+    取扩展名: function (路径) { const n = 基名文本(路径); const i = n.lastIndexOf('.'); return i <= 0 ? '' : n.slice(i + 1); },
+    取绝对路径: function (路径) { return String(路径).replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '') || ''; },
+    修改时间: function (路径) { try { return fs.statSync(String(路径)).mtimeMs || Date.now(); } catch (e) { return Date.now(); } },
+    工作目录: function () { return '工作区'; },
     路径拼接: function () {
       const 段 = [];
       for (let i = 0; i < arguments.length; i++) 段.push(String(arguments[i]));
@@ -3009,14 +3924,14 @@ function 创建标准库(io) {
       if (r.error) throw new Error('运行命令失败：' + r.error.message);
       return { 状态: r.status === null ? -1 : r.status, 输出: r.stdout || '', 错误: r.stderr || '' };
     },
-    环境变量: function (名) { const v = process.env[String(名)]; return v === undefined ? null : v; },
-    设环境变量: function (名, 值) { process.env[String(名)] = String(值); return null; },
+    环境变量: function (名) { if (typeof process === 'undefined' || !process.env) return null; const v = process.env[String(名)]; return v === undefined ? null : v; },
+    设环境变量: function (名, 值) { if (typeof process !== 'undefined' && process.env) process.env[String(名)] = String(值); return null; },
     参数: function () { return 程序参数.slice(); },
-    当前目录: function () { return process.cwd(); },
-    切换目录: function (路径) { process.chdir(String(路径)); return null; },
-    平台: function () { return process.platform; },
-    主机名: function () { return os.hostname(); },
-    进程号: function () { return process.pid; },
+    当前目录: function () { return (typeof process !== 'undefined' && process.cwd) ? process.cwd() : '.'; },
+    切换目录: function (路径) { if (typeof process !== 'undefined' && process.chdir) process.chdir(String(路径)); return null; },
+    平台: function () { return (typeof process !== 'undefined' && process.platform) ? process.platform : 'web'; },
+    主机名: function () { return (typeof os !== 'undefined' && os.hostname) ? os.hostname() : 'lnye-web'; },
+    进程号: function () { return (typeof process !== 'undefined' && process.pid) || 1; },
     时间: function () { return Date.now(); },
     睡眠: function (毫秒) {
       const ms = Math.max(0, 转整数(毫秒));
@@ -3036,7 +3951,70 @@ function 创建标准库(io) {
         .replace(/ss/g, 补(d.getSeconds()))
         .replace(/SSS/g, String(d.getMilliseconds()).padStart(3, '0'));
     },
-    退出: function (码) { process.exit(码 === undefined ? 0 : 转整数(码)); }
+    剪贴板写: function (文本) {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(String(文本)); return true;
+        }
+        if (typeof document !== 'undefined') {
+          const t = document.createElement('textarea'); t.value = String(文本); t.style.position = 'fixed'; t.style.opacity = '0';
+          document.body.appendChild(t); t.focus(); t.select();
+          const ok = document.execCommand && document.execCommand('copy'); document.body.removeChild(t); return !!ok;
+        }
+      } catch (e) {}
+      return false;
+    },
+    剪贴板读: function () { return null; },
+    分享: function (标题, 内容) {
+      try { if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') { navigator.share({ title: String(标题 || ''), text: String(内容 || '') }); return true; } } catch (e) {}
+      return false;
+    },
+    震动: function (毫秒) {
+      try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') return !!navigator.vibrate(Math.max(1, 转整数(毫秒 || 100))); } catch (e) {}
+      return false;
+    },
+    提示: function (内容) { 写(文本化(内容) + '\n'); return null; },
+    打开链接: function (地址) {
+      try { if (typeof window !== 'undefined' && typeof window.open === 'function') { window.open(String(地址), '_blank', 'noopener'); return true; } } catch (e) {}
+      return false;
+    },
+    保存到下载: function (名称, 内容) {
+      if (下载回调) { 下载回调(String(名称 || 'lnye-output.txt'), String(内容 === undefined || 内容 === null ? '' : 内容)); return true; }
+      try { if (typeof document !== 'undefined') {
+        const blob = new Blob([String(内容 === undefined || 内容 === null ? '' : 内容)], { type: 'application/octet-stream' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = String(名称 || 'lnye-output.txt');
+        document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); return true;
+      } } catch (e) {}
+      return false;
+    },
+    设备信息: function () {
+      const t = Object.create(null); t['平台'] = String(系统.平台()); t['语言'] = (typeof navigator !== 'undefined' && navigator.language) || 'zh-CN';
+      t['浏览器'] = (typeof navigator !== 'undefined' && navigator.userAgent) || 'LNYE Studio';
+      t['屏幕宽'] = (typeof screen !== 'undefined' && screen.width) || 0; t['屏幕高'] = (typeof screen !== 'undefined' && screen.height) || 0;
+      return t;
+    },
+    网络状态: function () { return (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean') ? navigator.onLine : true; },
+    应用目录: function () { return '.'; },
+    // 移动端专用能力：网页/桌面端返回明确的不可用值，程序可据此分支
+    拨号: function () { return false; },
+    发短信: function () { return false; },
+    打开应用: function () { return false; },
+    手电筒: function () { return false; },
+    手电筒状态: function () { return false; },
+    音量: function () { return 0; },
+    铃声模式: function () { return '未知'; },
+    亮度: function () { return 0; },
+    电池: function () { return null; },
+    保持常亮: function () { return false; },
+    通知: function () { return false; },
+    定位: function () { return null; },
+    传感器: function () { return false; },
+    播放音频: function () { return false; },
+    停止音频: function () { return false; },
+    拍照: function () { return false; },
+    相机: function () { return false; },
+    请求: function () { return false; },
+    退出: function (码) { if (typeof process !== 'undefined' && process.exit) process.exit(码 === undefined ? 0 : 转整数(码)); return null; }
   };
 
   const 网络 = {
@@ -3052,6 +4030,19 @@ function 创建标准库(io) {
       const r = spawnSync(process.execPath, [助手], {
         input: JSON.stringify(请求参数), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 请求参数.超时 + 10000
       });
+      if ((r.error || !r.stdout || !r.stdout.trim()) && typeof XMLHttpRequest !== 'undefined') {
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open(请求参数.方法, 请求参数.地址, false);
+          xhr.timeout = 请求参数.超时;
+          for (const k of Object.keys(请求参数.头 || {})) xhr.setRequestHeader(k, String(请求参数.头[k]));
+          xhr.send(请求参数.内容 || null);
+          const h = {}; try { (xhr.getAllResponseHeaders() || '').trim().split(/[\r\n]+/).forEach(function (line) { const i = line.indexOf(':'); if (i > 0) h[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim(); }); } catch (e) {}
+          return { 成功: xhr.status >= 200 && xhr.status < 400, 状态: xhr.status, 内容: xhr.responseText || '', 头: h, 错误: xhr.status >= 200 && xhr.status < 400 ? '' : ('HTTP ' + xhr.status) };
+        } catch (e) {
+          return { 成功: false, 状态: 0, 内容: '', 头: {}, 错误: '浏览器环境无法同步联网：' + (e && e.message ? e.message : String(e)) };
+        }
+      }
       if (r.error) return { 成功: false, 状态: 0, 内容: '', 头: {}, 错误: '网络子进程失败：' + r.error.message };
       let 结果;
       try { 结果 = JSON.parse(r.stdout || '{}'); }
@@ -3072,11 +4063,37 @@ function 创建标准库(io) {
   let 虚拟机引用 = null;
   function 绑定虚拟机(vm) { 虚拟机引用 = vm; }
 
+  function 通知界面变化() {
+    if (!界面变化回调) return;
+    try {
+      界面变化回调(界面列表.map(function (d) {
+        return { JSON: 界面语法.导出JSON(d), HTML: 界面语法.生成HTML(d), 语法: d.语法 || 'quote' };
+      }));
+    } catch (e) {}
+  }
   const 注册界面 = function (描述) {
     if (!描述 || typeof 描述 !== 'object') throw new Error('注册界面 需要一个界面描述表（由 #lnye 块生成）');
     界面列表.push(描述);
+    通知界面变化();
     return 描述;
   };
+
+  // 块属性可能是 [{键,值}] 数组（新解析器）或 {键:值} 字典（旧写法），统一读取
+  function 读块属性(blk, 键) {
+    const a = blk.属性;
+    if (Array.isArray(a)) {
+      const p = a.find(x => x && x.键 === 键);
+      return p ? p.值 : undefined;
+    }
+    return a ? a[键] : undefined;
+  }
+  function 写块属性(blk, 键, 值) {
+    if (!blk.属性) blk.属性 = Object.create(null);
+    if (Array.isArray(blk.属性)) {
+      const 已有 = blk.属性.find(x => x && x.键 === 键);
+      if (已有) 已有.值 = 值; else blk.属性.push({ 类型: '属性', 键, 值, 行: 0 });
+    } else blk.属性[键] = 值;
+  }
 
   // 事件名归一化：单击/点按/按下/点一下 都算「点击」
   function 事件归一(名) {
@@ -3108,6 +4125,39 @@ function 创建标准库(io) {
       if (!d) return [];
       return Array.isArray(d.事件) ? d.事件.slice() : [];
     },
+    设置: function (元素名, 键, 值) {
+      const d = 界面列表.length ? 界面列表[界面列表.length - 1] : null;
+      if (!d) throw new Error('界面.设置：还没有 #lnye 界面');
+      if (!键) throw new Error('界面.设置：要说明改哪个属性（文字/背景色/宽…）');
+      const blk = 界面语法.查找块(d.根 || [], 文本化(元素名));
+      if (!blk) throw new Error('界面.设置：界面里没有叫「' + 文本化(元素名) + '」的盒子（名字要和 #lnye 里的块名一致）');
+      写块属性(blk, 文本化(键), 文本化(值));
+      通知界面变化();
+      return true;
+    },
+    文字: function (元素名, 新文字) {
+      const d = 界面列表.length ? 界面列表[界面列表.length - 1] : null;
+      if (!d) throw new Error('界面.文字：还没有 #lnye 界面');
+      const blk = 界面语法.查找块(d.根 || [], 文本化(元素名));
+      if (!blk) throw new Error('界面.文字：界面里没有叫「' + 文本化(元素名) + '」的盒子（名字要和 #lnye 里的块名一致）');
+      写块属性(blk, '文字', 文本化(新文字));
+      通知界面变化();
+      return true;
+    },
+    取值: function (元素名, 键) {
+      const d = 界面列表.length ? 界面列表[界面列表.length - 1] : null;
+      if (!d) return null;
+      const blk = 界面语法.查找块(d.根 || [], 文本化(元素名));
+      if (!blk || !blk.属性) return null;
+      const v = 读块属性(blk, 文本化(键));
+      return v === undefined ? null : v;
+    },
+    刷新: function () {
+      const d = 界面列表.length ? 界面列表[界面列表.length - 1] : null;
+      if (!d) throw new Error('界面.刷新：还没有 #lnye 界面');
+      通知界面变化();
+      return true;
+    },
     查找: function (描述, 名) {
       const d = 取当前界面(描述);
       if (!d) return null;
@@ -3120,10 +4170,15 @@ function 创建标准库(io) {
       d = 取当前界面(d);
       if (!d) throw new Error('界面.触发：还没有注册任何界面');
       const 目标事件 = 事件归一(事件);
-      let 命中 = null;
-      for (const e of (d.事件 || [])) {
-        if (e.元素 === String(元素) && 事件归一(e.事件) === 目标事件) { 命中 = e; break; }
-      }
+      const 找事件 = function (名) {
+        for (const e of (d.事件 || [])) {
+          if (e.元素 === String(元素) && 事件归一(e.事件) === 名) return e;
+        }
+        return null;
+      };
+      let 命中 = 找事件(目标事件);
+      // 只绑了通用的「滑动」时，上滑/下滑/左滑/右滑都能触发，回调收到真实方向
+      if (!命中 && ['上滑', '下滑', '左滑', '右滑'].indexOf(目标事件) >= 0) 命中 = 找事件('滑动');
       if (!命中) throw new Error('界面.触发：界面里没有「' + 元素 + '」的「' + 事件 + '」事件绑定');
       if (命中.占位 || 命中.调用 === null || 命中.调用 === undefined) {
         throw new Error('界面.触发：「' + 元素 + '」的「' + 事件 + '」事件还是 ****** 占位，没有绑定处理函数');
@@ -3136,11 +4191,163 @@ function 创建标准库(io) {
     }
   };
 
+
+  /* ---------------- 时间 / JSON / 正则 / 编码 / 随机 / 哈希（v1.2 回灌） ---------------- */
+  function 时间对象(ts) { return (ts === undefined || ts === null) ? new Date() : new Date(Number(ts)); }
+  function 补零2(n) { return n < 10 ? '0' + n : String(n); }
+  const 时间 = {
+    现在: function () { return Date.now(); },
+    时间戳: function () { return Date.now(); },
+    秒: function () { return Math.floor(Date.now() / 1000); },
+    格式化: function (ts, f) {
+      const d = 时间对象(ts);
+      const 格式串 = (f === undefined || f === null) ? 'YYYY-MM-DD HH:mm:ss' : String(f);
+      return 格式串.replace(/YYYY/g, String(d.getFullYear())).replace(/MM/g, 补零2(d.getMonth() + 1))
+        .replace(/DD/g, 补零2(d.getDate())).replace(/HH/g, 补零2(d.getHours()))
+        .replace(/mm/g, 补零2(d.getMinutes())).replace(/ss/g, 补零2(d.getSeconds()))
+        .replace(/SSS/g, String(d.getMilliseconds()).padStart(3, '0'));
+    },
+    解析: function (s, f) {
+      const 文 = String(s).trim(); const 格式串 = (f === undefined || f === null) ? 'YYYY-MM-DD HH:mm:ss' : String(f);
+      const nums = (文.match(/\d+/g) || []).map(Number);
+      if (nums.length < 3) throw new Error('时间.解析：看不懂的时间文本「' + 文 + '」');
+      const y = nums[0], mo = nums[1] - 1, day = nums[2];
+      const hh = 格式串.indexOf('HH') >= 0 && nums.length >= 4 ? nums[3] : 0;
+      const mi = 格式串.indexOf('mm') >= 0 && nums.length >= 5 ? nums[4] : 0;
+      const ss = 格式串.indexOf('ss') >= 0 && nums.length >= 6 ? nums[5] : 0;
+      return new Date(y, mo, day, hh, mi, ss).getTime();
+    },
+    年: function (ts) { return 时间对象(ts).getFullYear(); },
+    月: function (ts) { return 时间对象(ts).getMonth() + 1; },
+    日: function (ts) { return 时间对象(ts).getDate(); },
+    时: function (ts) { return 时间对象(ts).getHours(); },
+    分: function (ts) { return 时间对象(ts).getMinutes(); },
+    秒值: function (ts) { return 时间对象(ts).getSeconds(); },
+    星期: function (ts) { return ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][时间对象(ts).getDay()]; }
+  };
+
+  function JSON转表(v) {
+    if (Array.isArray(v)) return v.map(JSON转表);
+    if (v && typeof v === 'object') {
+      const o = Object.create(null);
+      for (const k of Object.keys(v)) o[k] = JSON转表(v[k]);
+      return o;
+    }
+    return v;
+  }
+  function JSON可序列(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'function') return null;
+    if (是字节集(v)) return 字节集转文本(v);
+    if (Array.isArray(v)) return v.map(JSON可序列);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const k of Object.keys(v)) { if (typeof v[k] === 'function') continue; o[k] = JSON可序列(v[k]); }
+      return o;
+    }
+    if (typeof v === 'number' && !isFinite(v)) return null;
+    return v;
+  }
+  function 字节集转文本(b) { try { return Buffer.from(b.数据).toString('utf8'); } catch (e) { return ''; } }
+  const JSON对象 = {
+    解析: function (s) {
+      try { return JSON转表(JSON.parse(String(s))); }
+      catch (e) { throw new Error('JSON 解析失败：' + (e && e.message ? e.message : String(e))); }
+    },
+    生成: function (v, 缩进) {
+      try {
+        if (缩进 === false) return JSON.stringify(JSON可序列(v));
+        return JSON.stringify(JSON可序列(v), null, 2);
+      } catch (e) { throw new Error('JSON 生成失败：' + (e && e.message ? e.message : String(e))); }
+    }
+  };
+
+  function 正则对象(pattern) {
+    try { return new RegExp(String(pattern)); }
+    catch (e) { throw new Error('正则表达式写错了：' + (e && e.message ? e.message : String(e))); }
+  }
+  const 正则 = {
+    匹配: function (文, pattern) { return 正则对象(pattern).test(String(文)); },
+    查找: function (文, pattern) { const m = 正则对象(pattern).exec(String(文)); return m ? m[0] : ''; },
+    查找全部: function (文, pattern) {
+      const re = new RegExp(String(pattern), 'g'); const out = []; let m;
+      while ((m = re.exec(String(文))) !== null) { out.push(m[0]); if (m[0] === '') re.lastIndex++; }
+      return out;
+    },
+    分组: function (文, pattern) {
+      const m = 正则对象(pattern).exec(String(文));
+      if (!m) return [];
+      return Array.from(m).map(function (x) { return x === undefined ? '' : String(x); });
+    },
+    替换: function (文, pattern, 新文) {
+      try { return String(文).replace(new RegExp(String(pattern), 'g'), String(新文)); }
+      catch (e) { throw new Error('正则.替换 失败：' + (e && e.message ? e.message : String(e))); }
+    },
+    分割: function (文, pattern) { return String(文).split(正则对象(pattern)).map(String); }
+  };
+
+  function 取字节(v) { return 是字节集(v) ? Buffer.from(v.数据) : Buffer.from(String(v), 'utf8'); }
+  const 编码 = {
+    'Base64编码': function (v) { return 取字节(v).toString('base64'); },
+    'Base64解码': function (s) {
+      const t = String(s).trim();
+      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(t) || t.length % 4 === 1) throw new Error('编码.Base64解码：不是合法的 Base64 文本');
+      try { return 建字节集(Buffer.from(t, 'base64')); } catch (e) { throw new Error('编码.Base64解码：不是合法的 Base64 文本'); }
+    },
+    URL编码: function (s) { try { return encodeURIComponent(String(s)); } catch (e) { return String(s); } },
+    URL解码: function (s) { try { return decodeURIComponent(String(s)); } catch (e) { throw new Error('编码.URL解码：不是合法的 URL 编码文本'); } },
+    十六进制编码: function (v) { return Array.from(取字节(v)).map(function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join(''); },
+    十六进制解码: function (s) {
+      const t = String(s).trim();
+      if (t.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(t)) throw new Error('编码.十六进制解码：不是合法的十六进制文本');
+      return 建字节集(Buffer.from(t, 'hex'));
+    },
+    UTF8编码: function (s) { return 建字节集(Buffer.from(String(s), 'utf8')); },
+    UTF8解码: function (v) { return 是字节集(v) ? Buffer.from(v.数据).toString('utf8') : String(v); }
+  };
+
+  const 随机字符 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const 随机 = {
+    整数: function (lo, hi) {
+      let a = 转整数(lo), b = 转整数(hi); if (a > b) { const t = a; a = b; b = t; }
+      return a + Math.floor(Math.random() * (b - a + 1));
+    },
+    小数: function () { return Math.random(); },
+    文本: function (n, 字符集) {
+      const len = Math.max(0, 转整数(n)); const pool = (字符集 === undefined || 字符集 === null) ? 随机字符 : String(字符集);
+      if (!pool) throw new Error('随机.文本 的字符集不能是空文本');
+      const chars = 码点数组(pool); let out = '';
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    },
+    洗牌: function (arr) {
+      if (!Array.isArray(arr)) throw new Error('随机.洗牌 需要数组');
+      for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+      return arr;
+    },
+    UUID: function () {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+    }
+  };
+
+  const 哈希 = {
+    MD5: function (v) { return 十六进制字节(md5字节(取字节(v))); },
+    SHA1: function (v) { return 十六进制字节(sha1字节(取字节(v))); },
+    SHA256: function (v) { return 十六进制字节(sha256字节(取字节(v))); },
+    HMAC: function (算法, 密钥, 数据) {
+      const algo = String(算法).toUpperCase().replace(/-/g, '');
+      if (['MD5','SHA1','SHA256'].indexOf(algo) < 0) throw new Error('哈希.HMAC 不支持算法：' + algo + '（可用 MD5/SHA1/SHA256）');
+      return 十六进制字节(hmac字节(algo, Buffer.from(String(密钥), 'utf8'), 取字节(数据)));
+    }
+  };
+
   const 全局对象 = {
     输出, 读入, 长度: 函数长度, 类型: 类型名, 转整数, 转小数, 转文本: 文本化, 布尔: function (v) { const { 真值 } = require('./虚拟机'); return 真值(v); },
     出错, 断言,
     数学, 文本, 数组, 文件, 字节集, 内存, 系统, 网络,
-    注册界面, 界面
+    注册界面, 界面,
+    时间, JSON: JSON对象, 正则, 编码, 随机, 哈希
   };
   function 函数长度(v) {
     if (typeof v === 'string') return 码点数组(v).length;
@@ -3475,7 +4682,7 @@ module.exports = { 创建标准库, 建字节集, 是字节集 };
   const 运行时错误 = 虚拟机模块.运行时错误;
   const 创建标准库 = 标准库模块.创建标准库;
 
-  const 版本号 = '1.1.0';
+  const 版本号 = '1.4.19';
 
   /* ===================== 五、对外 API ===================== */
 
@@ -3495,7 +4702,12 @@ module.exports = { 创建标准库, 建字节集, 是字节集 };
     输出回调 = 写;
     重置虚拟文件(选项.文件表 || {});
     try {
-      const 标准库 = 创建标准库({ 写: 写, 读行: typeof 选项.读行 === 'function' ? 选项.读行 : function () { return ''; } });
+      const 标准库 = 创建标准库({
+        写: 写,
+        读行: typeof 选项.读行 === 'function' ? 选项.读行 : function () { return ''; },
+        界面变化: typeof 选项.界面变化 === 'function' ? 选项.界面变化 : null,
+        下载: typeof 选项.下载 === 'function' ? 选项.下载 : null
+      });
       const 令牌 = 词法分析(String(源));
       const ast = 语法分析(令牌);
       const 码 = 编译字节码(ast, 标准库.名称, 选项.文件名 || '程序.ly');
@@ -3528,6 +4740,24 @@ module.exports = { 创建标准库, 建字节集, 是字节集 };
     }
   }
 
+  function 位置在注释或字符串里(源, 位置) {
+    const 行首 = 源.lastIndexOf('\n', 位置 - 1) + 1;
+    const 前 = 源.slice(行首, 位置);
+    let 引号 = null;
+    for (let i = 0; i < 前.length; i++) {
+      const c = 前[i];
+      if (引号) {
+        if (c === '\\') { i++; continue; }
+        if ((引号 === '“' && c === '”') || (引号 === '‘' && c === '’') || c === 引号) 引号 = null;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '“' || c === '‘') { 引号 = c; continue; }
+      if (c === '#') return true;
+      if (c === '/' && 前[i + 1] === '/') return true;
+    }
+    return 引号 !== null;
+  }
+
   /** 扫描源码里所有 #lnye 块并解析（供设计器/诊断使用，不执行代码） */
   function 扫描界面块(源) {
     源 = String(源 == null ? '' : 源);
@@ -3536,21 +4766,22 @@ module.exports = { 创建标准库, 建字节集, 是字节集 };
     let m;
     while ((m = 正则.exec(源))) {
       const 位置 = m.index;
+      if (位置在注释或字符串里(源, 位置)) continue;
       const 起始行 = 源.slice(0, 位置).split('\n').length;
       let 块;
       try {
         块 = 界面语法.提取界面块(源, 位置, 起始行);
       } catch (e) {
-        结果.push({ 起始索引: 位置, 内容: '', 结束索引: 源.length, 起始行: 起始行, 结束行: 起始行, 解析: null, 解析错误: e.message });
+        结果.push({ 起始索引: 位置, 内容: '', 结束索引: 源.length, 起始行: 起始行, 结束行: 起始行, 解析: null, 解析错误: e.message, 解析错误行: e.行 || 起始行 });
         break;
       }
       if (!块) continue;
-      let 解析 = null, 解析错误 = null;
+      let 解析 = null, 解析错误 = null, 解析错误行 = 0;
       try { 解析 = 界面语法.解析界面块(块.内容, 块.起始行); }
-      catch (e) { 解析错误 = e.message; }
+      catch (e) { 解析错误 = e.message; 解析错误行 = e.行 || 块.起始行; }
       结果.push({
         起始索引: 位置, 内容: 块.内容, 结束索引: 块.结束索引,
-        起始行: 块.起始行, 结束行: 块.结束行, 解析: 解析, 解析错误: 解析错误
+        起始行: 块.起始行, 结束行: 块.结束行, 解析: 解析, 解析错误: 解析错误, 解析错误行: 解析错误行
       });
       正则.lastIndex = 块.结束索引 + 1;
     }
@@ -3592,7 +4823,7 @@ module.exports = { 创建标准库, 建字节集, 是字节集 };
 </script>
 <script>
 /* 初始工作区文件（由构建脚本从 03-独立语言/示例 注入） */
-globalThis.__LNYE_FILES__ = {"示例/九九乘法表.ly":"# 九九乘法表\n循环 i 从 1 到 9\n    定义 行文本 = \"\"\n    循环 j 从 1 到 i\n        行文本 = 行文本 + 转文本(j) + \"×\" + 转文本(i) + \"=\" + 转文本(i * j) + \"  \"\n    结束\n    输出(行文本)\n结束\n","示例/你好.ly":"# 第一个玲语言程序\n输出(\"你好，玲语言！\")\n\n定义 名字 = \"玲\"\n定义 年龄 = 18\n输出(\"我叫\" + 名字 + \"，今年 \" + 年龄 + \" 岁\")\n\n函数 阶乘(n)\n    如果 n <= 1 那么\n        返回 1\n    否则\n        返回 n * 阶乘(n - 1)\n    结束\n结束\n\n输出(\"5 的阶乘 = \" + 转文本(阶乘(5)))\n\n定义 总数 = 0\n循环 i 从 1 到 100\n    总数 = 总数 + i\n结束\n输出(\"1 到 100 的和 = \" + 转文本(总数))\n\n定义 水果 = [\"苹果\", \"香蕉\", \"橘子\"]\n遍历 果 在 水果 中\n    输出(\"我喜欢吃\" + 果)\n结束\n","示例/内存演示.ly":"# 内存演示：虚拟机自带 1MB 线性内存，用整数「地址」读写\n定义 p = 内存.申请(64)\n输出(\"申请到地址：\" + 转文本(p))\n\n# 写一个 32 位整数、一个 64 位浮点、一段文本\n内存.写整数(p, 20261217)\n内存.写浮点(p + 8, 3.14159)\n定义 字节数 = 内存.写文本(p + 16, \"玲语言独立版\")\n\n输出(\"读整数：\" + 转文本(内存.读整数(p)))\n输出(\"读浮点：\" + 转文本(内存.读浮点(p + 8)))\n输出(\"读文本：\" + 内存.读文本(p + 16, 字节数 + 1))\n\n# 拷贝到另一块再验证\n定义 q = 内存.申请(64)\n内存.拷贝(q, p, 16)\n输出(\"拷贝后的整数：\" + 转文本(内存.读整数(q)))\n\n# 越界会被虚拟机拦住\n尝试\n    内存.写字节(p + 100, 1)\n捕获 错误\n    输出(\"越界保护：\" + 错误)\n结束\n\n内存.释放(p)\n内存.释放(q)\n输出(\"释放后已用字节数：\" + 转文本(内存.已用()))\n","示例/排序算法.ly":"# 用中文写一个快速排序（递归 + 数组.切片）\n函数 快排(原列表)\n    如果 长度(原列表) <= 1 那么\n        返回 原列表\n    结束\n    定义 基准 = 原列表[0]\n    定义 小 = []\n    定义 大 = []\n    循环 i 从 1 到 长度(原列表) - 1\n        如果 原列表[i] < 基准 那么\n            数组.添加(小, 原列表[i])\n        否则\n            数组.添加(大, 原列表[i])\n        结束\n    结束\n    定义 左 = 快排(小)\n    定义 右 = 快排(大)\n    数组.添加(左, 基准)\n    遍历 x 在 右 中\n        数组.添加(左, x)\n    结束\n    返回 左\n结束\n\n定义 原始 = [5, 3, 8, 1, 9, 2, 7]\n输出(\"排序前：\" + 数组.连接(原始, \", \"))\n输出(\"排序后：\" + 数组.连接(快排(原始), \", \"))\n","示例/文件读写.ly":"# 文件读写：在本目录下建一个笔记文件，写入、追加、再读回来\n定义 路径 = 文件.路径拼接(系统.当前目录(), \"笔记-示例.txt\")\n\n文件.写文本(路径, \"第一行：你好，玲语言\\n\")\n文件.追加文本(路径, \"第二行：这是追加进去的\\n\")\n\n输出(\"文件存在：\" + 转文本(文件.存在(路径)))\n输出(\"文件大小：\" + 转文本(文件.取大小(路径)) + \" 字节\")\n\n定义 内容 = 文件.读文本(路径)\n定义 行们 = 文本.分割(文本.去空白(内容), \"\\n\")\n遍历 行 在 行们 中\n    输出(\"  > \" + 行)\n结束\n\n文件.删除(路径)\n输出(\"已删除：\" + 转文本(文件.存在(路径) == 假))\n\n# 小提示：也可以用 尝试 ... 捕获 错误 ... 结束 来兜住读不到文件的异常\n","示例/界面演示.ly":"# ============================================================\n# 玲语言 · #lnye 声明式界面演示（v1.1 新增）\n# 照手写设计稿：盒子1 里嵌套盒子2，「后端」块声明点击事件。\n#\n# 运行方式（在 03-独立语言 目录下）：\n#   node 玲语言.js 运行 示例/界面演示.ly\n#\n# 运行后会在 示例/ 目录生成：\n#   界面预览.html   用浏览器打开，能看到盒子的真实样式和事件绑定清单\n#   界面结构.json   界面的结构化描述（嵌套树 + 事件 + 函数绑定）\n# ============================================================\n\n# #lnye 后面跟全角（或半角）括号，括号里用中文引号 “ ” 写块；\n# 块可以嵌套，缩进只给人看，语法靠引号配对，不看缩进。\n#lnye （\n  “盒子1\n  宽=300px;\n  高=600px;\n  圆角=15px;\n  位置=相对;\n    “盒子2\n    宽=50px;\n    高=50px;\n    圆角=10px;\n    位置=绝对;\n    ”\n  ”\n  “后端\n  点击“盒子2”时调用=点盒子2\n  点击“盒子1”时调用=点盒子1\n  ”\n)\n\n# 事件处理函数的标准签名是 (元素名, 事件名, 界面表)。\n# 只声明你需要的参数也行：框架会按形参个数自动适配，0 个参数也能绑定。\n函数 点盒子2(元素, 事件名, 界面)\n    输出(\"【后端】收到「\" + 事件名 + \"」事件，来源元素：\" + 元素)\n    输出(\"【后端】当前界面有 \" + 长度(界面.根) + \" 个顶层块\")\n    返回 \"盒子2 被点了\"\n结束\n\n函数 点盒子1(元素, 事件名)\n    输出(\"【后端】\" + 元素 + \" 被点了（这个函数只收两个参数）\")\n结束\n\n# ---- 1. 查看注册结果 ----\n输出(\"界面数量：\" + 界面.数量())\n输出(\"事件绑定数：\" + 长度(界面.事件列表()))\n\n定义 盒子1 = 界面.查找(界面.当前(), \"盒子1\")\n定义 盒子2 = 界面.查找(界面.当前(), \"盒子2\")\n输出(\"盒子1：\" + 盒子1.属性.宽 + \" × \" + 盒子1.属性.高 + \"，圆角 \" + 盒子1.属性.圆角)\n输出(\"盒子2：\" + 盒子2.属性.宽 + \" × \" + 盒子2.属性.高 + \"，定位 \" + 盒子2.属性.位置)\n\n# ---- 2. 模拟用户点击：在虚拟机里直接触发事件，后端函数会真的执行 ----\n定义 返回值 = 界面.触发(界面.当前(), \"盒子2\", \"点击\")\n输出(\"点盒子2 的返回值：\" + 返回值)\n\n# 省略第一个参数时，默认操作「当前界面」；事件名写 单击/点按 也会自动归一成 点击\n界面.触发(\"盒子1\", \"单击\")\n\n# ---- 3. 导出结构 JSON 和可在浏览器打开的 HTML 预览 ----\n定义 结构 = 界面.导出JSON()\n文件.写文本(\"示例/界面结构.json\", 结构)\n\n定义 网页 = 界面.生成HTML()\n文件.写文本(\"示例/界面预览.html\", 网页)\n\n输出(\"已生成 示例/界面结构.json 和 示例/界面预览.html\")\n输出(\"当前工作目录：\" + 系统.当前目录())\n","示例/系统命令.ly":"# 系统能力：执行命令、环境变量、时间、参数\n定义 结果 = 系统.运行命令(\"echo 来自子进程的问候\")\n输出(\"命令状态：\" + 转文本(结果.状态))\n\n定义 平台 = 系统.平台()\n如果 平台 == \"win32\" 那么\n    定义 r2 = 系统.运行命令(\"cmd\", [\"/c\", \"echo Windows 你好\"])\n    输出(文本.去空白(r2.输出))\n否则\n    定义 r2 = 系统.运行命令(\"uname\", [\"-s\"])\n    输出(\"系统内核：\" + 文本.去空白(r2.输出))\n结束\n\n输出(\"现在时间：\" + 系统.格式化时间(系统.时间(), \"YYYY-MM-DD HH:mm:ss\"))\n输出(\"当前目录：\" + 系统.当前目录())\n输出(\"命令行参数：\" + 数组.连接(系统.参数(), \", \"))\n","示例/网络请求.ly":"# 网络通信：GET / POST（同步请求，需要能上网）\n定义 响应 = 网络.请求(\"GET\", \"https://example.com\")\n\n如果 响应.成功 那么\n    输出(\"HTTP 状态：\" + 转文本(响应.状态))\n    输出(\"返回内容长度：\" + 转文本(文本.长度(响应.内容)))\n    输出(\"前 60 个字符：\" + 文本.子串(文本.去空白(响应.内容), 0, 60))\n否则\n    输出(\"请求失败（可能没网）：\" + 响应.错误)\n结束\n\n# POST 文本内容（带上 JSON 头）\n定义 提交 = 网络.请求(\"POST\", \"https://example.com\", \"名字=玲\", {\"Content-Type\": \"text/plain\"})\n输出(\"POST 成功：\" + 转文本(提交.成功) + \"，状态：\" + 转文本(提交.状态))\n\n# 出错了也能捕获\n尝试\n    网络.取网页(\"https://example.com/不存在的页面-404\")\n捕获 错误\n    输出(\"取网页失败已捕获：\" + 错误)\n结束\n"};
+globalThis.__LNYE_FILES__ = {"示例/九九乘法表.ly":"# 九九乘法表\n循环 i 从 1 到 9\n    定义 行文本 = \"\"\n    循环 j 从 1 到 i\n        行文本 = 行文本 + 转文本(j) + \"×\" + 转文本(i) + \"=\" + 转文本(i * j) + \"  \"\n    结束\n    输出(行文本)\n结束\n","示例/你好.ly":"# 第一个玲语言程序\n输出(\"你好，玲语言！\")\n\n定义 名字 = \"玲\"\n定义 年龄 = 18\n输出(\"我叫\" + 名字 + \"，今年 \" + 年龄 + \" 岁\")\n\n函数 阶乘(n)\n    如果 n <= 1 那么\n        返回 1\n    否则\n        返回 n * 阶乘(n - 1)\n    结束\n结束\n\n输出(\"5 的阶乘 = \" + 转文本(阶乘(5)))\n\n定义 总数 = 0\n循环 i 从 1 到 100\n    总数 = 总数 + i\n结束\n输出(\"1 到 100 的和 = \" + 转文本(总数))\n\n定义 水果 = [\"苹果\", \"香蕉\", \"橘子\"]\n遍历 果 在 水果 中\n    输出(\"我喜欢吃\" + 果)\n结束\n","示例/内存演示.ly":"# 内存演示：虚拟机自带 1MB 线性内存，用整数「地址」读写\n定义 p = 内存.申请(64)\n输出(\"申请到地址：\" + 转文本(p))\n\n# 写一个 32 位整数、一个 64 位浮点、一段文本\n内存.写整数(p, 20261217)\n内存.写浮点(p + 8, 3.14159)\n定义 字节数 = 内存.写文本(p + 16, \"玲语言独立版\")\n\n输出(\"读整数：\" + 转文本(内存.读整数(p)))\n输出(\"读浮点：\" + 转文本(内存.读浮点(p + 8)))\n输出(\"读文本：\" + 内存.读文本(p + 16, 字节数 + 1))\n\n# 拷贝到另一块再验证\n定义 q = 内存.申请(64)\n内存.拷贝(q, p, 16)\n输出(\"拷贝后的整数：\" + 转文本(内存.读整数(q)))\n\n# 越界会被虚拟机拦住\n尝试\n    内存.写字节(p + 100, 1)\n捕获 错误\n    输出(\"越界保护：\" + 错误)\n结束\n\n内存.释放(p)\n内存.释放(q)\n输出(\"释放后已用字节数：\" + 转文本(内存.已用()))\n","示例/声明式界面.ly":"# ============================================================\n# LNYE Studio v1.4.19 · #lnye 中文 HTML 规范界面示例（结构标签 + <样式>）\n# 语法要点：\n#   · 结构标签只写 标识/类/源/替代文字/占位/值/类型/链接/禁用/提示/点击\n#   · 外观写进 <样式>：.类名 { 宽: 360px; … }，每行一条 属性: 值;\n#   · 只用固定标签：页面/块/行内/文字/段落/标题1~6/图片/按钮/…\n#   · 图片写 源=\"…\"；事件写 点击=\"函数名()\" 或 {后端 点击“标识”时调用=函数名 }\n# ============================================================\n\n#lnye{\n  <页面>\n    <块 标识=\"界面\" 类=\"界面\">\n\n      <标题2 标识=\"标题\" 类=\"标题\">LNYE Studio v1.4.19<\/标题2>\n\n      <块 标识=\"卡片\" 类=\"卡片\">\n\n        <块 标识=\"卡片文字\" 类=\"卡片文字\">点一下这个盒子<\/块>\n\n        <块 标识=\"按钮\" 类=\"按钮\" 点击=\"按钮被点\">点我 +1<\/块>\n      <\/块>\n\n      <块 标识=\"计数文字\" 类=\"计数文字\">点击次数：0<\/块>\n    <\/块>\n  <\/页面>\n\n  <样式>\n    .界面 {\n      宽: 360px;\n      高: 620px;\n      背景色: #F5F7FB;\n      圆角: 24px;\n      位置: 相对;\n    }\n    .标题 {\n      宽: 320px;\n      高: 48px;\n      左: 20px;\n      上: 24px;\n      位置: 绝对;\n      字号: 22px;\n      字体: 黑体;\n      字重: 粗体;\n      文字色: 深蓝;\n    }\n    .卡片 {\n      宽: 320px;\n      高: 180px;\n      左: 20px;\n      上: 92px;\n      位置: 绝对;\n      背景色: 白;\n      圆角: 18px;\n    }\n    .卡片文字 {\n      宽: 280px;\n      高: 80px;\n      左: 20px;\n      上: 24px;\n      位置: 绝对;\n      字号: 20px;\n      字体: 等宽;\n      文字色: 深蓝;\n    }\n    .按钮 {\n      宽: 120px;\n      高: 44px;\n      右: 20px;\n      下: 20px;\n      位置: 绝对;\n      背景色: 深蓝;\n      圆角: 12px;\n      文字色: 白;\n      字号: 16px;\n      对齐: 中;\n    }\n    .计数文字 {\n      宽: 320px;\n      高: 32px;\n      左: 20px;\n      上: 292px;\n      位置: 绝对;\n      字号: 16px;\n      文字色: 深灰;\n    }\n  <\/样式>\n\n  {后端\n    点击“按钮”时调用=按钮被点\n  }\n}\n\n定义 次数 = 0\n\n函数 按钮被点(元素, 事件名)\n    次数 = 次数 + 1\n    界面.文字(\"计数文字\", \"点击次数：\" + 转文本(次数))\n    界面.设置(\"按钮\", \"背景色\", \"#2F6FED\")\n    输出(\"【后端】\" + 元素 + \" 被\" + 事件名 + \"，次数=\" + 转文本(次数))\n    返回 次数\n结束\n\n输出(\"LNYE 版本：\" + 转文本(1.4))\n输出(\"界面数量：\" + 界面.数量())\n输出(\"界面宽高：\" + 界面.取值(\"界面\", \"宽\") + \" × \" + 界面.取值(\"界面\", \"高\"))\n输出(\"模拟点击：\" + 界面.触发(\"按钮\", \"点击\"))\n输出(\"模拟点击：\" + 界面.触发(\"按钮\", \"单击\"))\n输出(\"最新计数：\" + 界面.取值(\"计数文字\", \"文字\"))\n","示例/排序算法.ly":"# 用中文写一个快速排序（递归 + 数组.切片）\n函数 快排(原列表)\n    如果 长度(原列表) <= 1 那么\n        返回 原列表\n    结束\n    定义 基准 = 原列表[0]\n    定义 小 = []\n    定义 大 = []\n    循环 i 从 1 到 长度(原列表) - 1\n        如果 原列表[i] < 基准 那么\n            数组.添加(小, 原列表[i])\n        否则\n            数组.添加(大, 原列表[i])\n        结束\n    结束\n    定义 左 = 快排(小)\n    定义 右 = 快排(大)\n    数组.添加(左, 基准)\n    遍历 x 在 右 中\n        数组.添加(左, x)\n    结束\n    返回 左\n结束\n\n定义 原始 = [5, 3, 8, 1, 9, 2, 7]\n输出(\"排序前：\" + 数组.连接(原始, \", \"))\n输出(\"排序后：\" + 数组.连接(快排(原始), \", \"))\n","示例/文件读写.ly":"# 文件读写：在本目录下建一个笔记文件，写入、追加、再读回来\n定义 路径 = 文件.路径拼接(系统.当前目录(), \"笔记-示例.txt\")\n\n文件.写文本(路径, \"第一行：你好，玲语言\\n\")\n文件.追加文本(路径, \"第二行：这是追加进去的\\n\")\n\n输出(\"文件存在：\" + 转文本(文件.存在(路径)))\n输出(\"文件大小：\" + 转文本(文件.取大小(路径)) + \" 字节\")\n\n定义 内容 = 文件.读文本(路径)\n定义 行们 = 文本.分割(文本.去空白(内容), \"\\n\")\n遍历 行 在 行们 中\n    输出(\"  > \" + 行)\n结束\n\n文件.删除(路径)\n输出(\"已删除：\" + 转文本(文件.存在(路径) == 假))\n\n# 小提示：也可以用 尝试 ... 捕获 错误 ... 结束 来兜住读不到文件的异常\n","示例/界面演示.ly":"# ============================================================\n# 玲语言 · #lnye 界面演示（v1.4.19 · 结构标签 + <样式> 中文 CSS 规范）\n# 语法要点：\n#   · 结构标签只写结构属性：标识/类/源/替代文字/占位/值/类型/链接/禁用/提示/点击\n#   · 外观全部写进 <样式> 块：选择器 .类名 / #标识 / 标签名，每行一条 属性: 值;\n#   · 只用固定标签：页面/块/行内/文字/段落/标题1~6/图片/按钮/输入框/…\n#   · 事件写到标签属性（点击=\"函数名()\"）或 {后端 点击“标识”时调用=函数名 }\n# ============================================================\n\n#lnye{\n  <页面>\n    <块 标识=\"盒子1\" 类=\"盒子1\">\n      <块 标识=\"盒子2\" 类=\"盒子2\" 点击=\"点盒子2\">点我<\/块>\n    <\/块>\n  <\/页面>\n\n  <样式>\n    .盒子1 {\n      宽: 300px;\n      高: 600px;\n      圆角: 15px;\n      背景色: #102824;\n      位置: 相对;\n    }\n    .盒子2 {\n      宽: 50px;\n      高: 50px;\n      圆角: 10px;\n      位置: 绝对;\n      左: 30px;\n      上: 30px;\n      背景色: #1FD6A6;\n      字号: 14px;\n      对齐: 中;\n      文字色: 黑;\n    }\n  <\/样式>\n\n  {后端\n    点击“盒子2”时调用=点盒子2\n    点击“盒子1”时调用=点盒子1\n  }\n}\n\n# 事件处理函数的标准签名是 (元素名, 事件名, 界面表)。\n# 只声明你需要的参数也行：框架会按形参个数自动适配，0 个参数也能绑定。\n函数 点盒子2(元素, 事件名, 界面)\n    输出(\"【后端】收到「\" + 事件名 + \"」事件，来源标识：\" + 元素)\n    输出(\"【后端】当前界面有 \" + 长度(界面.根) + \" 个顶层块\")\n    返回 \"盒子2 被点了\"\n结束\n\n函数 点盒子1(元素, 事件名)\n    输出(\"【后端】\" + 元素 + \" 被点了（这个函数只收两个参数）\")\n结束\n\n# ---- 1. 查看注册结果 ----\n输出(\"界面数量：\" + 界面.数量())\n输出(\"事件绑定数：\" + 长度(界面.事件列表()))\n\n输出(\"盒子1：\" + 界面.取值(\"盒子1\", \"宽\") + \" × \" + 界面.取值(\"盒子1\", \"高\") + \"，圆角 \" + 界面.取值(\"盒子1\", \"圆角\"))\n输出(\"盒子2：\" + 界面.取值(\"盒子2\", \"宽\") + \" × \" + 界面.取值(\"盒子2\", \"高\") + \"，定位 \" + 界面.取值(\"盒子2\", \"位置\"))\n\n# ---- 2. 模拟用户点击：在虚拟机里直接触发事件，后端函数会真的执行 ----\n定义 返回值 = 界面.触发(界面.当前(), \"盒子2\", \"点击\")\n输出(\"点盒子2 的返回值：\" + 返回值)\n\n# 省略第一个参数时，默认操作「当前界面」；事件名写 单击/点按 也会自动归一成 点击\n界面.触发(\"盒子1\", \"单击\")\n\n# ---- 3. 导出结构 JSON 和可在浏览器打开的 HTML 预览 ----\n定义 结构 = 界面.导出JSON()\n文件.写文本(\"示例/界面结构.json\", 结构)\n\n定义 网页 = 界面.生成HTML()\n文件.写文本(\"示例/界面预览.html\", 网页)\n\n输出(\"已生成 示例/界面结构.json 和 示例/界面预览.html\")\n输出(\"当前工作目录：\" + 系统.当前目录())\n","示例/网络请求.ly":"# 网络通信：GET / POST（同步请求，需要能上网）\n定义 响应 = 网络.请求(\"GET\", \"https://example.com\")\n\n如果 响应.成功 那么\n    输出(\"HTTP 状态：\" + 转文本(响应.状态))\n    输出(\"返回内容长度：\" + 转文本(文本.长度(响应.内容)))\n    输出(\"前 60 个字符：\" + 文本.子串(文本.去空白(响应.内容), 0, 60))\n否则\n    输出(\"请求失败（可能没网）：\" + 响应.错误)\n结束\n\n# POST 文本内容（带上 JSON 头）\n定义 提交 = 网络.请求(\"POST\", \"https://example.com\", \"名字=玲\", {\"Content-Type\": \"text/plain\"})\n输出(\"POST 成功：\" + 转文本(提交.成功) + \"，状态：\" + 转文本(提交.状态))\n\n# 出错了也能捕获\n尝试\n    网络.取网页(\"https://example.com/不存在的页面-404\")\n捕获 错误\n    输出(\"取网页失败已捕获：\" + 错误)\n结束\n","示例/锁屏上滑解锁.ly":"# 玲语言 · 锁屏上滑解锁示例（v1.4.19 · 结构标签 + <样式> 规范）\n# 用「上滑=\"解锁\"」把锁屏滑走，露出同一个界面里的桌面。\n# 支持：上滑 / 下滑 / 左滑 / 右滑 / 滑动（任意方向，滑 48px 以上触发）。\n# 外观属性全部写进 <样式> 块，结构标签只留 标识/类/事件。\n\n#lnye{\n  <页面>\n    <块 标识=\"锁屏\" 类=\"锁屏\" 上滑=\"解锁\">\n      <块 标识=\"时间\" 类=\"时间\">08:08<\/块>\n      <块 标识=\"提示\" 类=\"提示\">上滑解锁<\/块>\n    <\/块>\n\n    <块 标识=\"桌面\" 类=\"桌面\">\n      <标题1 标识=\"桌面标题\" 类=\"桌面标题\">桌面<\/标题1>\n    <\/块>\n  <\/页面>\n\n  <样式>\n    .锁屏 {\n      宽: 360px;\n      高: 720px;\n      位置: 绝对;\n      左: 0px;\n      上: 0px;\n      背景色: 深蓝;\n    }\n    .时间 {\n      宽: 360px;\n      高: 90px;\n      文字色: 白;\n      字号: 64px;\n      字重: 粗体;\n      对齐: 中;\n      位置: 绝对;\n      左: 0px;\n      上: 90px;\n    }\n    .提示 {\n      宽: 360px;\n      高: 32px;\n      文字色: #9FB3C8;\n      字号: 16px;\n      对齐: 中;\n      位置: 绝对;\n      左: 0px;\n      上: 620px;\n    }\n    .桌面 {\n      宽: 360px;\n      高: 720px;\n      位置: 绝对;\n      左: 0px;\n      上: 0px;\n      背景色: 浅灰;\n      显示: 隐藏;\n    }\n    .桌面标题 {\n      宽: 360px;\n      高: 56px;\n      文字色: #1A2433;\n      字号: 32px;\n      对齐: 中;\n      位置: 绝对;\n      左: 0px;\n      上: 120px;\n    }\n  <\/样式>\n\n  {后端\n    上滑“锁屏”时调用=解锁\n  }\n}\n\n函数 解锁(元素, 事件)\n    界面.设置(\"锁屏\", \"显示\", \"隐藏\")\n    界面.设置(\"桌面\", \"显示\", \"显示\")\n    界面.刷新()\n    输出(\"已上滑解锁，进入桌面\")\n结束\n"};
 </script>
 <script>
 (function () {
@@ -3878,6 +5109,33 @@ function 扫描界面块段(行, st) {
   const n = 行.length;
   while (i < n) {
     const c = 行[i];
+    if (st.花括号 && c === '<') {
+      // 标签整段着色：标签名 + 属性名 + 引号值 + 尖括号
+      out += 切片('lnye-tag', '<'); i++;
+      if (行[i] === '/') { out += 切片('lnye-tag', '/'); i++; }
+      const nm = /^[\p{L}\p{N}_]+/u.exec(行.slice(i));
+      if (nm) {
+        out += 切片(nm[0] === '样式' ? 'lnye-kw' : 'lnye-tag', nm[0]); i += nm[0].length;
+      }
+      while (i < n && 行[i] !== '>') {
+        const ch = 行[i];
+        if (ch === ' ' || ch === '\t') { out += ch; i++; continue; }
+        if (ch === '/') { out += 切片('lnye-tag', '/'); i++; continue; }
+        if (ch === '=') { out += 切片('op', '='); i++; continue; }
+        if (ch === '"' || ch === '“' || ch === '‘' || ch === "'") {
+          const 闭 = 引号闭[ch] || ch;
+          let j = i + 1;
+          while (j < n && 行[j] !== 闭) j++;
+          if (j < n) j++;
+          out += 切片('lnye-quote', 行.slice(i, j)); i = j; continue;
+        }
+        const am = /^[\p{L}\p{N}_-]+/u.exec(行.slice(i));
+        if (am) { out += 切片('attr', am[0]); i += am[0].length; continue; }
+        out += 转义(ch); i++;
+      }
+      if (i < n && 行[i] === '>') { out += 切片('lnye-tag', '>'); i++; }
+      continue;
+    }
     if (c === '“' || c === '‘' || c === '"' || c === "'") {
       // 中文引号：到同行闭合引号或空白为止（“盒子1 是块名；点击“盒子2”时调用 是事件行）
       // 英文引号：到同行同种引号或行尾为止
@@ -3892,11 +5150,20 @@ function 扫描界面块段(行, st) {
       }
       out += 切片('lnye-quote', 行.slice(i, j)); i = j; continue;
     }
-    if (c === '(' || c === '（') { st.深++; out += 切片('op', c); i++; continue; }
-    if (c === ')' || c === '）') {
-      st.深--; out += 切片('op', c); i++;
-      if (st.深 <= 0) st.界面块中 = false;
-      continue;
+    if (st.花括号) {
+      if (c === '{') { st.深++; out += 切片('op', c); i++; continue; }
+      if (c === '}') {
+        st.深--; out += 切片('op', c); i++;
+        if (st.深 <= 0) { st.界面块中 = false; st.花括号 = false; }
+        continue;
+      }
+    } else {
+      if (c === '(' || c === '（') { st.深++; out += 切片('op', c); i++; continue; }
+      if (c === ')' || c === '）') {
+        st.深--; out += 切片('op', c); i++;
+        if (st.深 <= 0) st.界面块中 = false;
+        continue;
+      }
     }
     if (c === ' ' || c === '\t') { out += c; i++; continue; }
     const m = /^[\p{L}\p{N}_]+/u.exec(行.slice(i));
@@ -3915,7 +5182,7 @@ function 扫描界面块段(行, st) {
 
 function 高亮代码(全文, 错误行集) {
   const 行数组 = String(全文).split('\n');
-  const st = { 界面块中: false, 深: 0, 引号: null, 上词: '' };
+  const st = { 界面块中: false, 深: 0, 花括号: false, 引号: null, 上词: '' };
   let out = '';
   for (let li = 0; li < 行数组.length; li++) {
     const 原行 = 行数组[li];
@@ -3925,9 +5192,9 @@ function 高亮代码(全文, 错误行集) {
       if (m) {
         const 后 = 原行.slice(m[0].length);
         const 去空 = 后.replace(/^[ \t]+/, '');
-        if (去空[0] === '(' || 去空[0] === '（') {
+        if (去空[0] === '(' || 去空[0] === '（' || 去空[0] === '{') {
           inner += m[1] + 切片('lnye-kw', m[2]);
-          st.界面块中 = true; st.深 = 0;
+          st.界面块中 = true; st.深 = 0; st.花括号 = (去空[0] === '{');
           inner += 扫描界面块段(后, st);
           out += 包装高亮行(li, inner, 错误行集);
           continue;
@@ -4172,7 +5439,7 @@ function 检查当前文本() {
     try {
       const 块s = LNYE.扫描界面块(文本);
       for (const b of 块s) {
-        if (b.解析错误) { 结果 = { 名称: '界面语法错误', 信息: b.解析错误, 行: 0 }; break; }
+        if (b.解析错误) { 结果 = { 名称: '界面语法错误', 信息: b.解析错误, 行: b.解析错误行 || b.起始行 || 0 }; break; }
       }
     } catch (e) { /* ignore */ }
   }
@@ -4341,18 +5608,29 @@ const 文档表 = {
   '布尔': '布尔(值) —— 转成布尔值',
   '出错': '出错(信息) —— 主动抛出一个运行时错误',
   '断言': '断言(条件, 信息?) —— 条件不成立时抛出错误',
-  '数学': '数学.* —— 绝对值 平方根 幂 取整 向上取整 四舍五入 最大值 最小值 随机数 随机整数 正弦 余弦 正切 取符号 圆周率 自然常数',
-  '文本': '文本.* —— 长度 取字符 子串 分割 连接 查找 包含 替换 去空白 转大写 转小写 开头是 结尾是 重复 反转 字符 码点 格式化',
-  '数组': '数组.* —— 长度 添加 插入 删除 包含 查找 切片 连接 反转 复制 清空 排序',
-  '文件': '文件.* —— 读文本 写文本 追加文本 存在 删除 改名 复制 列目录 取大小 是目录 创建目录 读字节 写字节 路径拼接 取文件名 取目录（网页 IDE 里操作的是虚拟工作区，写入会同步进左侧文件树）',
+  '数学': '数学.* —— 绝对值 平方根 幂 取整 向上取整 四舍五入 最大值 最小值 随机数 随机整数 正弦 余弦 正切 取符号 圆周率 自然常数 对数 对数10 指数 反正弦 反余弦 反正切 角度转弧度 弧度转角度 最大公约数 最小公倍数 保留小数',
+  '文本': '文本.* —— 长度 取字符 子串 分割 连接 查找 包含 替换 去空白 转大写 转小写 开头是 结尾是 重复 反转 字符 码点 格式化 左 右 补左 补右 是数字 按行分割 计数',
+  '数组': '数组.* —— 长度 添加 插入 删除 包含 查找 切片 连接 反转 复制 清空 排序 求和 去重 合并 计数',
+  '文件': '文件.* —— 读文本 写文本 追加文本 存在 删除 改名 复制 列目录 取大小 是目录 创建目录 读字节 写字节 路径拼接 取文件名 取目录 取扩展名 取绝对路径 修改时间 工作目录（网页 IDE 里操作的是虚拟工作区，写入会同步进左侧文件树）',
   '字节集': '字节集.* —— 从文本 转文本 长度 取 设 十六进制 从十六进制 切片 合并',
   '内存': '内存.* —— 总大小 基址 申请 释放 已用 读字节 写字节 读整数 写整数 读浮点 写浮点 写文本 读文本 拷贝 填',
-  '系统': '系统.* —— 运行命令 环境变量 设环境变量 参数 当前目录 切换目录 平台 主机名 进程号 时间 睡眠 格式化时间 退出（浏览器里部分能力不可用）',
+  '系统': '系统.* —— 运行命令 环境变量 设环境变量 参数 当前目录 切换目录 平台 主机名 进程号 时间 睡眠 格式化时间 退出 剪贴板写 剪贴板读 分享 震动 提示 打开链接 保存到下载 设备信息 网络状态',
+  '时间': '时间.* —— 现在 时间戳 秒 格式化 解析 年 月 日 时 分 秒值 星期',
+  'JSON': 'JSON.* —— 解析(文本) 生成(值, 缩进?)',
+  '正则': '正则.* —— 匹配 查找 查找全部 分组 替换 分割',
+  '编码': '编码.* —— Base64编码 Base64解码 URL编码 URL解码 十六进制编码 十六进制解码 UTF8编码 UTF8解码',
+  '随机': '随机.* —— 整数 小数 文本 洗牌 UUID',
+  '哈希': '哈希.* —— MD5 SHA1 SHA256 HMAC',
   '网络': '网络.* —— 请求 取网页（浏览器环境受同源/安全策略限制，可能不可用）',
-  '界面': '界面.* —— 列表 当前 数量 导出JSON 生成HTML 事件列表 查找 触发：操作 #lnye 界面',
+  '界面': '界面.* —— 列表 当前 数量 导出JSON 生成HTML 事件列表 设置 文字 取值 刷新 查找 触发：操作 #lnye 界面',
+  '界面.设置': '界面.设置(盒子名, 属性名, 值) —— 运行时改盒子属性并实时刷新预览',
+  '界面.文字': '界面.文字(盒子名, 新文字) —— 运行时改盒子文字并实时刷新预览',
+  '界面.取值': '界面.取值(盒子名, 属性名) —— 取盒子当前属性值',
+  '界面.刷新': '界面.刷新() —— 通知预览重新渲染当前界面',
   '注册界面': '注册界面(界面表) —— 注册一个界面（#lnye 块会自动编译成它）',
-  '#lnye': '#lnye （ … ）—— 声明式界面块：用中文引号 “盒子” 写盒子，键=值 写样式，后端块写事件',
-  '后端': '“后端”块：只声明事件绑定，例如 点击“盒子2”时调用=点盒子2',
+  '#lnye': '#lnye{ … } 声明式界面块：结构标签（页面/块/文字/图片…）只写 标识/类/事件；宽高颜色字号等外观写进 <样式> 块，按  属性: 值;  逐条写',
+  '样式': '<样式> 块：用 .类名 { 宽: 360px; 高: 200px; 背景色: 白; } 写外观；每行一条 属性: 值;，分号必须；样式属性：宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/字间距/横向缩放/数字等宽/位置/上/右/下/左/对齐/竖对齐/背景大小/背景重复/背景位置/显示/排列/外边距/内边距/透明度/层级',
+  '后端': '“后端”块：声明事件绑定，例如 点击“盒子2”时调用=点盒子2；也可放普通函数定义',
   '界面.查找': '界面.查找(界面?, 盒子名) —— 在界面里按名字找盒子',
   '界面.触发': '界面.触发(界面?, 盒子名, 事件名) —— 触发盒子的某个事件并调用后端函数',
   '界面.生成HTML': '界面.生成HTML(界面?) —— 把界面导出成可直接在浏览器打开的 HTML',
@@ -4370,15 +5648,21 @@ const 文档表 = {
 };
 
 const 命名空间成员 = {
-  数学: ['圆周率','自然常数','绝对值','平方根','幂','取整','向上取整','四舍五入','最大值','最小值','随机数','随机整数','正弦','余弦','正切','取符号'],
-  文本: ['长度','取字符','子串','分割','连接','查找','包含','替换','去空白','转大写','转小写','开头是','结尾是','重复','反转','字符','码点','格式化'],
-  数组: ['长度','添加','插入','删除','包含','查找','切片','连接','反转','复制','清空','排序'],
-  文件: ['读文本','写文本','追加文本','存在','删除','改名','复制','列目录','取大小','是目录','创建目录','读字节','写字节','路径拼接','取文件名','取目录'],
+  数学: ['圆周率','自然常数','绝对值','平方根','幂','取整','向上取整','四舍五入','最大值','最小值','随机数','随机整数','正弦','余弦','正切','取符号','对数','对数10','指数','反正弦','反余弦','反正切','角度转弧度','弧度转角度','最大公约数','最小公倍数','保留小数'],
+  文本: ['长度','取字符','子串','分割','连接','查找','包含','替换','去空白','转大写','转小写','开头是','结尾是','重复','反转','字符','码点','格式化','左','右','补左','补右','是数字','按行分割','计数'],
+  数组: ['长度','添加','插入','删除','包含','查找','切片','连接','反转','复制','清空','排序','求和','去重','合并','计数'],
+  文件: ['读文本','写文本','追加文本','存在','删除','改名','复制','列目录','取大小','是目录','创建目录','读字节','写字节','路径拼接','取文件名','取目录','取扩展名','取绝对路径','修改时间','工作目录'],
   字节集: ['从文本','转文本','长度','取','设','十六进制','从十六进制','切片','合并'],
   内存: ['总大小','基址','申请','释放','已用','读字节','写字节','读整数','写整数','读浮点','写浮点','写文本','读文本','拷贝','填'],
-  系统: ['运行命令','环境变量','设环境变量','参数','当前目录','切换目录','平台','主机名','进程号','时间','睡眠','格式化时间','退出'],
+  系统: ['运行命令','环境变量','设环境变量','参数','当前目录','切换目录','平台','主机名','进程号','时间','睡眠','格式化时间','退出','剪贴板写','剪贴板读','分享','震动','提示','打开链接','保存到下载','设备信息','网络状态'],
   网络: ['请求','取网页'],
-  界面: ['列表','当前','数量','导出JSON','生成HTML','事件列表','查找','触发']
+  界面: ['列表','当前','数量','导出JSON','生成HTML','事件列表','设置','文字','取值','刷新','查找','触发'],
+  时间: ['现在','时间戳','秒','格式化','解析','年','月','日','时','分','秒值','星期'],
+  JSON: ['解析','生成'],
+  正则: ['匹配','查找','查找全部','分组','替换','分割'],
+  编码: ['Base64编码','Base64解码','URL编码','URL解码','十六进制编码','十六进制解码','UTF8编码','UTF8解码'],
+  随机: ['整数','小数','文本','洗牌','UUID'],
+  哈希: ['MD5','SHA1','SHA256','HMAC']
 };
 
 const 片段表 = [
@@ -4388,13 +5672,139 @@ const 片段表 = [
   { 键: '遍历', 详情: '遍历 元素 在 数组 中 … 结束', 插入: '遍历 元素 在 数组 中\n    \n结束' },
   { 键: '函数', 详情: '函数 名字(参数) … 结束', 插入: '函数 名字(参数)\n    返回 0\n结束' },
   { 键: '尝试', 详情: '尝试 … 捕获 e … 结束', 插入: '尝试\n    \n捕获 e\n    \n结束' },
-  { 键: '#lnye', 详情: '#lnye 界面块模板', 插入: '#lnye (\n  “盒子\n  宽=200px;\n  高=120px;\n  圆角=12px;\n  位置=相对;\n  ”\n)' }
+  { 键: '#lnye', 详情: '#lnye 声明式界面块模板（v1.4.19 · 结构标签 + <样式>）', 插入: '#lnye{\n    <页面>\n        <块 标识="盒子1" 类="盒子1">\n            <文字 类="标题">你好，LNYE</文字>\n            <按钮 标识="按钮1" 类="按钮" 点击="点按钮">点我</按钮>\n        </块>\n    </页面>\n\n    <样式>\n        .盒子1 {\n            宽: 320px;\n            高: 180px;\n            背景色: 深蓝;\n            圆角: 16px;\n            位置: 相对;\n        }\n        .标题 {\n            文字色: 白;\n            字号: 24px;\n        }\n        .按钮 {\n            宽: 120px;\n            高: 44px;\n            背景色: 白;\n            圆角: 12px;\n        }\n    </样式>\n\n    {后端\n        点击“按钮1”时调用=点按钮\n    }\n}' }
 ];
 
 const 补全关键字序 = ['定义','常量','函数','返回','如果','否则如果','否则','结束','当','循环','从','到','步长','遍历','在','中','跳出','继续','尝试','捕获','真','假','空','与','或','非','输出','读入','长度','类型'];
 
 /* ---------- 自动补全 ---------- */
 let 补全显示中 = false, 补全条目 = [], 补全索引 = 0, 补全起 = 0;
+
+const 界面标签候选 = Object.keys(LNYE.界面语法.标签别名 || {}).filter(k => !/^[a-z0-9]+$/.test(k));
+const 结构属性候选 = Array.from(LNYE.界面语法.结构属性 || []);
+const 事件属性候选 = Array.from(LNYE.界面语法.事件属性 || []);
+const 界面属性候选 = 结构属性候选.concat(事件属性候选);
+const 样式属性候选 = Array.from(LNYE.界面语法.样式属性 || []);
+const 界面枚举候选 = {
+  '位置': ['相对', '绝对', '固定', '静态'], '对齐': ['左', '中', '右'], '竖对齐': ['上', '中', '下'],
+  '显示': ['块', '行内', '弹性', '隐藏'], '排列': ['横向', '纵向'],
+  '背景大小': ['覆盖', '包含', '自动'], '背景重复': ['不重复', '重复', '横向', '纵向'], '背景位置': ['居中', '左', '右', '上', '下'],
+  '字体': ['默认', '黑体', '宋体', '等宽', '手写', '细体', '中黑', '窄体'], '字重': ['细', '100', '200', '常规', '粗体', 'bold'], '数字等宽': ['是', '否'],
+  '类型': ['文本', '密码', '数字', '搜索'], '禁用': ['真', '假']
+};
+function 当前样式块(块, pos) {
+  if (!块) return false;
+  const 源 = 编辑器文本.slice(块.起始索引, 块.结束索引);
+  const 相对 = pos - 块.起始索引;
+  const m = /<样式[^>]*>/u.exec(源);
+  if (!m || 相对 < m.index) return false;
+  const 闭 = /<\/样式\s*>/u.exec(源.slice(m.index + m[0].length));
+  return !闭 || 相对 < m.index + m[0].length + 闭.index;
+}
+/** <样式> 里光标所在花括号深度：0=顶层（写选择器），>0=规则体内（写样式属性） */
+function 样式括号深度(块, pos) {
+  if (!块) return 0;
+  const 源 = 编辑器文本.slice(块.起始索引, 块.结束索引);
+  const 相对 = pos - 块.起始索引;
+  const m = /<样式[^>]*>/u.exec(源);
+  if (!m || 相对 < m.index + m[0].length) return 0;
+  const 片段 = 源.slice(m.index + m[0].length, 相对);
+  let d = 0, q = null;
+  for (const ch of 片段) {
+    if (q) { if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") { q = ch; continue; }
+    if (ch === '“') { q = '”'; continue; }
+    if (ch === '‘') { q = '’'; continue; }
+    if (ch === '{') d++;
+    else if (ch === '}') d--;
+  }
+  return Math.max(0, d);
+}
+function 当前界面块(pos) {
+  try { return (LNYE.扫描界面块(编辑器文本) || []).find(b => pos >= b.起始索引 && pos <= b.结束索引) || null; }
+  catch (e) { return null; }
+}
+function 收集界面节点名(块) {
+  const 名s = [];
+  if (块 && 块.解析) {
+    (function 走(list) { for (const b of list || []) { if (b.名) 名s.push(b.名); 走(b.子块 || []); } })(块.解析.根 || []);
+  } else if (块) {
+    const re = /标识\s*=\s*"([^"]+)"/gu; let m;
+    while ((m = re.exec(块.内容 || ''))) 名s.push(m[1]);
+  }
+  return Array.from(new Set(名s));
+}
+function 收集界面候选(块, pos, 词, 匹配, 已见, 加) {
+  if (匹配('#lnye')) 加('#lnye', 'S', '#lnye 界面块模板', 片段表[片段表.length - 1].插入);
+  const 前 = 编辑器文本.slice(块.起始索引, pos);
+  const 行首 = 前.lastIndexOf('\n') + 1;
+  const 前行 = 前.slice(行首);
+  const 节点名 = 收集界面节点名(块);
+  const 函数名 = [];
+  const defRe = /函数\s+([\p{L}_][\p{L}\p{N}_]*)/gu; let mm;
+  while ((mm = defRe.exec(编辑器文本))) 函数名.push(mm[1]);
+  const 在样式 = 当前样式块(块, pos);
+  // 事件目标：点击“盒子2 / 点击="盒
+  const 事件键 = Array.from(LNYE.界面语法.事件属性 || []).join('|');
+  const 事件值 = new RegExp('(?:' + 事件键 + ')\\s*=\\s*"[^"]*$', 'u');
+  if (事件值.test(前行)) {
+    for (const n of 节点名) if (匹配(n)) 加(n, 'N', '界面标识');
+    return true;
+  }
+  if (new RegExp('(?:' + 事件键 + ')\\s*[“\'"]?[\\p{L}\\p{N}_]*$', 'u').test(前行)) {
+    for (const n of 节点名) if (匹配(n)) 加(n, 'N', '界面标识');
+    return true;
+  }
+  // <样式> 内：声明值，如 背景色: 白 / 字号: 24px
+  const 样式声明 = /([\p{L}_][\p{L}\p{N}_]*)\s*:\s*([\p{L}\p{N}_#.%\-]*)$/u.exec(前行);
+  if (在样式 && 样式声明) {
+    const 键 = 样式声明[1];
+    const 值词 = 样式声明[2];
+    const vals = 界面枚举候选[键] || ((/色|背景/.test(键)) ? Object.keys(LNYE.界面语法.色名表 || {}).slice(0, 140) : []);
+    for (const v of vals) if (!值词 || v.toLowerCase().indexOf(值词.toLowerCase()) === 0) 加(v, 'N', 键 + ' 可选值');
+    if (vals.length) return true;
+  }
+  // 标签内属性值：标识="面板"（结构属性，不带外观值）
+  const 引号值 = /([\p{L}_][\p{L}\p{N}_]*)\s*=\s*"([^"]*)$/u.exec(前行);
+  if (!在样式 && 引号值) {
+    const 键 = 引号值[1];
+    const 值词 = 引号值[2];
+    const vals = 界面枚举候选[键] || [];
+    for (const v of vals) if (!值词 || v.toLowerCase().indexOf(值词.toLowerCase()) === 0) 加(v, 'N', 键 + ' 可选值');
+    if (vals.length) return true;
+  }
+  // 标签名：<
+  const 标签上下文 = /<\/?\s*[\p{L}\p{N}_]*$/u.exec(前行);
+  if (标签上下文) {
+    for (const t of 界面标签候选) if (匹配(t)) 加(t, 'P', '固定标签');
+    return true;
+  }
+  // 事件函数名：时调用=xxx
+  if (/时\s*(?:调用|执行|触发|运行|回调|绑定)\s*=\s*[\p{L}\p{N}_]*$/u.test(前行)) {
+    for (const f of 函数名) if (匹配(f)) 加(f, 'F', '后端函数');
+    if (匹配('******')) 加('******', 'S', '暂未绑定占位');
+    return true;
+  }
+  // 属性名：规则体内给样式属性；样式顶层给 .类名/#标识 选择器；结构标签里给结构/事件属性
+  if (!/=\s*$|:\s*$/.test(前行)) {
+    if (在样式) {
+      const 深度 = 样式括号深度(块, pos);
+      if (深度 > 0) {
+        for (const a of 样式属性候选) if (匹配(a)) 加(a, 'P', '样式属性');
+      } else {
+        const 选择器候选 = 节点名.flatMap(n => ['.' + n, '#' + n]);
+        for (const a of 选择器候选) {
+          const 裸名 = a.slice(1);
+          if (!词 || 裸名.toLowerCase().indexOf(词低) === 0) 加(a, 'N', '样式选择器', a);
+        }
+      }
+    } else {
+      for (const a of 界面属性候选) if (匹配(a)) 加(a, 'P', '结构/事件属性');
+      for (const n of 节点名) if (匹配(n)) 加(n, 'N', '界面节点');
+    }
+  }
+  return false;
+}
 
 function 收集候选() {
   const pos = ta.selectionStart || 0;
@@ -4411,6 +5821,17 @@ function 收集候选() {
     const 成员 = 命名空间成员[ns] || [];
     for (const m of 成员) if (匹配(m)) 结果.push({ 名: m, 类: '·', 详情: ns + '.' + m, 插入文本: m });
     return { 词, 结果, 起: pos - 词.length, 成员上下文: true };
+  }
+  const 界面块 = 当前界面块(pos);
+  if (界面块) {
+    const 已见界面 = new Set();
+    const 加界面 = (名, 类, 详情, 插入文本) => {
+      if (已见界面.has(名)) return; 已见界面.add(名);
+      结果.push({ 名, 类, 详情: 详情 || '', 插入文本: 插入文本 === undefined ? 名 : 插入文本 });
+    };
+    const 有界面结果 = 收集界面候选(界面块, pos, 词, 匹配, 已见界面, 加界面);
+    const 上下文 = /=\s*[\p{L}\p{N}_#.%\-]*$/u.test(前.slice(前.lastIndexOf('\n') + 1)) || /时\s*(?:调用|执行|触发|运行|回调|绑定)\s*=\s*[\p{L}\p{N}_]*$/u.test(前.slice(前.lastIndexOf('\n') + 1));
+    return { 词, 结果, 起: pos - 词.length, 成员上下文: 上下文 && (有界面结果 || 结果.length > 0) };
   }
   const 已见 = new Set();
   const 加 = (名, 类, 详情, 插入文本) => {
@@ -4580,6 +6001,7 @@ ta.addEventListener('blur', () => { setTimeout(() => { 隐藏补全(); 隐藏悬
 
 const 配对开 = { '(': ')', '（': '）', '“': '”', '[': ']', '{': '}' };
 const 配对闭 = { ')': '(', '）': '（', '”': '“', ']': '[', '}': '{' };
+function 在界面块里(pos) { return !!当前界面块(pos); }
 
 ta.addEventListener('keydown', (e) => {
   if (组字中) return;
@@ -4645,10 +6067,54 @@ ta.addEventListener('keydown', (e) => {
     const 当前行文 = 编辑器文本.slice(行首, 起);
     let 缩进 = (/^[ \t]*/.exec(当前行文) || [''])[0];
     const 修剪 = 当前行文.trim();
-    const 需缩进 = /(那么|否则|尝试)$/.test(修剪) || /^捕获\s+\S/.test(修剪) || /^函数\s+\S.*\)\s*$/.test(修剪) || /^(循环|遍历|当)\s/.test(修剪);
+    // 新声明式标签：<盒子1>|</盒子1> 之间回车，把闭合标签挪到下一行，光标留在缩进后的中间行
+    const 行尾 = 编辑器文本.indexOf('\n', 起);
+    const 行尾位 = 行尾 < 0 ? 编辑器文本.length : 行尾;
+    const 后段 = 编辑器文本.slice(起, 行尾位);
+    const 开Tag = /^<\s*([\p{L}_][\p{L}\p{N}_]*)(?:\s[^>]*)?>$/u.exec(修剪);
+    if (在界面块里(起) && 开Tag && 后段.startsWith('</' + 开Tag[1] + '>')) {
+      const 后闭 = '</' + 开Tag[1] + '>';
+      const 插入 = '\n' + 缩进 + '    ' + '\n' + 缩进 + 后闭;
+      try { ta.setRangeText(插入, 起, 起 + 后闭.length, 'end'); } catch (err) {}
+      const 新位 = 起 + 1 + 缩进.length + 4;
+      try { ta.setSelectionRange(新位, 新位); } catch (err) {}
+      处理文本变更(ta.value, '编辑');
+      return;
+    }
+    const 需缩进 = /(那么|否则|尝试)$/.test(修剪) || /^捕获\s+\S/.test(修剪) || /^函数\s+\S.*\)\s*$/.test(修剪) || /^(循环|遍历|当)\s/.test(修剪)
+      || (在界面块里(起) && /^<\s*[\p{L}_][\p{L}\p{N}_]*(?:\s[^>]*)?>$/u.test(修剪));
     if (需缩进) 缩进 += '    ';
     替换选区('\n' + 缩进);
     return;
+  }
+
+  /* 新声明式界面：< 自动补全尖括号；> 自动闭合同名结束标签 */
+  {
+    const 选区空标签 = ta.selectionStart === ta.selectionEnd;
+    if (选区空标签 && key === '>' && 在界面块里(ta.selectionStart)) {
+      const 起 = ta.selectionStart || 0;
+      const 行首 = 编辑器文本.lastIndexOf('\n', 起 - 1) + 1;
+      const 前缀 = 编辑器文本.slice(行首, 起);
+      const tm = /^([ \t]*)<\s*([\p{L}_][\p{L}\p{N}_]*)(?:\s[^>]*)?$/u.exec(前缀);
+      if (tm) {
+        e.preventDefault();
+        const 自闭合 = new Set(['图片', '输入框', '换行', '分割线', 'img', 'input', 'br', 'hr']);
+        if (自闭合.has(tm[2])) { 替换选区('/>', -1); return; }
+        const 插入 = '></' + tm[2] + '>';
+        替换选区(插入, -(tm[2].length + 3));
+        return;
+      }
+    }
+    if (选区空标签 && key === '<' && 在界面块里(ta.selectionStart)) {
+      const 起 = ta.selectionStart || 0;
+      const 行首 = 编辑器文本.lastIndexOf('\n', 起 - 1) + 1;
+      const 前缀 = 编辑器文本.slice(行首, 起);
+      if (/^[ \t]*$/.test(前缀)) {
+        e.preventDefault();
+        替换选区('<>', -1);
+        return;
+      }
+    }
   }
 
   /* 自动配对 */
@@ -4720,20 +6186,337 @@ const 设计器样式映射 = {
   '垂直对齐': 'align-items', '弹性方向': 'flex-direction', '阴影': 'box-shadow',
   '字重': 'font-weight', '粗体': 'font-weight', '斜体': 'font-style', '行高': 'line-height',
   '字间距': 'letter-spacing', '溢出': 'overflow', '层级': 'z-index',
+  '横向缩放': 'scaleX', '数字等宽': 'tabular',
   '左': 'left', '右': 'right', '上': 'top', '下': 'bottom',
-  '宽高比': 'aspect-ratio', '对象适配': 'object-fit'
+  '宽高比': 'aspect-ratio', '对象适配': 'object-fit',
+  '文字色': 'color', '竖对齐': 'align-items', '排列': 'flex-direction',
+  '背景大小': 'background-size', '背景重复': 'background-repeat', '背景位置': 'background-position'
 };
 const 位置值映射 = { '相对': 'relative', '绝对': 'absolute', '固定': 'fixed', '静态': 'static', '粘性': 'sticky' };
 const 显示值映射 = { '隐藏': 'none', '不显示': 'none', '显示': 'block', '块': 'block', '弹性': 'flex', '行内': 'inline' };
+const 排列值映射 = { '横向': 'row', '纵向': 'column' };
 const 文字键 = { '文字': 1, '内容': 1, '文本': 1 };
 
-const 常用属性 = ['宽', '高', '圆角', '位置', '左', '上', '右', '下', '背景色', '颜色', '文字', '字号', '边框', '内边距', '外边距', '透明度', '显示', '对齐', '字重', '行高', '阴影', '层级'];
+const 常用属性 = ['标识', '宽', '高', '圆角', '位置', '左', '上', '右', '下', '背景色', '背景图', '文字色', '文字', '字号', '字重', '对齐', '竖对齐', '排列', '内边距', '外边距', '透明度', '显示', '层级', '点击', '上滑'];
 const 属性默认值 = {
   '宽': '100px', '高': '100px', '圆角': '8px', '位置': '相对', '左': '0px', '上': '0px', '右': '0px', '下': '0px',
-  '背景色': '#eef2ff', '颜色': '#111111', '文字': '文字', '字号': '14px', '边框': '1px solid #cccccc', '内边距': '6px',
-  '外边距': '0px', '透明度': '1', '显示': '显示', '对齐': 'left', '字重': 'normal', '行高': '1.4', '阴影': 'none', '层级': '1'
+  '背景色': '#eef2ff', '文字色': '#111111', '文字': '文字', '字号': '14px', '内边距': '6px',
+  '外边距': '0px', '透明度': '100', '显示': '块', '对齐': '左', '竖对齐': '中', '排列': '纵向', '字重': '常规', '层级': '1'
 };
-const 颜色类键 = { '背景色': 1, '背景颜色': 1, '颜色': 1, '文字颜色': 1, '边框颜色': 1 };
+const 颜色类键 = { '背景色': 1, '背景颜色': 1, '颜色': 1, '文字色': 1, '文字颜色': 1, '边框颜色': 1 };
+
+/* 字重：细/100/200/normal/bold 都归一成 CSS font-weight */
+function 字重转css(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '400';
+  if (/^(细|细体|轻|细黑)$/.test(s) || /^thin$/i.test(s)) return '300';
+  if (/^(极细|超细)$/.test(s)) return '200';
+  if (/^(粗|粗体|加粗)$/.test(s) || /^bold$/i.test(s)) return '700';
+  if (/^(半粗|中黑|中等)$/.test(s) || /^semibold$/i.test(s)) return '600';
+  if (/^normal$/i.test(s) || /^(常规|正常)$/.test(s)) return '400';
+  if (/^\d{3}$/.test(s)) return String(Math.max(100, Math.min(900, parseInt(s, 10))));
+  return s;
+}
+/* 横向缩放：默认 1，必须 > 0 */
+function 缩放转css(v) {
+  const n = parseFloat(String(v == null ? '' : v));
+  if (!isFinite(n) || n <= 0) return '1';
+  return String(n);
+}
+
+/* 色名表：与安卓原生渲染器同一张表（中文常用名 + 深浅变体 + CSS 英文色名） */
+const 色名表 = {
+  '白': '#FFFFFF',
+  '白色': '#FFFFFF',
+  '纯白': '#FFFFFF',
+  '雪白': '#FFFAFA',
+  '象牙白': '#FFFFF0',
+  '米白': '#FAF8EF',
+  '乳白': '#FFFDD0',
+  '奶油色': '#FFFDD0',
+  '灰白': '#E0E0E0',
+  '银': '#C0C0C0',
+  '银色': '#C0C0C0',
+  '银灰': '#C0C0C0',
+  '浅灰': '#D3D3D3',
+  '淡灰': '#D3D3D3',
+  '灰': '#9E9E9E',
+  '灰色': '#9E9E9E',
+  '中灰': '#808080',
+  '深灰': '#616161',
+  '暗灰': '#616161',
+  '铅灰': '#757575',
+  '炭灰': '#424242',
+  '炭黑': '#212121',
+  '墨黑': '#1A1A1A',
+  '墨色': '#1A1A1A',
+  '黑': '#121212',
+  '黑色': '#121212',
+  '纯黑': '#000000',
+  '红': '#E53935',
+  '红色': '#E53935',
+  '正红': '#E53935',
+  '大红': '#E53935',
+  '深红': '#B71C1C',
+  '暗红': '#8B0000',
+  '枣红': '#7B241C',
+  '酒红': '#8E1B3A',
+  '朱红': '#E34234',
+  '朱砂': '#D4380D',
+  '猩红': '#DC143C',
+  '浅红': '#EF9A9A',
+  '淡红': '#FFCDD2',
+  '粉红': '#FFC0CB',
+  '桃红': '#FF6F91',
+  '玫红': '#E91E63',
+  '玫瑰红': '#E91E63',
+  '珊瑚': '#FF7F50',
+  '珊瑚红': '#FF7F50',
+  '番茄红': '#FF6347',
+  '粉': '#F48FB1',
+  '粉色': '#F48FB1',
+  '浅粉': '#F8BBD0',
+  '淡粉': '#FCE4EC',
+  '桃粉': '#FFD1DC',
+  '橙': '#FB8C00',
+  '橙色': '#FB8C00',
+  '橘': '#FB8C00',
+  '橘色': '#FB8C00',
+  '橘黄': '#FFA726',
+  '深橙': '#E65100',
+  '浅橙': '#FFB74D',
+  '杏': '#FFE5B4',
+  '杏色': '#FFE5B4',
+  '黄': '#FDD835',
+  '黄色': '#FDD835',
+  '金黄': '#FFD700',
+  '金色': '#FFD700',
+  '金': '#FFD700',
+  '深黄': '#F9A825',
+  '浅黄': '#FFF59D',
+  '淡黄': '#FFF9C4',
+  '柠檬黄': '#FFF44F',
+  '香槟金': '#F7E7CE',
+  '香槟': '#F7E7CE',
+  '土黄': '#D2B48C',
+  '米色': '#F5DEB3',
+  '米黄': '#F5DEB3',
+  '绿': '#2E9E5B',
+  '绿色': '#2E9E5B',
+  '深绿': '#1B5E20',
+  '暗绿': '#006400',
+  '墨绿': '#0B3D2E',
+  '浅绿': '#A5D6A7',
+  '淡绿': '#C8E6C9',
+  '草绿': '#7CB342',
+  '翠绿': '#00C853',
+  '苹果绿': '#8BC34A',
+  '薄荷': '#98FF98',
+  '薄荷绿': '#98FF98',
+  '橄榄': '#808000',
+  '橄榄绿': '#808000',
+  '森林绿': '#228B22',
+  '青绿': '#20B2AA',
+  '松石绿': '#40E0D0',
+  '黄绿': '#CDDC39',
+  '荧光绿': '#39FF14',
+  '青': '#00BCD4',
+  '青色': '#00BCD4',
+  '深青': '#00838F',
+  '浅青': '#B2EBF2',
+  '蓝': '#1E88E5',
+  '蓝色': '#1E88E5',
+  '深蓝': '#1565C0',
+  '暗蓝': '#0D47A1',
+  '浅蓝': '#90CAF9',
+  '淡蓝': '#BBDEFB',
+  '天蓝': '#87CEEB',
+  '湖蓝': '#1CA9C9',
+  '宝蓝': '#4169E1',
+  '藏蓝': '#1A237E',
+  '藏青': '#1A237E',
+  '海军蓝': '#000080',
+  '靛蓝': '#3F51B5',
+  '孔雀蓝': '#005F73',
+  '蒂芙尼蓝': '#81D8D0',
+  '冰蓝': '#AFEEEE',
+  '牛仔蓝': '#1565C0',
+  '紫': '#8E24AA',
+  '紫色': '#8E24AA',
+  '深紫': '#4A148C',
+  '浅紫': '#CE93D8',
+  '淡紫': '#E6E6FA',
+  '紫罗兰': '#8A2BE2',
+  '葡萄紫': '#6A1B9A',
+  '紫红': '#C2185B',
+  '洋红': '#FF00FF',
+  '品红': '#FF00FF',
+  '藕荷': '#D7C4D7',
+  '藕荷色': '#D7C4D7',
+  '棕': '#795548',
+  '棕色': '#795548',
+  '褐色': '#795548',
+  '深棕': '#4E342E',
+  '浅棕': '#BCAAA4',
+  '咖啡': '#6F4E37',
+  '咖啡色': '#6F4E37',
+  '卡其': '#C3B091',
+  '卡其色': '#C3B091',
+  '驼色': '#C19A6B',
+  '巧克力': '#795548',
+  '巧克力色': '#795548',
+  '古铜': '#B87333',
+  '铜色': '#B87333',
+  '透明': '#00000000',
+  '无色': '#00000000',
+  'white': '#FFFFFF',
+  'snow': '#FFFAFA',
+  'ivory': '#FFFFF0',
+  'beige': '#F5F5DC',
+  'linen': '#FAF0E6',
+  'cornsilk': '#FFF8DC',
+  'wheat': '#F5DEB3',
+  'whitesmoke': '#F5F5F5',
+  'gainsboro': '#DCDCDC',
+  'lightgray': '#D3D3D3',
+  'lightgrey': '#D3D3D3',
+  'silver': '#C0C0C0',
+  'darkgray': '#A9A9A9',
+  'darkgrey': '#A9A9A9',
+  'gray': '#9E9E9E',
+  'grey': '#9E9E9E',
+  'dimgray': '#696969',
+  'slategray': '#708090',
+  'lightslategray': '#778899',
+  'darkslategray': '#2F4F4F',
+  'black': '#121212',
+  'dimgrey': '#696969',
+  'red': '#E53935',
+  'darkred': '#8B0000',
+  'crimson': '#DC143C',
+  'firebrick': '#B22222',
+  'indianred': '#CD5C5C',
+  'lightcoral': '#F08080',
+  'salmon': '#FA8072',
+  'darksalmon': '#E9967A',
+  'lightsalmon': '#FFA07A',
+  'tomato': '#FF6347',
+  'coral': '#FF7F50',
+  'rosybrown': '#BC8F8F',
+  'brown': '#795548',
+  'maroon': '#800000',
+  'sienna': '#A0522D',
+  'saddlebrown': '#8B4513',
+  'chocolate': '#D2691E',
+  'peru': '#CD853F',
+  'sandybrown': '#F4A460',
+  'burlywood': '#DEB887',
+  'tan': '#D2B48C',
+  'mistyrose': '#FFE4E1',
+  'pink': '#F48FB1',
+  'lightpink': '#FFB6C1',
+  'hotpink': '#FF69B4',
+  'deeppink': '#FF1493',
+  'palevioletred': '#DB7093',
+  'mediumvioletred': '#C71585',
+  'magenta': '#FF00FF',
+  'fuchsia': '#FF00FF',
+  'orange': '#FB8C00',
+  'darkorange': '#FF8C00',
+  'orangered': '#FF4500',
+  'gold': '#FFD700',
+  'yellow': '#FDD835',
+  'lightyellow': '#FFFFE0',
+  'lemonchiffon': '#FFFACD',
+  'khaki': '#F0E68C',
+  'darkkhaki': '#BDB76B',
+  'palegoldenrod': '#EEE8AA',
+  'moccasin': '#FFE4B5',
+  'goldenrod': '#DAA520',
+  'darkgoldenrod': '#B8860B',
+  'olive': '#808000',
+  'darkolivegreen': '#556B2F',
+  'olivedrab': '#6B8E23',
+  'green': '#2E9E5B',
+  'darkgreen': '#006400',
+  'lightgreen': '#90EE90',
+  'lime': '#00FF00',
+  'limegreen': '#32CD32',
+  'lawngreen': '#7CFC00',
+  'greenyellow': '#ADFF2F',
+  'palegreen': '#98FB98',
+  'lightseagreen': '#20B2AA',
+  'mediumseagreen': '#3CB371',
+  'seagreen': '#2E8B57',
+  'springgreen': '#00FF7F',
+  'mediumspringgreen': '#00FA9A',
+  'forestgreen': '#228B22',
+  'darkseagreen': '#8FBC8F',
+  'yellowgreen': '#9ACD32',
+  'chartreuse': '#7FFF00',
+  'aquamarine': '#7FFFD4',
+  'mediumaquamarine': '#66CDAA',
+  'teal': '#008080',
+  'turquoise': '#40E0D0',
+  'darkturquoise': '#00CED1',
+  'mediumturquoise': '#48D1CC',
+  'paleturquoise': '#AFEEEE',
+  'cadetblue': '#5F9EA0',
+  'steelblue': '#4682B4',
+  'powderblue': '#B0E0E6',
+  'lightblue': '#ADD8E6',
+  'skyblue': '#87CEEB',
+  'lightskyblue': '#87CEFA',
+  'deepskyblue': '#00BFFF',
+  'dodgerblue': '#1E90FF',
+  'cornflowerblue': '#6495ED',
+  'royalblue': '#4169E1',
+  'blue': '#1E88E5',
+  'mediumblue': '#0000CD',
+  'darkblue': '#00008B',
+  'navy': '#000080',
+  'midnightblue': '#191970',
+  'indigo': '#4B0082',
+  'slateblue': '#6A5ACD',
+  'darkslateblue': '#483D8B',
+  'mediumslateblue': '#7B68EE',
+  'lightsteelblue': '#B0C4DE',
+  'aliceblue': '#F0F8FF',
+  'cyan': '#00BCD4',
+  'aqua': '#00FFFF',
+  'lightcyan': '#E0FFFF',
+  'purple': '#8E24AA',
+  'violet': '#EE82EE',
+  'darkviolet': '#9400D3',
+  'blueviolet': '#8A2BE2',
+  'mediumpurple': '#9370DB',
+  'mediumorchid': '#BA55D3',
+  'orchid': '#DA70D6',
+  'plum': '#DDA0DD',
+  'thistle': '#D8BFD8',
+  'lavender': '#E6E6FA',
+  'lavenderblush': '#FFF0F5',
+  'darkorchid': '#9932CC',
+  'darkmagenta': '#8B008B',
+  'transparent': '#00000000'
+};
+function 色名转css(值) {
+  const s = String(值 == null ? '' : 值).trim();
+  if (!s) return s;
+  return 色名表[s.toLowerCase()] || s;
+}
+function 边框转css(值) {
+  return String(值 == null ? '' : 值).trim().split(/\s+/).map(function (t) { return 色名表[t.toLowerCase()] || t; }).join(' ');
+}
+function 透明度转css(值) {
+  let s = String(值 == null ? '' : 值).trim().toLowerCase().replace(/(px|dp)$/, '').trim();
+  const 百分 = s.endsWith('%');
+  if (百分) s = s.slice(0, -1).trim();
+  let n = parseFloat(s);
+  if (isNaN(n)) return '1';
+  if (百分) n = n / 100; else if (n > 1) n = n / 100;
+  return String(Math.max(0, Math.min(1, n)));
+}
 
 let 拖动状态 = null;
 let 当前事件表 = [];
@@ -4787,7 +6570,7 @@ function 渲染设计器() {
   }
   const 数据 = 取界面数据();
   if (!数据) {
-    画布.innerHTML = '<div id="designer-empty">当前文件里还没有 #lnye 界面块。<br>点下面的按钮插入一个模板，或照着 <b>示例/界面演示.ly</b> 手写：<br><button class="de-btn" data-act="insert-template">＋ 插入 #lnye 模板</button></div>';
+    画布.innerHTML = '<div id="designer-empty">当前文件里还没有 #lnye 界面块。<br>点下面的按钮插入一个模板，或照着 <b>示例/界面演示.ly</b> 手写（结构标签 + &lt;样式&gt; 规范）：<br><button class="de-btn" data-act="insert-template">＋ 插入 #lnye 模板</button></div>';
     return;
   }
   if (!数据.解析) {
@@ -4802,7 +6585,7 @@ function 渲染设计器() {
     if (!块 || 块.名 === '后端') continue;
     html += 渲染设计块(块, [i], true, 0);
   }
-  if (!html) html = '<div id="designer-empty">界面块里还没有盒子。<br>点属性面板里的「＋ 子盒子」或手写一个 <b>“盒子</b> … <b>”</b>。</div>';
+  if (!html) html = '<div id="designer-empty">界面块里还没有盒子。<br>点属性面板里的「＋ 子盒子」，或手写一个 <b>&lt;块 标识="名字"&gt;…&lt;/块&gt;</b>。</div>';
   const scrollTop = 画布.scrollTop || 0, scrollLeft = 画布.scrollLeft || 0;
   画布.innerHTML = '<div id="designer-stage" style="zoom:' + 状态.缩放 + '">' + html + '</div>';
   try { 画布.scrollTop = scrollTop; 画布.scrollLeft = scrollLeft; } catch (e) {}
@@ -4822,7 +6605,16 @@ function 渲染设计块(块, 路径, 是根, 深度) {
     let 值css = 值;
     if (键 === '位置' || 键 === '定位' || 键 === '定位方式') 值css = 位置值映射[值] || 值;
     else if (键 === '显示') 值css = 显示值映射[值] || 值;
+    else if (键 === '排列') 值css = 排列值映射[值] || 值;
+    else if (键 === '竖对齐') 值css = /上|top/i.test(值) ? 'flex-start' : /下|bottom/i.test(值) ? 'flex-end' : 'center';
+    else if (键 === '对齐') 值css = /中|center/i.test(值) ? 'center' : /右|end/i.test(值) ? 'right' : /左|start/i.test(值) ? 'left' : 值;
     else if (键 === '背景图' || 键 === '背景图片') 值css = 'url("' + 值 + '")';
+    else if (键 === '透明度') 值css = 透明度转css(值);
+    else if (键 === '边框') 值css = 边框转css(值);
+    else if (键 === '字重') 值css = 字重转css(值);
+    else if (键 === '横向缩放') { 样式.push('transform:scaleX(' + 缩放转css(值) + ')', 'transform-origin:center top'); continue; }
+    else if (键 === '数字等宽') { 样式.push('font-variant-numeric:' + (/是|真|true|yes/i.test(值) ? 'tabular-nums' : 'normal')); continue; }
+    else if (颜色类键[键] || 键 === '背景') 值css = 色名转css(值);
     样式.push(css + ':' + 值css);
   }
   const 子html = (块.子块 || []).map((c, i) => 渲染设计块(c, 路径.concat([i]), false, 深度 + 1)).join('');
@@ -4909,40 +6701,128 @@ function 设置块属性(路径, 键, 值, 选项) {
   选项 = 选项 || {};
   const 块 = 按路径取块(路径);
   if (!块) return false;
-  const 行数组 = 编辑器文本.split('\n');
-  const 已有 = (块.属性 || []).find(p => p.键 === 键);
-  if (已有) {
-    const idx = 已有.行 - 1;
-    if (idx < 0 || idx >= 行数组.length) return false;
-    const 旧行 = 行数组[idx];
-    const 缩进 = (/^[ \t]*/.exec(旧行) || [''])[0];
-    const 尾 = /;\s*$/.test(旧行) ? ';' : '';
-    const 新行 = 缩进 + 键 + '=' + 值 + 尾;
-    if (新行 === 旧行) return true;
-    行数组[idx] = 新行;
-  } else {
-    let 插入索引, 缩进;
-    const 属性们 = 块.属性 || [];
-    if (属性们.length) {
-      const 末 = 属性们[属性们.length - 1];
-      插入索引 = 末.行;
-      缩进 = (/^[ \t]*/.exec(行数组[末.行 - 1]) || [''])[0];
-    } else {
-      插入索引 = 块.行;
-      缩进 = (/^[ \t]*/.exec(行数组[块.行 - 1] || '') || [''])[0] + '  ';
+  // v1.4.19：外观属性进 <样式> 块；结构 / 事件属性留在标签上
+  if (样式属性集.has(键)) return 设置样式声明(块, 键, 值, 选项);
+  return 设置属性HTML(块, 键, 值, 选项);
+}
+
+/* v1.4.19：样式属性写进 <样式> 块（.类 / #标识 选择器下的 键: 值; 声明），不再写进结构标签 */
+const 样式属性集 = new Set((LNYE.界面语法 && LNYE.界面语法.样式属性) || []);
+function 选择器对应(块) {
+  const 类 = String(块.类 || '').trim();
+  return 类 ? '.' + 类 : (块.名 ? '#' + 块.名 : '');
+}
+function 设置样式声明(块, 键, 值, 选项) {
+  const 文本 = 编辑器文本;
+  const 行数组 = 文本.split('\n');
+  const 样式开 = 行数组.findIndex(l => /<样式[^>]*>/u.test(l));
+  if (样式开 < 0) { 提示('还没有 <样式> 块：外观要写进样式块，不能写进标签', 'err'); return false; }
+  const 样式闭 = 行数组.findIndex((l, i) => i > 样式开 && /<\/样式\s*>/u.test(l));
+  const 选择器 = 选择器对应(块);
+  if (!选择器) { 提示('这个盒子还没有 标识 或 类，无法定位样式规则', 'err'); return false; }
+  let 规则头 = -1, 规则尾 = -1, 缩进 = '    ';
+  for (let i = 样式开 + 1; i < (样式闭 < 0 ? 行数组.length : 样式闭); i++) {
+    const lm = /^([ \t]*)(#[^\s{.]+|\.[^\s{]+|[\p{L}\p{N}_]+)\s*\{/u.exec(行数组[i]);
+    if (lm) {
+      const sel = lm[2];
+      if (sel === 选择器) { 规则头 = i; 缩进 = lm[1]; break; }
     }
-    if (插入索引 < 0) 插入索引 = 0;
-    if (插入索引 > 行数组.length) 插入索引 = 行数组.length;
-    行数组.splice(插入索引, 0, 缩进 + 键 + '=' + 值 + ';');
+  }
+  const 干净值 = String(值 == null ? '' : 值).replace(/"/g, '');
+  if (规则头 < 0) {
+    // 没有该选择器规则：在样式块末尾补一条
+    const 末 = 样式闭 < 0 ? 行数组.length - 1 : 样式闭 - 1;
+    const 新规则 = [选择器 + ' {', 缩进 + '    ' + 键 + ': ' + 干净值 + ';', 缩进 + '}'];
+    行数组.splice(末 + 1, 0, ...新规则);
+  } else {
+    // 找声明行
+    let 声明行 = -1, 子缩进 = 缩进 + '    ';
+    for (let i = 规则头 + 1; i < (样式闭 < 0 ? 行数组.length : 样式闭); i++) {
+      if (/^\s*\}/.test(行数组[i])) { 规则尾 = i; break; }
+      const dm = /^([ \t]*)([\p{L}\p{N}_]+)\s*:/u.exec(行数组[i]);
+      if (dm) { 子缩进 = dm[1]; if (dm[2] === 键) { 声明行 = i; break; } }
+    }
+    if (声明行 < 0) {
+      规则尾 = 规则尾 < 0 ? 行数组.findIndex((l, i) => i > 规则头 && /^\s*\}/.test(l)) : 规则尾;
+      行数组.splice(规则尾, 0, 子缩进 + 键 + ': ' + 干净值 + ';');
+    } else {
+      行数组[声明行] = 子缩进 + 键 + ': ' + 干净值 + ';';
+    }
   }
   const 新文本 = 行数组.join('\n');
   ta.value = 新文本;
   处理文本变更(新文本, '设计器');
-  if (!选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
+  if (!选项 || !选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
+  return true;
+}
+
+/* 新语法：属性写在开始标签里 名字="值"，直接改标签文本 */
+function 设置属性HTML(块, 键, 值, 选项) {
+  const 文本 = 编辑器文本;
+  const 行数组 = 文本.split('\n');
+  const 行号 = Math.max(0, (块.行 || 1) - 1);
+  let 起点 = 0;
+  for (let i = 0; i < 行号; i++) 起点 += 行数组[i].length + 1;
+  const lt = 文本.indexOf('<', 起点);
+  if (lt < 0) return false;
+  let i = lt + 1, 引号 = false;
+  while (i < 文本.length) {
+    const c = 文本[i];
+    if (c === '"') 引号 = !引号;
+    else if (!引号 && c === '>') break;
+    i++;
+  }
+  if (i >= 文本.length) return false;
+  const 标签文 = 文本.slice(lt, i + 1);
+  const 自闭合 = /\/>$/.test(标签文);
+  const 名 = (标签文.match(/^<([\p{L}\p{N}_]+)/u) || [])[1] || '块';
+  const 属性们 = [];
+  const re = /([\p{L}_][\p{L}\p{N}_]*)\s*=\s*"([^"]*)"/gu;
+  let m;
+  while ((m = re.exec(标签文))) 属性们.push({ 键: m[1], 值: m[2] });
+  const 干净值 = String(值 == null ? '' : 值).replace(/"/g, '');
+  let 新标签;
+  const 删除 = (值 === '' || 值 == null);
+  const 现有 = 属性们.find(x => x.键 === 键);
+  if (删除) {
+    const 留下 = 属性们.filter(x => x.键 !== 键);
+    新标签 = '<' + 名 + 留下.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  } else if (现有) {
+    现有.值 = 干净值;
+    新标签 = '<' + 名 + 属性们.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  } else {
+    属性们.push({ 键, 值: 干净值 });
+    新标签 = '<' + 名 + 属性们.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  }
+  const 新文本 = 文本.slice(0, lt) + 新标签 + 文本.slice(i + 1);
+  ta.value = 新文本;
+  处理文本变更(新文本, '设计器');
+  if (!选项 || !选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
   return true;
 }
 
 function 找块结束行(行数组, 开始索引) {
+  const 头 = 行数组[开始索引] || '';
+  if (/^[ \t]*<\s*[\p{L}_][\p{L}\p{N}_]*[^>]*\/>\s*$/u.test(头)) return 开始索引;
+  // 新声明式：<标签>…</标签>，按同名标签栈找闭合行（支持一行多个标签）
+  if (/^[ \t]*<\s*[\p{L}_][\p{L}\p{N}_]*(?:\s|\/?>)/u.test(头)) {
+    const 栈 = [];
+    const tagRe = /<\s*(\/?)\s*([\p{L}_][\p{L}\p{N}_]*)(?:[^>]*?)(\/?)>/gu;
+    for (let i = 开始索引; i < 行数组.length; i++) {
+      let m; tagRe.lastIndex = 0;
+      while ((m = tagRe.exec(行数组[i]))) {
+        if (m[1] === '/') {
+          if (栈.length && 栈[栈.length - 1] === m[2]) 栈.pop();
+          if (!栈.length) return i;
+        } else if (m[3] === '/') {
+          continue; // 自闭合，不开栈
+        } else {
+          栈.push(m[2]);
+        }
+      }
+    }
+    return 行数组.length - 1;
+  }
   let 深 = 1;
   for (let i = 开始索引 + 1; i < 行数组.length; i++) {
     const t = 行数组[i].trim();
@@ -4983,29 +6863,31 @@ function 添加盒子(父路径) {
   const 缩进 = 父缩进 + '    ';
   const 名 = 生成唯一块名(数据.解析.根, '新盒子');
   const 新行 = [
-    缩进 + '“' + 名,
-    缩进 + '宽=100px;',
-    缩进 + '高=100px;',
-    缩进 + '圆角=8px;',
-    缩进 + '位置=绝对;',
-    缩进 + '左=20px;',
-    缩进 + '上=20px;',
-    缩进 + '背景色=#eef2ff;',
-    缩进 + '”'
+    缩进 + '<块 标识="' + 名 + '" 类="' + 名 + '"></块>'
   ];
-  行数组.splice(结束, 0, ...新行);
+  // 若父块的结束标签和文字/属性挤在同一行，先把它拆到独立一行，子盒子才有合法的插入位置
+  const 末行 = 行数组[结束] || '';
+  const 闭合Re = new RegExp('</\\s*' + (父块.标签名 || '块') + '\\s*>');
+  const 闭合匹配 = 末行.match(闭合Re);
+  if (闭合匹配 && 末行.trim().indexOf('</') !== 0) {
+    const 位置 = 末行.indexOf(闭合匹配[0]);
+    行数组[结束] = 末行.slice(0, 位置).replace(/[ \t]+$/, '');
+    行数组.splice(结束 + 1, 0, ...新行.concat([父缩进 + 闭合匹配[0]]));
+  } else {
+    行数组.splice(结束, 0, ...新行);
+  }
   const 新文本 = 行数组.join('\n');
   const 新路径 = 父路径.concat([(父块.子块 || []).length]);
-  状态.选中 = 新路径;
   ta.value = 新文本;
   处理文本变更(新文本, '设计器');
+  状态.选中 = 新路径;
   渲染设计器(); 渲染属性面板();
   提示('已添加子盒子「' + 名 + '」', 'ok');
 }
 
 function 插入界面模板() {
   if (!状态.活动) { 提示('先新建或打开一个文件', 'err'); return; }
-  const 模板 = '#lnye （\n  “盒子1\n  宽=300px;\n  高=600px;\n  圆角=15px;\n  位置=相对;\n    “盒子2\n    宽=50px;\n    高=50px;\n    圆角=10px;\n    位置=绝对;\n    ”\n  ”\n  “后端\n  点击“盒子2”时调用=点盒子2\n  ”\n)\n\n函数 点盒子2(元素, 事件名, 界面)\n    输出("点了 " + 元素)\n结束\n';
+  const 模板 = '#lnye{\n  <页面>\n    <块 标识="容器" 类="容器">\n      <块 标识="按钮" 类="按钮" 点击="点按钮">点我</块>\n    </块>\n  </页面>\n\n  <样式>\n    .容器 {\n      宽: 300px;\n      高: 600px;\n      圆角: 15px;\n      位置: 相对;\n      背景色: #F5F7FB;\n    }\n    .按钮 {\n      宽: 120px;\n      高: 50px;\n      圆角: 12px;\n      位置: 绝对;\n      左: 90px;\n      上: 30px;\n      背景色: #1565C0;\n      文字色: 白;\n      字号: 16px;\n      对齐: 中;\n    }\n  </样式>\n\n  {后端\n    点击“按钮”时调用=点按钮\n  }\n}\n\n函数 点按钮(元素, 事件名, 界面)\n    输出("点了 " + 元素)\n结束\n';
   const 前 = 编辑器文本;
   const 新文本 = (前 === '' ? '' : 前 + (前.endsWith('\n') ? '\n' : '\n\n')) + 模板;
   ta.value = 新文本;
@@ -5013,7 +6895,7 @@ function 插入界面模板() {
   const 数据 = 取界面数据();
   if (数据 && 数据.解析 && 数据.解析.根.length) 状态.选中 = [0];
   渲染设计器(); 渲染属性面板();
-  提示('已插入 #lnye 界面模板（盒子1 / 盒子2 / 后端）', 'ok');
+  提示('已插入 #lnye 界面模板（页面 / 容器 / 按钮 / 后端）', 'ok');
 }
 
 function 选中设计块(路径) {
@@ -5266,7 +7148,9 @@ function 工作线程入口(self) {
         文件名: 请求.文件名,
         文件表: 请求.文件表 || {},
         参数: 请求.参数 || [],
-        写: function (s) { self.postMessage({ 类型: '输出', 文本: String(s) }); }
+        写: function (s) { self.postMessage({ 类型: '输出', 文本: String(s) }); },
+        界面变化: function (列表) { self.postMessage({ 类型: '界面', 界面: 列表 || [] }); },
+        下载: function (名称, 内容) { self.postMessage({ 类型: '下载', 名称: String(名称 || ''), 内容: String(内容 || '') }); }
       });
       self.postMessage({
         类型: '完成',
@@ -5306,6 +7190,18 @@ function 启动工作线程(源, 文件名, 文件表, t0) {
   工作线程.onmessage = (e) => {
     const m = e.data || {};
     if (m.类型 === '输出') 追加输出(m.文本);
+    else if (m.类型 === '界面') {
+      const 活动 = 状态.活动;
+      状态.最近预览 = { 文件: 活动, html列表: (m.界面 || []).map(x => (x && x.HTML) || '').filter(Boolean) };
+      const fr = document.getElementById('preview-frame');
+      if (fr && 状态.最近预览.html列表.length) {
+        try { fr.srcdoc = 组合预览HTML(状态.最近预览.html列表); } catch (e) {}
+      }
+    }
+    else if (m.类型 === '下载') {
+      try { if (typeof 下载文件 === 'function') 下载文件(m.名称 || 'lnye-output.txt', m.内容 || ''); 输出('📥 已保存到下载：' + (m.名称 || 'lnye-output.txt'), 'info'); }
+      catch (e) { 输出('下载失败：' + (e && e.message ? e.message : e), 'err'); }
+    }
     else if (m.类型 === '完成') { 清理(); 结束运行(); 完成运行(m, t0); }
     else if (m.类型 === '错误') { 清理(); 结束运行(); 报错运行(m); }
   };
@@ -5329,7 +7225,17 @@ function 直接运行(源, 文件名, 文件表, t0) {
     结果 = LNYE.运行源码(源, {
       文件名,
       文件表,
-      写: function (s) { 追加输出(s); }
+      写: function (s) { 追加输出(s); },
+      界面变化: function (列表) {
+        const 活动 = 状态.活动;
+        状态.最近预览 = { 文件: 活动, html列表: (列表 || []).map(x => (x && x.HTML) || '').filter(Boolean) };
+        const fr = document.getElementById('preview-frame');
+        if (fr && 状态.最近预览.html列表.length) { try { fr.srcdoc = 组合预览HTML(状态.最近预览.html列表); } catch (e) {} }
+      },
+      下载: function (名称, 内容) {
+        try { if (typeof 下载文件 === 'function') 下载文件(String(名称 || 'lnye-output.txt'), String(内容 || '')); 输出('📥 已保存到下载：' + (名称 || 'lnye-output.txt'), 'info'); }
+        catch (e) { 输出('下载失败：' + (e && e.message ? e.message : e), 'err'); }
+      }
     });
   } catch (err) {
     错误 = { 名称: (err && err.name) || '错误', 信息: (err && err.message) || String(err), 行: (err && err.行) || 0 };
@@ -5427,11 +7333,13 @@ function 打开网页预览() {
   运行当前文件();
 }
 
+function 组合预览HTML(列表) {
+  return (列表 || []).join('\n<hr style="border:0;border-top:1px dashed #ccc;margin:16px 0">\n');
+}
 function 显示最近预览() {
   const 预览 = 状态.最近预览;
   if (!预览 || !预览.html列表 || !预览.html列表.length) { 提示('还没有可预览的界面，先运行一次带 #lnye 的程序', 'err'); return; }
-  const html = 预览.html列表.join('\n<hr style="border:0;border-top:1px dashed #ccc;margin:16px 0">\n');
-  显示预览弹窗(html, 预览.文件);
+  显示预览弹窗(组合预览HTML(预览.html列表), 预览.文件);
 }
 
 /* ---------- 字节码：编译 / 保存 / 反汇编 ---------- */
@@ -5509,7 +7417,7 @@ function 处理终端命令(原文) {
   } else if (命令 === '清空' || 命令 === 'clear' || 命令 === 'cls') {
     const out = $('#term-out'); if (out) out.innerHTML = '';
   } else if (命令 === '版本' || 命令 === 'ver' || 命令 === 'version') {
-    终端写('玲语言 · 独立版 v' + (LNYE.版本 || '1.1.0') + ' · 浏览器内置 VM（词法 → 语法 → 字节码 → 虚拟机）');
+    终端写('LNYE Studio · 玲语言 v' + (LNYE.版本 || '1.4.11') + ' · 浏览器内置 VM（词法 → 语法 → 字节码 → 虚拟机）');
   } else if (命令 === '列表' || 命令 === 'ls' || 命令 === 'dir') {
     const 文件s = Object.keys(状态.文件).sort();
     for (const f of 文件s) 终端写('  ' + f + '  (' + (状态.文件[f] || '').length + ' 字符)');
@@ -5635,7 +7543,7 @@ function 打开三端打包说明() {
   const cards = [
     {
       图标: '🌐', 名: '网页端（现在就能用）',
-      述: '本 IDE 本身就是一个单文件网页，内置 v1.1.0 完整解释器（词法 → 语法 → 字节码 → 虚拟机），零依赖直接跑。要做独立 .html 单文件：<br>① 用本 IDE 的「下载 HTML / 网页预览」；<br>② 或者走三端原生 POC 的 WASM 路线（Go 编译成 lnye-core-web.wasm，再嵌进单个 .html）。',
+      述: '本 IDE 本身就是一个单文件网页，内置 v1.4.11 完整解释器（词法 → 语法 → 字节码 → 虚拟机），零依赖直接跑。要做独立 .html 单文件：<br>① 用本 IDE 的「下载 HTML / 网页预览」；<br>② 或者走三端原生 POC 的 WASM 路线（Go 编译成 lnye-core-web.wasm，再嵌进单个 .html）。',
       命令: '# 原生核心（Go）出网页 WASM：\nGOOS=js GOARCH=wasm go build -o lnye-core-web.wasm .\n# 再把 wasm_exec.js + lnye-core-web.wasm 嵌进单文件 HTML（见 三端可行性/产物）',
       按钮: '下载当前文件为 .ly 源码'
     },
@@ -5759,8 +7667,8 @@ function 渲染标签页() {
       '<span class="tab-close" data-close="' + 转义(p) + '" title="关闭">✕</span>' +
       '</div>';
   }).join('');
-  document.title = (状态.活动 ? 基名(状态.活动) + ' — ' : '') + '玲语言编译器 IDE';
-  const tt = $('#title-text'); if (tt) tt.textContent = (状态.活动 ? 状态.活动 + ' — ' : '') + '玲语言编译器 IDE';
+  document.title = (状态.活动 ? 基名(状态.活动) + ' — ' : '') + 'LNYE Studio';
+  const tt = $('#title-text'); if (tt) tt.textContent = (状态.活动 ? 状态.活动 + ' — ' : '') + 'LNYE Studio';
 }
 
 function 保存会话状态() {
@@ -6083,15 +7991,16 @@ function 打开快捷键说明() {
 
 function 打开关于() {
   const html = '<div style="line-height:1.9">' +
-    '<div style="font-size:16px;font-weight:700;margin-bottom:4px">玲语言编译器 IDE <span style="font-size:12px;color:var(--fg3)">v1.0 · 单文件网页版</span></div>' +
+    '<div style="font-size:16px;font-weight:700;margin-bottom:4px">LNYE Studio <span style="font-size:12px;color:var(--fg3)">v1.4.19 · 单文件网页版</span></div>' +
     '<div>面向独立中文编程语言 <b>玲语言（LNYE）</b> 的全栈编译器 IDE：浏览器单文件、零外部依赖、原创「画布 + 悬浮抽屉」布局，三套主题（墨玉深空 / 宣纸朱砂 / 霓虹玻璃）可切换。</div>' +
     '<br><div><b>内置能力</b></div>' +
     '<div>· 自研编辑器内核：玲语言中文语法着色、行号、当前行、括号配对、自动缩进、撤销重做、查找替换、自动补全、悬停提示、大纲、工作区搜索</div>' +
-    '<div>· v1.1.0 完整解释器（词法 → 语法 → 字节码 → 虚拟机 → 标准库 → #lnye 界面语法），Web Worker 里真实运行、可随时停止</div>' +
+    '<div>· v1.4.19 完整解释器（词法 → 语法 → 字节码 → 虚拟机 → 标准库 → #lnye 结构标签 + &lt;样式&gt; 中文 CSS 界面语法 + 上滑/下滑/左滑/右滑/滑动手势），Web Worker 里真实运行、可随时停止</div>' +
     '<div>· #lnye 可视化设计器：右侧悬浮抽屉，对着代码改盒子，改属性/拖盒子/加删盒子都会直接改回源代码</div>' +
+    '<div>· v1.4.19 三层分离界面语法：<b>#lnye{ &lt;页面&gt; &lt;块 标识="…" 类="…"&gt;文字&lt;/块&gt; &lt;/页面&gt; &lt;样式&gt; .类 { 宽: 300px; … } &lt;/样式&gt; {后端 …} }</b>；结构标签只留标识/类/事件，宽高颜色字号等外观全部进 &lt;样式&gt; 块按 属性: 值; 写；旧写法明确报错带行列号</div>' +
     '<div>· 网页预览、.lyc 字节码编译与反汇编、虚拟文件系统（程序里 文件.读文本/写文本 操作的是本工作区）</div>' +
     '<div>· 三端打包说明：网页 / Windows EXE / 安卓 APK 的真实命令（来自《三端原生可行性 POC》）</div>' +
-    '<br><div style="color:var(--fg3);font-size:12px">语言版本 v' + 转义(LNYE.版本 || '1.1.0') + ' · 解释器运行于浏览器内置 VM</div></div>';
+    '<br><div style="color:var(--fg3);font-size:12px">语言版本 v' + 转义(LNYE.版本 || '1.4.19') + ' · 解释器运行于浏览器内置 VM</div></div>';
   打开模态({ 标题: '关于', html });
 }
 
@@ -6321,7 +8230,7 @@ const 命令表 = [
   { id: '面板.问题', 名: '面板：显示问题', 执行: () => 切换面板('problems') },
   { id: '面板.终端', 名: '面板：显示终端', 执行: () => 切换面板('terminal') },
   { id: '帮助.快捷键', 名: '帮助：键盘快捷键', 执行: 打开快捷键说明 },
-  { id: '帮助.关于', 名: '帮助：关于玲语言编译器 IDE', 执行: 打开关于 }
+  { id: '帮助.关于', 名: '帮助：关于 LNYE Studio', 执行: 打开关于 }
 ];
 
 const 菜单定义 = [
@@ -6730,7 +8639,7 @@ function 启动() {
     渲染标签页();
     渲染侧栏动作按钮(状态.活动视图);
 
-    终端写('玲语言 IDE 终端 · 输入 帮助 查看命令 · 输入 列表 查看工作区文件');
+    终端写('LNYE Studio 终端 · 输入 帮助 查看命令 · 输入 列表 查看工作区文件');
     终端写('提示：顶栏「运行」或 F5 真运行；左侧图标呼出文件/搜索/大纲抽屉，右上 ◲ 呼出 #lnye 设计器抽屉，Ctrl+` 呼出输出抽屉', 'dim');
 
     初始化属性面板高度();            /* 恢复上次拖好的属性面板高度 */

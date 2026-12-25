@@ -80,8 +80,8 @@ function 渲染标签页() {
       '<span class="tab-close" data-close="' + 转义(p) + '" title="关闭">✕</span>' +
       '</div>';
   }).join('');
-  document.title = (状态.活动 ? 基名(状态.活动) + ' — ' : '') + '玲语言编译器 IDE';
-  const tt = $('#title-text'); if (tt) tt.textContent = (状态.活动 ? 状态.活动 + ' — ' : '') + '玲语言编译器 IDE';
+  document.title = (状态.活动 ? 基名(状态.活动) + ' — ' : '') + 'LNYE Studio';
+  const tt = $('#title-text'); if (tt) tt.textContent = (状态.活动 ? 状态.活动 + ' — ' : '') + 'LNYE Studio';
 }
 
 function 保存会话状态() {
@@ -404,15 +404,16 @@ function 打开快捷键说明() {
 
 function 打开关于() {
   const html = '<div style="line-height:1.9">' +
-    '<div style="font-size:16px;font-weight:700;margin-bottom:4px">玲语言编译器 IDE <span style="font-size:12px;color:var(--fg3)">v1.0 · 单文件网页版</span></div>' +
+    '<div style="font-size:16px;font-weight:700;margin-bottom:4px">LNYE Studio <span style="font-size:12px;color:var(--fg3)">v1.4.19 · 单文件网页版</span></div>' +
     '<div>面向独立中文编程语言 <b>玲语言（LNYE）</b> 的全栈编译器 IDE：浏览器单文件、零外部依赖、原创「画布 + 悬浮抽屉」布局，三套主题（墨玉深空 / 宣纸朱砂 / 霓虹玻璃）可切换。</div>' +
     '<br><div><b>内置能力</b></div>' +
     '<div>· 自研编辑器内核：玲语言中文语法着色、行号、当前行、括号配对、自动缩进、撤销重做、查找替换、自动补全、悬停提示、大纲、工作区搜索</div>' +
-    '<div>· v1.1.0 完整解释器（词法 → 语法 → 字节码 → 虚拟机 → 标准库 → #lnye 界面语法），Web Worker 里真实运行、可随时停止</div>' +
+    '<div>· v1.4.19 完整解释器（词法 → 语法 → 字节码 → 虚拟机 → 标准库 → #lnye 结构标签 + &lt;样式&gt; 中文 CSS 界面语法 + 上滑/下滑/左滑/右滑/滑动手势），Web Worker 里真实运行、可随时停止</div>' +
     '<div>· #lnye 可视化设计器：右侧悬浮抽屉，对着代码改盒子，改属性/拖盒子/加删盒子都会直接改回源代码</div>' +
+    '<div>· v1.4.19 三层分离界面语法：<b>#lnye{ &lt;页面&gt; &lt;块 标识="…" 类="…"&gt;文字&lt;/块&gt; &lt;/页面&gt; &lt;样式&gt; .类 { 宽: 300px; … } &lt;/样式&gt; {后端 …} }</b>；结构标签只留标识/类/事件，宽高颜色字号等外观全部进 &lt;样式&gt; 块按 属性: 值; 写；旧写法明确报错带行列号</div>' +
     '<div>· 网页预览、.lyc 字节码编译与反汇编、虚拟文件系统（程序里 文件.读文本/写文本 操作的是本工作区）</div>' +
     '<div>· 三端打包说明：网页 / Windows EXE / 安卓 APK 的真实命令（来自《三端原生可行性 POC》）</div>' +
-    '<br><div style="color:var(--fg3);font-size:12px">语言版本 v' + 转义(LNYE.版本 || '1.1.0') + ' · 解释器运行于浏览器内置 VM</div></div>';
+    '<br><div style="color:var(--fg3);font-size:12px">语言版本 v' + 转义(LNYE.版本 || '1.4.19') + ' · 解释器运行于浏览器内置 VM</div></div>';
   打开模态({ 标题: '关于', html });
 }
 
@@ -642,7 +643,7 @@ const 命令表 = [
   { id: '面板.问题', 名: '面板：显示问题', 执行: () => 切换面板('problems') },
   { id: '面板.终端', 名: '面板：显示终端', 执行: () => 切换面板('terminal') },
   { id: '帮助.快捷键', 名: '帮助：键盘快捷键', 执行: 打开快捷键说明 },
-  { id: '帮助.关于', 名: '帮助：关于玲语言编译器 IDE', 执行: 打开关于 }
+  { id: '帮助.关于', 名: '帮助：关于 LNYE Studio', 执行: 打开关于 }
 ];
 
 const 菜单定义 = [
@@ -1051,7 +1052,7 @@ function 启动() {
     渲染标签页();
     渲染侧栏动作按钮(状态.活动视图);
 
-    终端写('玲语言 IDE 终端 · 输入 帮助 查看命令 · 输入 列表 查看工作区文件');
+    终端写('LNYE Studio 终端 · 输入 帮助 查看命令 · 输入 列表 查看工作区文件');
     终端写('提示：顶栏「运行」或 F5 真运行；左侧图标呼出文件/搜索/大纲抽屉，右上 ◲ 呼出 #lnye 设计器抽屉，Ctrl+` 呼出输出抽屉', 'dim');
 
     初始化属性面板高度();            /* 恢复上次拖好的属性面板高度 */

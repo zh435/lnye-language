@@ -29,6 +29,10 @@ class UiEvent(
 class UiBlock(var name: String, val line: Int) {
     /** 规范标签类型（html/div/img/h1…）；name 是 标识，用于查找和事件绑定。 */
     var tagType: String = name
+    /** 源码里的原始标签名（块/标题1/图片…），<样式> 的标签选择器按它命中。 */
+    var tagName: String = name
+    /** 结构属性 类="a b"，供 .类名 选择器命中。 */
+    var className: String = ""
     /** 直接写在标签之间的文本：<标题1>08:08</标题1> */
     var text: String = ""
     val attrs = ArrayList<UiAttr>()
@@ -37,7 +41,28 @@ class UiBlock(var name: String, val line: Int) {
     val notes = ArrayList<String>()
 }
 
-class UiDesc(val line: Int, val roots: List<UiBlock>, val events: List<UiEvent>, val syntax: String = "quote")
+/** <样式> 里的一条规则：选择器类型（标签/标识/类）+ 名字 + 声明表 */
+class UiStyleRule(
+    val kind: String,
+    val name: String,
+    val decls: LinkedHashMap<String, String>,
+    val line: Int
+) {
+    val selector: String
+        get() = when (kind) {
+            "类" -> ".$name"
+            "标识" -> "#$name"
+            else -> name
+        }
+}
+
+class UiDesc(
+    val line: Int,
+    val roots: List<UiBlock>,
+    val events: List<UiEvent>,
+    val syntax: String = "quote",
+    val styles: List<UiStyleRule> = emptyList()
+)
 
 object UiDsl {
     fun isIdentChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
@@ -60,7 +85,7 @@ object UiDsl {
                 "语法错误",
                 "第 $oldLine 行：旧语法已废弃：#lnye（…）引号块不再支持\n" +
                     "修复建议：改成 #lnye{ <页面>…</页面> {后端 点击“标识”时调用=函数名 } }，" +
-                    "块写 <块 标识=\"面板\" 宽=\"300px\">…</块>，属性值统一用英文双引号",
+                    "结构写成 <块 标识=\"面板\" 类=\"面板\"></块>，外观写进 <样式> 的 .面板 { 宽: 300px; 高: 600px; }",
                 oldLine
             )
         }
@@ -335,7 +360,7 @@ object UiDsl {
         "页面" to "html", "html" to "html",
         "body" to "body", "主体" to "main",
         "块" to "div", "div" to "div",
-        "行内" to "span", "span" to "span", "文本容器" to "span",
+        "行内" to "span", "span" to "span", "文字" to "span", "文本容器" to "span",
         "段落" to "p", "p" to "p",
         "标题1" to "h1", "h1" to "h1", "标题2" to "h2", "h2" to "h2",
         "标题3" to "h3", "h3" to "h3", "标题4" to "h4", "h4" to "h4",
@@ -367,14 +392,21 @@ object UiDsl {
     /** 事件属性：值是函数名，绑定到同级 标识 */
     val EVENT_ATTRS: Set<String> = setOf("点击", "双击", "长按", "上滑", "下滑", "左滑", "右滑", "滑动")
 
-    /** 固定中文属性词表 */
-    val ATTR_NAMES: Set<String> = setOf(
-        "标识", "类", "样式", "源", "链接", "替代文字", "占位", "值", "类型", "提示", "禁用",
-        "宽", "高", "圆角", "背景色", "背景图", "文字色", "字号", "字重", "字体",
-        "位置", "上", "右", "下", "左", "对齐", "竖对齐",
-        "背景大小", "背景重复", "背景位置", "显示", "排列", "外边距", "内边距", "透明度", "层级",
-        "点击", "双击", "长按", "上滑", "下滑", "左滑", "右滑", "滑动"
+    /** 结构属性：只能写在结构标签上（宽高颜色等外观一律进 <样式>） */
+    val STRUCT_ATTRS: Set<String> = setOf(
+        "标识", "类", "源", "替代文字", "占位", "值", "类型", "链接", "禁用", "提示"
     )
+
+    /** 外观属性：必须写在 <样式> 块里，标签内直接写就报错 */
+    val STYLE_ATTRS: Set<String> = setOf(
+        "宽", "高", "圆角", "背景色", "背景图", "文字色", "字号", "字重", "字体",
+        "字间距", "横向缩放", "数字等宽",
+        "位置", "上", "右", "下", "左", "对齐", "竖对齐",
+        "背景大小", "背景重复", "背景位置", "显示", "排列", "外边距", "内边距", "透明度", "层级"
+    )
+
+    /** 固定中文属性词表（结构 + 外观 + 事件；高亮/联想用） */
+    val ATTR_NAMES: Set<String> = STRUCT_ATTRS + STYLE_ATTRS + EVENT_ATTRS
 
     private class HtmlParser(private val content: String, private val startLine: Int) {
         private var pos = 0
@@ -382,6 +414,7 @@ object UiDsl {
         private val roots = ArrayList<UiBlock>()
         private val events = ArrayList<UiEvent>()
         private val ids = HashSet<String>()
+        private val styles = ArrayList<UiStyleRule>()
 
         private fun eof(): Boolean = pos >= content.length
         private fun peek(): Char = if (eof()) '\u0000' else content[pos]
@@ -437,18 +470,26 @@ object UiDsl {
             return content.startsWith("后端", j)
         }
 
+        /** 根层下一个标签是不是 <样式>（从当前位置 < 往后看标签名） */
+        private fun styleTagAt(index: Int): Boolean {
+            var j = index + 1
+            while (j < content.length && (content[j] == ' ' || content[j] == '\t')) j++
+            return content.startsWith("样式", j)
+        }
+
         fun parse(): UiDesc {
             skipBlank()
             while (!eof()) {
                 if (readComment() != null) continue
                 when {
+                    peek() == '<' && styleTagAt(pos) -> parseStyle()
                     peek() == '<' -> {
                         val at = pos
                         val blk = parseTag(null, at, line)
                         if (blk.tagType != "html" && blk.tagType != "body") {
                             fail(
-                                "根层只能放 <页面>…</页面>", 
-                                "把 <${blk.tagType}> 放进 <页面 标识=\"根\">…</页面> 里",
+                                "根层只能放 <页面>…</页面> 和 <样式>…</样式>", 
+                                "把 <${blk.tagName}> 放进 <页面 标识=\"根\">…</页面> 里",
                                 at, blk.line
                             )
                         }
@@ -456,17 +497,138 @@ object UiDsl {
                     }
                     backendAt(pos) -> parseBackend()
                     peek() == '“' || peek() == '"' || peek() == '\'' ->
-                        fail("旧语法已废弃：引号块 “名字 … ” 不再支持", "改成 <块 标识=\"名字\" 宽=\"300px\">…</块>")
+                        fail("旧语法已废弃：引号块 “名字 … ” 不再支持", "改成 <块 标识=\"名字\" 类=\"名字\"></块>，外观写进 <样式>")
                     else -> fail(
-                        "根块里只能写 <页面>…</页面> 或 {后端 … }",
-                        "界面内容放进 <页面>，事件写 {后端 点击“标识”时调用=函数名 }"
+                        "根块里只能写 <页面>…</页面>、<样式>…</样式> 或 {后端 … }",
+                        "界面结构放进 <页面>，外观放进 <样式>，事件写 {后端 点击“标识”时调用=函数名 }"
                     )
                 }
                 skipBlank()
             }
             if (roots.isEmpty()) fail("界面块是空的", "至少写一个 <页面>…</页面>")
             validateEvents()
-            return UiDesc(startLine, roots, events, "html")
+            fillStyles()
+            return UiDesc(startLine, roots, events, "html", styles)
+        }
+
+        /* ---------- <样式> 块：选择器 + 每行 属性: 值; ---------- */
+
+        private fun parseStyle() {
+            val openPos = pos
+            val openLine = line
+            advance() // <
+            skipInline()
+            readName() // 样式
+            skipInline()
+            if (starts("/>")) { advance(); advance(); return }
+            if (eof() || peek() != '>') fail("<样式> 标签写法不正确", "写成 <样式> … </样式>", openPos, openLine)
+            advance()
+            while (true) {
+                skipBlank()
+                if (eof()) fail("<样式> 块没有闭合（缺少 </样式>）", "补上 </样式>", openPos, openLine)
+                if (starts("</")) {
+                    val closePos = pos
+                    val closeLine = line
+                    advance(); advance()
+                    skipInline()
+                    val closeName = readName()
+                    skipInline()
+                    if (eof() || peek() != '>') fail("结束标签 </$closeName> 缺少 >", "写成 </样式>", closePos, closeLine)
+                    advance()
+                    if (closeName != "样式") fail("<样式> 块和结束标签 </$closeName> 对不上", "结束标签写成 </样式>", closePos, closeLine)
+                    return
+                }
+                if (readComment() != null) continue
+                val selPos = pos
+                val selLine = line
+                var kind = "标签"
+                val name: String
+                when (peek()) {
+                    '.' -> { advance(); kind = "类"; name = readName() }
+                    '#' -> { advance(); kind = "标识"; name = readName() }
+                    else -> name = readName()
+                }
+                if (name.isEmpty()) fail(
+                    "样式选择器不能为空",
+                    "写法：.类名 { 宽: 300px; }、#标识 { 高: 600px; } 或 块 { … }",
+                    selPos, selLine
+                )
+                if (kind == "标签" && !TAG_ALIASES.containsKey(name)) fail(
+                    "样式选择器「$name」不是固定标签名",
+                    "标签选择器只能用固定标签：页面/块/行内/文字/段落/标题1~6/图片/按钮/…；类用 .类名，标识用 #标识",
+                    selPos, selLine
+                )
+                skipInline()
+                if (eof() || peek() != '{') fail(
+                    "样式规则「${if (kind == "类") "." else if (kind == "标识") "#" else ""}$name」后面缺少 {",
+                    "写法：.类名 { 宽: 300px; 高: 600px; }",
+                    selPos, selLine
+                )
+                advance() // {
+                val decls = LinkedHashMap<String, String>()
+                while (true) {
+                    skipBlank()
+                    if (eof()) fail("样式规则「$name」没有闭合（缺少 }）", "补上 }", selPos, selLine)
+                    if (peek() == '}') { advance(); break }
+                    if (readComment() != null) continue
+                    val keyPos = pos
+                    val keyLine = line
+                    val key = readName()
+                    if (key.isEmpty()) fail("样式属性名不能为空", "每行一条：属性: 值;", keyPos, keyLine)
+                    if (!STYLE_ATTRS.contains(key)) {
+                        if (key == "颜色") fail(
+                            "样式属性「颜色」有歧义，已废弃",
+                            "文字颜色写 文字色: 白;，盒子背景写 背景色: #102824;",
+                            keyPos, keyLine
+                        )
+                        if (STRUCT_ATTRS.contains(key) || EVENT_ATTRS.contains(key)) fail(
+                            "「$key」是结构/事件属性，不能写进 <样式>",
+                            "结构属性直接写在标签上：<块 标识=\"面板\" 点击=\"函数名\">；<样式> 里只放外观",
+                            keyPos, keyLine
+                        )
+                        fail(
+                            "未知样式属性「$key」",
+                            "可用：宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/字间距/横向缩放/数字等宽/位置/上/右/下/左/对齐/竖对齐/背景大小/背景重复/背景位置/显示/排列/外边距/内边距/透明度/层级",
+                            keyPos, keyLine
+                        )
+                    }
+                    skipInline()
+                    if (eof() || peek() != ':') fail("样式属性「$key」后面缺少 :", "写成 $key: 值;", keyPos, keyLine)
+                    advance()
+                    skipInline()
+                    val vs = pos
+                    while (!eof() && peek() != ';' && peek() != '\n' && peek() != '}') advance()
+                    val value = trimBlank(content.substring(vs, pos))
+                    if (value.isEmpty()) fail("样式属性「$key」缺少值", "写成 $key: 值;", keyPos, keyLine)
+                    if (!eof() && peek() == ';') advance()
+                    decls[key] = value
+                }
+                styles.add(UiStyleRule(kind, name, decls, selLine))
+            }
+        }
+
+        /* 按 标签选择器 → #标识 → .类 的顺序叠样式，写回块属性（运行时 界面.取值 也能读到） */
+        private fun fillStyles() {
+            fun hit(b: UiBlock): Map<String, String> {
+                val out = LinkedHashMap<String, String>()
+                for (r in styles) if (r.kind == "标签" && r.name == b.tagName) out.putAll(r.decls)
+                if (b.name.isNotEmpty()) for (r in styles) if (r.kind == "标识" && r.name == b.name) out.putAll(r.decls)
+                for (c in b.className.split(Regex("\\s+")).filter { it.isNotEmpty() })
+                    for (r in styles) if (r.kind == "类" && r.name == c) out.putAll(r.decls)
+                return out
+            }
+            fun walk(blocks: List<UiBlock>) {
+                for (b in blocks) {
+                    val h = hit(b)
+                    for ((k, v) in h) {
+                        val old = b.attrs.firstOrNull { it.key == k }
+                        if (old != null) b.attrs[b.attrs.indexOf(old)] = UiAttr(k, v, b.line)
+                        else b.attrs.add(UiAttr(k, v, b.line))
+                    }
+                    walk(b.children)
+                }
+            }
+            walk(roots)
         }
 
         private fun validateEvents() {
@@ -494,7 +656,7 @@ object UiDsl {
             fail(
                 "未知标签「$n」",
                 "只能用固定标签：页面/块/行内/段落/标题1~6/图片/按钮/输入框/文本域/表单/链接/列表/列表项/表格/表行/单元格/头部/页脚/导航/主体/区域/文章/侧栏/换行/分割线；" +
-                    "要给节点起名请写 标识=\"$n\"，例如 <块 标识=\"$n\">…</块>",
+                    "不能自造标签：要起名字就写 标识=\"$n\"，外观用 类=\"$n\" 配 <样式> 的 .$n { … }；例如 <块 标识=\"$n\" 类=\"$n\"></块>",
                 at, atLine
             )
         }
@@ -507,6 +669,7 @@ object UiDsl {
             val canon = TAG_ALIASES[nameRaw] ?: unknownTag(nameRaw, openPos, openLine)
             val block = UiBlock(nameRaw, openLine)
             block.tagType = canon
+            block.tagName = nameRaw
             val pending = ArrayList<Triple<String, String, Int>>() // 事件名 / 调用 / 行
             var selfClosed = false
             while (true) {
@@ -514,7 +677,7 @@ object UiDsl {
                 if (eof()) fail("标签 <$nameRaw> 没有闭合（缺少 </$nameRaw>）", "补上 </$nameRaw>；自闭合标签写成 <$nameRaw … />", openPos, openLine)
                 if (starts("/>")) { advance(); advance(); selfClosed = true; break }
                 if (peek() == '>') { advance(); break }
-                if (peek() == '<') fail("标签 <$nameRaw> 里不能再直接写 <", "属性之间用空格分隔，例如 <块 标识=\"面板\" 宽=\"300px\">")
+                if (peek() == '<') fail("标签 <$nameRaw> 里不能再直接写 <", "属性之间用空格分隔，例如 <块 标识=\"面板\" 类=\"面板\">")
                 val keyPos = pos
                 val keyLine = line
                 val key = readName()
@@ -525,12 +688,23 @@ object UiDsl {
                 }
                 if (key == "颜色") fail(
                     "属性「颜色」有歧义，已废弃",
-                    "文字颜色写 文字色=\"白\"，盒子背景写 背景色=\"#102824\"",
+                    "文字颜色写 文字色: 白;（在 <样式> 里），盒子背景写 背景色: #102824;",
+                    keyPos, keyLine
+                )
+                if (key == "样式") fail(
+                    "标签上不能再直接写「样式=\"…\"」小抄",
+                    "外观统一写进 <样式> 块，例如 .面板 { 宽: 300px; 高: 600px; }",
+                    keyPos, keyLine
+                )
+                if (STYLE_ATTRS.contains(key)) fail(
+                    "「$key」是外观属性，禁止写进结构标签",
+                    "把 $key 写进 <样式> 里对应选择器：.类名 { $key: 值; } 或 #标识 { $key: 值; }；" +
+                        "标签上只留 标识/类/源/占位/值/链接/禁用/提示 和 点击/上滑 这些结构、事件属性",
                     keyPos, keyLine
                 )
                 if (!ATTR_NAMES.contains(key)) fail(
                     "未知属性「$key」",
-                    "可用属性：标识/类/样式/源/链接/占位/值/类型/提示/禁用/宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/位置/上/右/下/左/对齐/竖对齐/显示/排列/外边距/内边距/透明度/层级/点击",
+                    "结构属性：标识/类/源/替代文字/占位/值/类型/链接/禁用/提示；外观属性写进 <样式>；事件：点击/双击/长按/上滑/下滑/左滑/右滑/滑动",
                     keyPos, keyLine
                 )
                 skipInline()
@@ -562,13 +736,17 @@ object UiDsl {
                         if (!ids.add(v)) fail("标识「$v」重复了", "同一个界面里标识必须唯一", keyPos, keyLine)
                         block.name = v
                     }
+                    key == "类" -> {
+                        block.className = value.trim()
+                        block.attrs.add(UiAttr("类", value.trim(), keyLine))
+                    }
                     key in EVENT_ATTRS -> pending.add(Triple(key, value.trim(), keyLine))
                     key == "文字色" -> block.attrs.add(UiAttr("文字色", value, keyLine))
                     else -> block.attrs.add(UiAttr(key, value, keyLine))
                 }
             }
             if (VOID_TAGS.contains(canon) && !selfClosed) {
-                fail("标签 <$nameRaw> 是自闭合标签，必须写成 <$nameRaw … />", "例如 <图片 标识=\"背景\" 源=\"image_25600\" 宽=\"300px\" 高=\"600px\"/>", openPos, openLine)
+                fail("标签 <$nameRaw> 是自闭合标签，必须写成 <$nameRaw … />", "例如 <图片 标识=\"背景\" 类=\"背景\" 源=\"image_25600\"/>，宽高写进 <样式> 的 .背景 { 宽: 300px; 高: 600px; }", openPos, openLine)
             }
             if (!selfClosed) parseChildren(block, nameRaw, openPos, openLine)
             for ((ev, call, evLine) in pending) {
@@ -620,6 +798,11 @@ object UiDsl {
                     break
                 }
                 if (readComment()?.let { block.notes.add(it) } != null) continue
+                if (peek() == '<' && styleTagAt(pos)) fail(
+                    "<样式> 只能写在 #lnye 根块里",
+                    "把 <样式> … </样式> 挪到 </页面> 后面、和 <页面> 平级",
+                    pos, line
+                )
                 if (peek() == '<') { block.children.add(parseTag(nameRaw, pos, line)); continue }
                 if (peek() == '{') fail(
                     "{后端 … } 只能放在 #lnye 根块里",
@@ -629,10 +812,10 @@ object UiDsl {
                 while (!eof() && peek() != '<' && peek() != '\n') advance()
                 val seg = content.substring(ts, pos).trim()
                 if (seg.isNotEmpty()) {
-                    if (Regex("^[\\p{L}_][\\p{L}\\p{N}_]*\\s*[=：]").containsMatchIn(seg)) {
+                    if (Regex("^[\\p{L}_][\\p{L}\\p{N}_]*\\s*=").containsMatchIn(seg)) {
                         fail(
                             "旧语法已废弃：标签内不能写「属性=值;」",
-                            "属性写进开始标签：<块 标识=\"面板\" 宽=\"300px\">；文字直接写在标签之间，例如 <标题1>08:08</标题1>",
+                            "结构属性写进开始标签：<块 标识=\"面板\" 类=\"面板\">；外观写进 <样式>；文字直接写在标签之间，例如 <标题1>08:08</标题1>",
                             ts, line
                         )
                     }
@@ -708,7 +891,7 @@ object UiDsl {
             throw LnyeException(
                 "语法错误",
                 "第 $startLine 行：旧语法已废弃：引号块 “名字 … ” 不再支持\n" +
-                    "修复建议：改成 <块 标识=\"名字\" 宽=\"300px\" 高=\"600px\">…</块>，属性值统一用英文双引号",
+                    "修复建议：结构写成 <块 标识=\"名字\" 类=\"名字\"></块>，外观写进 <样式> 的 .名字 { 宽: 300px; 高: 600px; }",
                 startLine
             )
         }
@@ -716,7 +899,7 @@ object UiDsl {
             throw LnyeException(
                 "语法错误",
                 "第 $startLine 行：旧语法已废弃：无标签的属性块不再支持\n" +
-                    "修复建议：界面内容写进 <页面>…</页面>，属性写成 <块 标识=\"面板\" 宽=\"300px\">",
+                    "修复建议：界面内容写进 <页面>，结构写成 <块 标识=\"面板\" 类=\"面板\"></块>，外观写进 <样式>",
                 startLine
             )
         }
@@ -886,6 +1069,20 @@ object UiDsl {
         "宽高比" to "aspect-ratio", "对象适配" to "object-fit",
         "竖对齐" to "vertical-align", "排列" to "flex-direction", "层级" to "z-index"
     )
+    /** 字重：细 / 100 / 200 / normal / bold 都归一成 CSS font-weight */
+    fun fontWeightCss(raw: String): String {
+        val s = raw.trim()
+        if (s.isEmpty()) return "400"
+        if (s == "细" || s == "细体" || s == "轻" || s == "细黑" || s.equals("thin", true)) return "300"
+        if (s == "极细" || s == "超细") return "200"
+        if (s == "粗" || s == "粗体" || s == "加粗" || s.equals("bold", true)) return "700"
+        if (s == "半粗" || s == "中黑" || s == "中等" || s.equals("semibold", true)) return "600"
+        if (s.equals("normal", true) || s == "常规" || s == "正常") return "400"
+        val n = s.toIntOrNull()
+        if (n != null && n in 100..900) return n.toString()
+        return s
+    }
+
     private val POS_VALUES = mapOf("相对" to "relative", "绝对" to "absolute", "固定" to "fixed", "静态" to "static", "粘性" to "sticky")
     private val DISPLAY_VALUES = mapOf("隐藏" to "none", "显示" to "block", "块" to "block", "弹性" to "flex", "行内" to "inline")
     private val ALIGN_VALUES = mapOf("左" to "left", "中" to "center", "中间" to "center", "右" to "right")
@@ -909,6 +1106,16 @@ object UiDsl {
                     k == "透明度" -> styles.add("opacity:" + (parseOpacity(raw) ?: 1f))
                     k == "对齐" -> styles.add("text-align:" + (ALIGN_VALUES[raw] ?: raw))
                     k == "排列" -> styles.add("flex-direction:" + (FLOW_VALUES[raw] ?: raw))
+                    k == "字重" -> styles.add("font-weight:" + fontWeightCss(raw))
+                    k == "字间距" -> styles.add("letter-spacing:" + raw.trim())
+                    k == "横向缩放" -> {
+                        val n = raw.trim().toFloatOrNull()
+                        styles.add("transform:scaleX(" + (if (n != null && n > 0f) n else 1f) + ")")
+                        styles.add("transform-origin:center top")
+                    }
+                    k == "数字等宽" -> styles.add(
+                        "font-variant-numeric:" + if (raw.contains("是") || raw.contains("真") || raw.equals("true", true)) "tabular-nums" else "normal"
+                    )
                     k == "背景图" -> styles.add("background-image:url('" + raw + "');background-size:cover")
                     k == "源" -> styles.add("object-fit:cover")
                     k == "类" || k == "样式" -> data.add("data-" + k + "=\"" + escapeHtml(raw) + "\"")

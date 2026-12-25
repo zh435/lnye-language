@@ -321,6 +321,7 @@ input, select, textarea { font-family: inherit; color: var(--fg); }
 .tok-op { color: var(--c-op); }
 .tok-lnye-kw { color: var(--c-lnye-kw); font-weight: 700; }
 .tok-lnye-quote { color: var(--c-lnye-quote); }
+.tok-lnye-tag { color: var(--c-prop); font-weight: 600; }
 .tok-attr { color: var(--c-attr); }
 .tok-lnye-word { color: var(--c-ident); }
 

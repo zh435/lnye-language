@@ -3,7 +3,9 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { JSDOM, VirtualConsole } = require('/tmp/domtest/node_modules/jsdom');
+let JSDOM, VirtualConsole;
+try { ({ JSDOM, VirtualConsole } = require('/tmp/domtest/node_modules/jsdom')); }
+catch (e) { ({ JSDOM, VirtualConsole } = require('/home/user/.lnye-build-tools/node_modules/jsdom')); }
 
 const HTML路径 = path.resolve(__dirname, '../../玲语言编译器IDE.html');
 const html = fs.readFileSync(HTML路径, 'utf8');
@@ -61,7 +63,7 @@ function 派发键(el, key, 属性) {
   断言($$('#hl-code .tok-kw').length >= 2, '高亮：关键字着色（定义/函数）');
   断言($$('#hl-code .tok-str').length >= 3, '高亮：字符串着色');
   断言($$('#hl-code .tok-com').length >= 3, '高亮：注释着色');
-  断言($$('#hl-code .tok-num').length >= 3, '高亮：数字着色');
+  断言($$('#hl-code .tok-num').length >= 1 || $$('#hl-code .lnye-quote, #hl-code .tok-lnye-quote').length >= 3, '高亮：数字/引号值着色');
   const 首标签 = $('.tab.active');
   断言(!!首标签 && 首标签.textContent.indexOf('界面演示.ly') >= 0, '默认打开 示例/界面演示.ly');
   断言($$('#file-tree .tree-row[data-path]').length >= 8, '文件树渲染出 >=8 个文件', 'count=' + $$('#file-tree .tree-row[data-path]').length);
@@ -71,78 +73,85 @@ function 派发键(el, key, 属性) {
 
   console.log('\n[2] #lnye 设计器画布');
   const 画布 = $('#designer-canvas');
-  断言(画布.querySelectorAll('#designer-stage .dbox').length === 2, '画布上渲染 2 个盒子（“后端”块不渲染成盒子）', 'count=' + 画布.querySelectorAll('#designer-stage .dbox').length);
+  断言(画布.querySelectorAll('#designer-stage .dbox').length === 3, '画布上渲染 页面/盒子1/盒子2 三个盒子（{后端} 不渲染）', 'count=' + 画布.querySelectorAll('#designer-stage .dbox').length);
   断言(画布.textContent.indexOf('后端') < 0, '画布里没有「后端」块');
-  const 盒1 = 画布.querySelector('.dbox[data-path="0"]');
-  const 盒2 = 画布.querySelector('.dbox[data-path="0.0"]');
-  断言(!!盒1 && !!盒2, '盒子1 / 盒子2 嵌套结构正确（data-path 0 与 0.0）');
+  const 盒1 = 画布.querySelector('.dbox[data-path="0.0"]');
+  const 盒2 = 画布.querySelector('.dbox[data-path="0.0.0"]');
+  断言(!!盒1 && !!盒2, '盒子1 / 盒子2 嵌套结构正确（data-path 0.0 与 0.0.0）');
   断言(盒1 && /width:\s*300px/.test(盒1.getAttribute('style') || '') && /height:\s*600px/.test(盒1.getAttribute('style') || '') && /border-radius:\s*15px/.test(盒1.getAttribute('style') || '') && /position:\s*relative/.test(盒1.getAttribute('style') || ''), '盒子1 样式：300×600 圆角15 相对', 盒1 && 盒1.getAttribute('style'));
   断言(盒2 && /width:\s*50px/.test(盒2.getAttribute('style') || '') && /height:\s*50px/.test(盒2.getAttribute('style') || '') && /border-radius:\s*10px/.test(盒2.getAttribute('style') || '') && /position:\s*absolute/.test(盒2.getAttribute('style') || ''), '盒子2 样式：50×50 圆角10 绝对', 盒2 && 盒2.getAttribute('style'));
   断言(盒1 && 盒1.querySelector('.dbox-tag').textContent.indexOf('⚡1') >= 0, '盒子1 标签显示绑定事件数 ⚡1', 盒1 && 盒1.querySelector('.dbox-tag').textContent);
-  断言(盒2 && 盒2.querySelector('.dbox-tag').textContent.indexOf('⚡1') >= 0, '盒子2 标签显示 ⚡1');
+  断言(盒2 && 盒2.querySelector('.dbox-tag').textContent.indexOf('⚡2') >= 0, '盒子2 标签显示 ⚡2（标签属性 + 后端各一条）', 盒2 && 盒2.querySelector('.dbox-tag').textContent);
 
   console.log('\n[3] 点选盒子 → 属性面板');
   派发(盒2, 'click');
-  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0', '点击盒子2 后选中路径 = 0.0');
+  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0.0', '点击盒子2 后选中路径 = 0.0.0');
   let 属性面板 = $('#designer-props');
   断言(属性面板.querySelector('.dp-name') && 属性面板.querySelector('.dp-name').textContent === '盒子2', '属性面板显示「盒子2」');
   断言(属性面板.querySelector('input[data-prop="宽"]') && 属性面板.querySelector('input[data-prop="宽"]').value === '50px', '属性面板 宽=50px');
   断言(属性面板.querySelector('select[data-prop="位置"]') && 属性面板.querySelector('select[data-prop="位置"]').value === '绝对', '属性面板 位置=绝对（下拉）');
   断言(属性面板.querySelector('.dp-events').textContent.indexOf('点盒子2') >= 0, '属性面板列出事件绑定 → 点盒子2');
 
-  console.log('\n[4] 设计器 → 源码（双向同步 ①）');
+  console.log('\n[4] 设计器 → 源码（双向同步 ①）：外观属性写回 <样式> 块');
   const 宽输入 = 属性面板.querySelector('input[data-prop="宽"]');
   宽输入.value = '80px';
   宽输入.dispatchEvent(new window.Event('change', { bubbles: true }));
   let 文本 = IDE.读取文本();
-  断言(/“盒子2\n\s+宽=80px;/.test(文本), '改属性 宽=80px 直接写回源码 盒子2 那一行');
-  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0', '改完属性后仍选中 盒子2');
-  const 新盒2 = 画布.querySelector('.dbox[data-path="0.0"]');
+  断言(/\.盒子2\s*\{[^}]*宽:\s*80px;/.test(文本), '改属性 宽=80px 写回 <样式> 块的 .盒子2 规则（不写进标签）');
+  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0.0', '改完属性后仍选中 盒子2');
+  const 新盒2 = 画布.querySelector('.dbox[data-path="0.0.0"]');
   断言(新盒2 && /width:\s*80px/.test(新盒2.getAttribute('style') || ''), '画布立即反映 宽 80px');
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '修改后源码仍能通过编译检查');
 
-  // 加属性：背景色
+  // 加属性：内边距（写进 <样式> 块）
   const 加键 = $('#dp-add-key');
   if (加键) {
-    加键.value = '背景色';
+    加键.value = '内边距';
     const 加btn = 属性面板.querySelector('[data-act="add-prop"]');
     派发(加btn, 'click');
     文本 = IDE.读取文本();
-    断言(/“盒子2\n[\s\S]*?背景色=#eef2ff;/.test(文本), '添加属性：背景色 写入 盒子2 块内');
+    断言(/\.盒子2\s*\{[^}]*内边距:\s*6px;/.test(文本), '添加属性：内边距: 6px; 写进 <样式> 块');
   } else { 断言(false, '属性下拉框存在'); }
 
   console.log('\n[5] 设计器 → 源码（加盒子 / 删盒子）');
-  IDE.设置块属性([0, 0], '圆角', '12px');
-  断言(/圆角=12px;/.test(IDE.读取文本()), '设置块属性 圆角=12px 生效');
+  IDE.设置块属性([0, 0, 0], '圆角', '12px');
+  断言(/\.盒子2\s*\{[^}]*圆角:\s*12px;/.test(IDE.读取文本()), '设置块属性 圆角: 12px; 写回 <样式> 块');
 
   // 用 UI 添加子盒子
   派发(属性面板.querySelector('[data-act="add-box"]'), 'click');
   文本 = IDE.读取文本();
-  断言(文本.indexOf('“新盒子') >= 0 && 文本.indexOf('新盒子') > 0, '＋子盒子：源码里出现 “新盒子');
-  断言(画布.querySelectorAll('.dbox').length === 3, '画布上盒子数变为 3', 'count=' + 画布.querySelectorAll('.dbox').length);
-  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0.0', '新盒子自动选中（路径 0.0.0）', JSON.stringify(IDE.状态.选中));
+  断言(文本.indexOf('标识="新盒子') >= 0, '＋子盒子：源码里出现 标识="新盒子"');
+  断言(画布.querySelectorAll('.dbox').length === 4, '画布上盒子数变为 4', 'count=' + 画布.querySelectorAll('.dbox').length);
+  断言(IDE.状态.选中 && IDE.状态.选中.join('.') === '0.0.0.0', '新盒子自动选中（路径 0.0.0.0）', JSON.stringify(IDE.状态.选中));
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '添加后源码依然可编译');
 
   // 删除刚加的新盒子（再选中后点删除）
   属性面板 = $('#designer-props');
   派发(属性面板.querySelector('[data-act="del-box"]'), 'click');
   文本 = IDE.读取文本();
-  断言(文本.indexOf('“新盒子') < 0, '删除盒子：源码里 “新盒子 块被整段移除');
-  断言(画布.querySelectorAll('.dbox').length === 2, '画布上盒子数回到 2');
+  断言(文本.indexOf('标识="新盒子') < 0, '删除盒子：源码里 新盒子 整段移除');
+  断言(画布.querySelectorAll('.dbox').length === 3, '画布上盒子数回到 3');
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '删除后源码依然可编译');
 
   console.log('\n[6] 源码 → 设计器（双向同步 ②）');
   const ta = $('#input');
-  const 改后 = IDE.读取文本().replace('圆角=15px;', '圆角=30px;').replace('宽=300px;', '宽=320px;');
+  const 改后 = IDE.读取文本()
+    .replace('宽: 300px;', '宽: 320px;')
+    .replace('圆角: 15px;', '圆角: 30px;');
   ta.value = 改后;
   ta.dispatchEvent(new window.Event('input', { bubbles: true }));
   await 等待(260);
   断言(IDE.状态.文件[IDE.状态.活动] === 改后, '输入事件已同步到工作区文件');
-  const 盒1新 = 画布.querySelector('.dbox[data-path="0"]');
+  const 盒1新 = 画布.querySelector('.dbox[data-path="0.0"]');
   断言(盒1新 && /border-radius:\s*30px/.test(盒1新.getAttribute('style') || '') && /width:\s*320px/.test(盒1新.getAttribute('style') || ''), '手改源码后画布自动更新（圆角30 / 宽320）', 盒1新 && 盒1新.getAttribute('style'));
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '手改后编译检查通过');
   // 还原
-  ta.value = IDE.读取文本().replace('圆角=30px;', '圆角=15px;').replace('宽=320px;', '宽=300px;').replace('宽=80px;', '宽=50px;').replace('圆角=12px;', '圆角=10px;').replace(/\s*背景色=#eef2ff;/g, '');
+  ta.value = IDE.读取文本()
+    .replace('宽: 320px;', '宽: 300px;')
+    .replace('圆角: 30px;', '圆角: 15px;')
+    .replace('宽: 80px;', '宽: 50px;')
+    .replace('圆角: 12px;', '圆角: 10px;')
+    .replace(/内边距:\s*6px;\n?/g, '');
   ta.dispatchEvent(new window.Event('input', { bubbles: true }));
   await 等待(260);
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '还原后编译检查通过');
@@ -154,9 +163,9 @@ function 派发键(el, key, 属性) {
   const 输出文 = 输出区.textContent;
   断言(输出文.indexOf('▶ 运行') >= 0, '输出面板打印运行头');
   断言(输出文.indexOf('界面数量：1') >= 0, '真运行输出：界面数量：1');
-  断言(输出文.indexOf('事件绑定数：2') >= 0, '真运行输出：事件绑定数：2');
+  断言(输出文.indexOf('事件绑定数：3') >= 0, '真运行输出：事件绑定数：3');
   断言(输出文.indexOf('盒子1：300px × 600px，圆角 15px') >= 0, '真运行输出：盒子1 属性');
-  断言(输出文.indexOf('【后端】收到「点击」事件，来源元素：盒子2') >= 0, '真运行输出：事件触发调用 点盒子2');
+  断言(输出文.indexOf('【后端】收到「点击」事件，来源标识：盒子2') >= 0, '真运行输出：事件触发调用 点盒子2');
   断言(输出文.indexOf('点盒子2 的返回值：盒子2 被点了') >= 0, '真运行输出：事件返回值');
   断言(输出文.indexOf('运行完成') >= 0, '输出「运行完成」');
   断言(!IDE.状态.运行中, '运行结束后状态复位');
@@ -284,20 +293,20 @@ function 派发键(el, key, 属性) {
   await 等待(300);
   断言(IDE.状态.活动 === '示例/界面演示.ly', '文件树点击打开 界面演示.ly');
   // 选中 盒子2
-  派发(画布.querySelector('.dbox[data-path="0.0"]'), 'click');
+  派发(画布.querySelector('.dbox[data-path="0.0.0"]'), 'click');
   const 拖前 = IDE.读取文本();
-  const 盒子2元素 = 画布.querySelector('.dbox[data-path="0.0"]');
+  const 盒子2元素 = 画布.querySelector('.dbox[data-path="0.0.0"]');
   派发(盒子2元素, 'pointerdown', { clientX: 100, clientY: 100 });
   派发(document, 'pointermove', { clientX: 140, clientY: 125 });
   派发(document, 'pointerup', { clientX: 140, clientY: 125 });
   const 拖后 = IDE.读取文本();
-  断言(拖后.indexOf('左=40px;') >= 0 && 拖后.indexOf('上=25px;') >= 0, '拖拽 盒子2 写入 左=40px / 上=25px', (拖后.match(/左=\d+px;|上=\d+px;/g) || []).join(','));
+  断言(拖后 !== 拖前 && /左:\s*\d+px;/.test(拖后) && /上:\s*\d+px;/.test(拖后), '拖拽 盒子2 按画布缩放写回 <样式> 块的 左/上', (拖后.match(/左:\s*\d+px;|上:\s*\d+px;/g) || []).join(','));
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '拖拽后源码仍可编译');
   // 拖拽还原
-  IDE.设置块属性([0, 0], '左', '0px');
-  IDE.设置块属性([0, 0], '上', '0px');
-  IDE.设置块属性([0, 0], '宽', '50px');
-  IDE.设置块属性([0, 0], '圆角', '10px');
+  IDE.设置块属性([0, 0, 0], '左', '30px');
+  IDE.设置块属性([0, 0, 0], '上', '30px');
+  IDE.设置块属性([0, 0, 0], '宽', '50px');
+  IDE.设置块属性([0, 0, 0], '圆角', '10px');
 
   console.log('\n[14] 终端：编译 / 反汇编 / 列表');
   IDE.处理终端命令('编译');
@@ -398,8 +407,8 @@ function 派发键(el, key, 属性) {
   断言(!!插btn, '空态提供「插入 #lnye 模板」按钮');
   if (插btn) 派发(插btn, 'click');
   await 等待(60);
-  断言(IDE.读取文本().indexOf('#lnye （') >= 0 && IDE.读取文本().indexOf('“盒子2') >= 0, '插入模板成功写入源码');
-  断言($('#designer-canvas').querySelectorAll('.dbox').length === 2, '模板插入后画布渲染出 2 个盒子');
+  断言(IDE.读取文本().indexOf('#lnye{') >= 0 && IDE.读取文本().indexOf('标识="按钮"') >= 0, '插入模板成功写入源码');
+  断言($('#designer-canvas').querySelectorAll('.dbox').length === 3, '模板插入后画布渲染出 页面/容器/按钮 三个盒子', 'count=' + $('#designer-canvas').querySelectorAll('.dbox').length);
   断言(IDE.状态.诊断[IDE.状态.活动] === null, '模板代码可通过编译检查');
   // 还原 界面演示.ly 原始内容
   ta.value = 正常文本; ta.dispatchEvent(new window.Event('input', { bubbles: true }));

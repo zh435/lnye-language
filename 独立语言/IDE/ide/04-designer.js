@@ -16,20 +16,43 @@ const 设计器样式映射 = {
   '垂直对齐': 'align-items', '弹性方向': 'flex-direction', '阴影': 'box-shadow',
   '字重': 'font-weight', '粗体': 'font-weight', '斜体': 'font-style', '行高': 'line-height',
   '字间距': 'letter-spacing', '溢出': 'overflow', '层级': 'z-index',
+  '横向缩放': 'scaleX', '数字等宽': 'tabular',
   '左': 'left', '右': 'right', '上': 'top', '下': 'bottom',
-  '宽高比': 'aspect-ratio', '对象适配': 'object-fit'
+  '宽高比': 'aspect-ratio', '对象适配': 'object-fit',
+  '文字色': 'color', '竖对齐': 'align-items', '排列': 'flex-direction',
+  '背景大小': 'background-size', '背景重复': 'background-repeat', '背景位置': 'background-position'
 };
 const 位置值映射 = { '相对': 'relative', '绝对': 'absolute', '固定': 'fixed', '静态': 'static', '粘性': 'sticky' };
 const 显示值映射 = { '隐藏': 'none', '不显示': 'none', '显示': 'block', '块': 'block', '弹性': 'flex', '行内': 'inline' };
+const 排列值映射 = { '横向': 'row', '纵向': 'column' };
 const 文字键 = { '文字': 1, '内容': 1, '文本': 1 };
 
-const 常用属性 = ['宽', '高', '圆角', '位置', '左', '上', '右', '下', '背景色', '颜色', '文字', '字号', '边框', '内边距', '外边距', '透明度', '显示', '对齐', '字重', '行高', '阴影', '层级'];
+const 常用属性 = ['标识', '宽', '高', '圆角', '位置', '左', '上', '右', '下', '背景色', '背景图', '文字色', '文字', '字号', '字重', '对齐', '竖对齐', '排列', '内边距', '外边距', '透明度', '显示', '层级', '点击', '上滑'];
 const 属性默认值 = {
   '宽': '100px', '高': '100px', '圆角': '8px', '位置': '相对', '左': '0px', '上': '0px', '右': '0px', '下': '0px',
-  '背景色': '#eef2ff', '颜色': '#111111', '文字': '文字', '字号': '14px', '边框': '1px solid #cccccc', '内边距': '6px',
-  '外边距': '0px', '透明度': '1', '显示': '显示', '对齐': 'left', '字重': 'normal', '行高': '1.4', '阴影': 'none', '层级': '1'
+  '背景色': '#eef2ff', '文字色': '#111111', '文字': '文字', '字号': '14px', '内边距': '6px',
+  '外边距': '0px', '透明度': '100', '显示': '块', '对齐': '左', '竖对齐': '中', '排列': '纵向', '字重': '常规', '层级': '1'
 };
-const 颜色类键 = { '背景色': 1, '背景颜色': 1, '颜色': 1, '文字颜色': 1, '边框颜色': 1 };
+const 颜色类键 = { '背景色': 1, '背景颜色': 1, '颜色': 1, '文字色': 1, '文字颜色': 1, '边框颜色': 1 };
+
+/* 字重：细/100/200/normal/bold 都归一成 CSS font-weight */
+function 字重转css(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '400';
+  if (/^(细|细体|轻|细黑)$/.test(s) || /^thin$/i.test(s)) return '300';
+  if (/^(极细|超细)$/.test(s)) return '200';
+  if (/^(粗|粗体|加粗)$/.test(s) || /^bold$/i.test(s)) return '700';
+  if (/^(半粗|中黑|中等)$/.test(s) || /^semibold$/i.test(s)) return '600';
+  if (/^normal$/i.test(s) || /^(常规|正常)$/.test(s)) return '400';
+  if (/^\d{3}$/.test(s)) return String(Math.max(100, Math.min(900, parseInt(s, 10))));
+  return s;
+}
+/* 横向缩放：默认 1，必须 > 0 */
+function 缩放转css(v) {
+  const n = parseFloat(String(v == null ? '' : v));
+  if (!isFinite(n) || n <= 0) return '1';
+  return String(n);
+}
 
 /* 色名表：与安卓原生渲染器同一张表（中文常用名 + 深浅变体 + CSS 英文色名） */
 const 色名表 = {
@@ -377,7 +400,7 @@ function 渲染设计器() {
   }
   const 数据 = 取界面数据();
   if (!数据) {
-    画布.innerHTML = '<div id="designer-empty">当前文件里还没有 #lnye 界面块。<br>点下面的按钮插入一个模板，或照着 <b>示例/界面演示.ly</b> 手写：<br><button class="de-btn" data-act="insert-template">＋ 插入 #lnye 模板</button></div>';
+    画布.innerHTML = '<div id="designer-empty">当前文件里还没有 #lnye 界面块。<br>点下面的按钮插入一个模板，或照着 <b>示例/界面演示.ly</b> 手写（结构标签 + &lt;样式&gt; 规范）：<br><button class="de-btn" data-act="insert-template">＋ 插入 #lnye 模板</button></div>';
     return;
   }
   if (!数据.解析) {
@@ -392,7 +415,7 @@ function 渲染设计器() {
     if (!块 || 块.名 === '后端') continue;
     html += 渲染设计块(块, [i], true, 0);
   }
-  if (!html) html = '<div id="designer-empty">界面块里还没有盒子。<br>点属性面板里的「＋ 子盒子」或手写一个 <b>“盒子</b> … <b>”</b>。</div>';
+  if (!html) html = '<div id="designer-empty">界面块里还没有盒子。<br>点属性面板里的「＋ 子盒子」，或手写一个 <b>&lt;块 标识="名字"&gt;…&lt;/块&gt;</b>。</div>';
   const scrollTop = 画布.scrollTop || 0, scrollLeft = 画布.scrollLeft || 0;
   画布.innerHTML = '<div id="designer-stage" style="zoom:' + 状态.缩放 + '">' + html + '</div>';
   try { 画布.scrollTop = scrollTop; 画布.scrollLeft = scrollLeft; } catch (e) {}
@@ -412,9 +435,15 @@ function 渲染设计块(块, 路径, 是根, 深度) {
     let 值css = 值;
     if (键 === '位置' || 键 === '定位' || 键 === '定位方式') 值css = 位置值映射[值] || 值;
     else if (键 === '显示') 值css = 显示值映射[值] || 值;
+    else if (键 === '排列') 值css = 排列值映射[值] || 值;
+    else if (键 === '竖对齐') 值css = /上|top/i.test(值) ? 'flex-start' : /下|bottom/i.test(值) ? 'flex-end' : 'center';
+    else if (键 === '对齐') 值css = /中|center/i.test(值) ? 'center' : /右|end/i.test(值) ? 'right' : /左|start/i.test(值) ? 'left' : 值;
     else if (键 === '背景图' || 键 === '背景图片') 值css = 'url("' + 值 + '")';
     else if (键 === '透明度') 值css = 透明度转css(值);
     else if (键 === '边框') 值css = 边框转css(值);
+    else if (键 === '字重') 值css = 字重转css(值);
+    else if (键 === '横向缩放') { 样式.push('transform:scaleX(' + 缩放转css(值) + ')', 'transform-origin:center top'); continue; }
+    else if (键 === '数字等宽') { 样式.push('font-variant-numeric:' + (/是|真|true|yes/i.test(值) ? 'tabular-nums' : 'normal')); continue; }
     else if (颜色类键[键] || 键 === '背景') 值css = 色名转css(值);
     样式.push(css + ':' + 值css);
   }
@@ -502,40 +531,128 @@ function 设置块属性(路径, 键, 值, 选项) {
   选项 = 选项 || {};
   const 块 = 按路径取块(路径);
   if (!块) return false;
-  const 行数组 = 编辑器文本.split('\n');
-  const 已有 = (块.属性 || []).find(p => p.键 === 键);
-  if (已有) {
-    const idx = 已有.行 - 1;
-    if (idx < 0 || idx >= 行数组.length) return false;
-    const 旧行 = 行数组[idx];
-    const 缩进 = (/^[ \t]*/.exec(旧行) || [''])[0];
-    const 尾 = /;\s*$/.test(旧行) ? ';' : '';
-    const 新行 = 缩进 + 键 + '=' + 值 + 尾;
-    if (新行 === 旧行) return true;
-    行数组[idx] = 新行;
-  } else {
-    let 插入索引, 缩进;
-    const 属性们 = 块.属性 || [];
-    if (属性们.length) {
-      const 末 = 属性们[属性们.length - 1];
-      插入索引 = 末.行;
-      缩进 = (/^[ \t]*/.exec(行数组[末.行 - 1]) || [''])[0];
-    } else {
-      插入索引 = 块.行;
-      缩进 = (/^[ \t]*/.exec(行数组[块.行 - 1] || '') || [''])[0] + '  ';
+  // v1.4.19：外观属性进 <样式> 块；结构 / 事件属性留在标签上
+  if (样式属性集.has(键)) return 设置样式声明(块, 键, 值, 选项);
+  return 设置属性HTML(块, 键, 值, 选项);
+}
+
+/* v1.4.19：样式属性写进 <样式> 块（.类 / #标识 选择器下的 键: 值; 声明），不再写进结构标签 */
+const 样式属性集 = new Set((LNYE.界面语法 && LNYE.界面语法.样式属性) || []);
+function 选择器对应(块) {
+  const 类 = String(块.类 || '').trim();
+  return 类 ? '.' + 类 : (块.名 ? '#' + 块.名 : '');
+}
+function 设置样式声明(块, 键, 值, 选项) {
+  const 文本 = 编辑器文本;
+  const 行数组 = 文本.split('\n');
+  const 样式开 = 行数组.findIndex(l => /<样式[^>]*>/u.test(l));
+  if (样式开 < 0) { 提示('还没有 <样式> 块：外观要写进样式块，不能写进标签', 'err'); return false; }
+  const 样式闭 = 行数组.findIndex((l, i) => i > 样式开 && /<\/样式\s*>/u.test(l));
+  const 选择器 = 选择器对应(块);
+  if (!选择器) { 提示('这个盒子还没有 标识 或 类，无法定位样式规则', 'err'); return false; }
+  let 规则头 = -1, 规则尾 = -1, 缩进 = '    ';
+  for (let i = 样式开 + 1; i < (样式闭 < 0 ? 行数组.length : 样式闭); i++) {
+    const lm = /^([ \t]*)(#[^\s{.]+|\.[^\s{]+|[\p{L}\p{N}_]+)\s*\{/u.exec(行数组[i]);
+    if (lm) {
+      const sel = lm[2];
+      if (sel === 选择器) { 规则头 = i; 缩进 = lm[1]; break; }
     }
-    if (插入索引 < 0) 插入索引 = 0;
-    if (插入索引 > 行数组.length) 插入索引 = 行数组.length;
-    行数组.splice(插入索引, 0, 缩进 + 键 + '=' + 值 + ';');
+  }
+  const 干净值 = String(值 == null ? '' : 值).replace(/"/g, '');
+  if (规则头 < 0) {
+    // 没有该选择器规则：在样式块末尾补一条
+    const 末 = 样式闭 < 0 ? 行数组.length - 1 : 样式闭 - 1;
+    const 新规则 = [选择器 + ' {', 缩进 + '    ' + 键 + ': ' + 干净值 + ';', 缩进 + '}'];
+    行数组.splice(末 + 1, 0, ...新规则);
+  } else {
+    // 找声明行
+    let 声明行 = -1, 子缩进 = 缩进 + '    ';
+    for (let i = 规则头 + 1; i < (样式闭 < 0 ? 行数组.length : 样式闭); i++) {
+      if (/^\s*\}/.test(行数组[i])) { 规则尾 = i; break; }
+      const dm = /^([ \t]*)([\p{L}\p{N}_]+)\s*:/u.exec(行数组[i]);
+      if (dm) { 子缩进 = dm[1]; if (dm[2] === 键) { 声明行 = i; break; } }
+    }
+    if (声明行 < 0) {
+      规则尾 = 规则尾 < 0 ? 行数组.findIndex((l, i) => i > 规则头 && /^\s*\}/.test(l)) : 规则尾;
+      行数组.splice(规则尾, 0, 子缩进 + 键 + ': ' + 干净值 + ';');
+    } else {
+      行数组[声明行] = 子缩进 + 键 + ': ' + 干净值 + ';';
+    }
   }
   const 新文本 = 行数组.join('\n');
   ta.value = 新文本;
   处理文本变更(新文本, '设计器');
-  if (!选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
+  if (!选项 || !选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
+  return true;
+}
+
+/* 新语法：属性写在开始标签里 名字="值"，直接改标签文本 */
+function 设置属性HTML(块, 键, 值, 选项) {
+  const 文本 = 编辑器文本;
+  const 行数组 = 文本.split('\n');
+  const 行号 = Math.max(0, (块.行 || 1) - 1);
+  let 起点 = 0;
+  for (let i = 0; i < 行号; i++) 起点 += 行数组[i].length + 1;
+  const lt = 文本.indexOf('<', 起点);
+  if (lt < 0) return false;
+  let i = lt + 1, 引号 = false;
+  while (i < 文本.length) {
+    const c = 文本[i];
+    if (c === '"') 引号 = !引号;
+    else if (!引号 && c === '>') break;
+    i++;
+  }
+  if (i >= 文本.length) return false;
+  const 标签文 = 文本.slice(lt, i + 1);
+  const 自闭合 = /\/>$/.test(标签文);
+  const 名 = (标签文.match(/^<([\p{L}\p{N}_]+)/u) || [])[1] || '块';
+  const 属性们 = [];
+  const re = /([\p{L}_][\p{L}\p{N}_]*)\s*=\s*"([^"]*)"/gu;
+  let m;
+  while ((m = re.exec(标签文))) 属性们.push({ 键: m[1], 值: m[2] });
+  const 干净值 = String(值 == null ? '' : 值).replace(/"/g, '');
+  let 新标签;
+  const 删除 = (值 === '' || 值 == null);
+  const 现有 = 属性们.find(x => x.键 === 键);
+  if (删除) {
+    const 留下 = 属性们.filter(x => x.键 !== 键);
+    新标签 = '<' + 名 + 留下.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  } else if (现有) {
+    现有.值 = 干净值;
+    新标签 = '<' + 名 + 属性们.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  } else {
+    属性们.push({ 键, 值: 干净值 });
+    新标签 = '<' + 名 + 属性们.map(x => ' ' + x.键 + '="' + x.值 + '"').join('') + (自闭合 ? '/>' : '>');
+  }
+  const 新文本 = 文本.slice(0, lt) + 新标签 + 文本.slice(i + 1);
+  ta.value = 新文本;
+  处理文本变更(新文本, '设计器');
+  if (!选项 || !选项.不渲染) { 渲染设计器(); 渲染属性面板(); }
   return true;
 }
 
 function 找块结束行(行数组, 开始索引) {
+  const 头 = 行数组[开始索引] || '';
+  if (/^[ \t]*<\s*[\p{L}_][\p{L}\p{N}_]*[^>]*\/>\s*$/u.test(头)) return 开始索引;
+  // 新声明式：<标签>…</标签>，按同名标签栈找闭合行（支持一行多个标签）
+  if (/^[ \t]*<\s*[\p{L}_][\p{L}\p{N}_]*(?:\s|\/?>)/u.test(头)) {
+    const 栈 = [];
+    const tagRe = /<\s*(\/?)\s*([\p{L}_][\p{L}\p{N}_]*)(?:[^>]*?)(\/?)>/gu;
+    for (let i = 开始索引; i < 行数组.length; i++) {
+      let m; tagRe.lastIndex = 0;
+      while ((m = tagRe.exec(行数组[i]))) {
+        if (m[1] === '/') {
+          if (栈.length && 栈[栈.length - 1] === m[2]) 栈.pop();
+          if (!栈.length) return i;
+        } else if (m[3] === '/') {
+          continue; // 自闭合，不开栈
+        } else {
+          栈.push(m[2]);
+        }
+      }
+    }
+    return 行数组.length - 1;
+  }
   let 深 = 1;
   for (let i = 开始索引 + 1; i < 行数组.length; i++) {
     const t = 行数组[i].trim();
@@ -576,29 +693,31 @@ function 添加盒子(父路径) {
   const 缩进 = 父缩进 + '    ';
   const 名 = 生成唯一块名(数据.解析.根, '新盒子');
   const 新行 = [
-    缩进 + '“' + 名,
-    缩进 + '宽=100px;',
-    缩进 + '高=100px;',
-    缩进 + '圆角=8px;',
-    缩进 + '位置=绝对;',
-    缩进 + '左=20px;',
-    缩进 + '上=20px;',
-    缩进 + '背景色=#eef2ff;',
-    缩进 + '”'
+    缩进 + '<块 标识="' + 名 + '" 类="' + 名 + '"></块>'
   ];
-  行数组.splice(结束, 0, ...新行);
+  // 若父块的结束标签和文字/属性挤在同一行，先把它拆到独立一行，子盒子才有合法的插入位置
+  const 末行 = 行数组[结束] || '';
+  const 闭合Re = new RegExp('</\\s*' + (父块.标签名 || '块') + '\\s*>');
+  const 闭合匹配 = 末行.match(闭合Re);
+  if (闭合匹配 && 末行.trim().indexOf('</') !== 0) {
+    const 位置 = 末行.indexOf(闭合匹配[0]);
+    行数组[结束] = 末行.slice(0, 位置).replace(/[ \t]+$/, '');
+    行数组.splice(结束 + 1, 0, ...新行.concat([父缩进 + 闭合匹配[0]]));
+  } else {
+    行数组.splice(结束, 0, ...新行);
+  }
   const 新文本 = 行数组.join('\n');
   const 新路径 = 父路径.concat([(父块.子块 || []).length]);
-  状态.选中 = 新路径;
   ta.value = 新文本;
   处理文本变更(新文本, '设计器');
+  状态.选中 = 新路径;
   渲染设计器(); 渲染属性面板();
   提示('已添加子盒子「' + 名 + '」', 'ok');
 }
 
 function 插入界面模板() {
   if (!状态.活动) { 提示('先新建或打开一个文件', 'err'); return; }
-  const 模板 = '#lnye （\n  “盒子1\n  宽=300px;\n  高=600px;\n  圆角=15px;\n  位置=相对;\n    “盒子2\n    宽=50px;\n    高=50px;\n    圆角=10px;\n    位置=绝对;\n    ”\n  ”\n  “后端\n  点击“盒子2”时调用=点盒子2\n  ”\n)\n\n函数 点盒子2(元素, 事件名, 界面)\n    输出("点了 " + 元素)\n结束\n';
+  const 模板 = '#lnye{\n  <页面>\n    <块 标识="容器" 类="容器">\n      <块 标识="按钮" 类="按钮" 点击="点按钮">点我</块>\n    </块>\n  </页面>\n\n  <样式>\n    .容器 {\n      宽: 300px;\n      高: 600px;\n      圆角: 15px;\n      位置: 相对;\n      背景色: #F5F7FB;\n    }\n    .按钮 {\n      宽: 120px;\n      高: 50px;\n      圆角: 12px;\n      位置: 绝对;\n      左: 90px;\n      上: 30px;\n      背景色: #1565C0;\n      文字色: 白;\n      字号: 16px;\n      对齐: 中;\n    }\n  </样式>\n\n  {后端\n    点击“按钮”时调用=点按钮\n  }\n}\n\n函数 点按钮(元素, 事件名, 界面)\n    输出("点了 " + 元素)\n结束\n';
   const 前 = 编辑器文本;
   const 新文本 = (前 === '' ? '' : 前 + (前.endsWith('\n') ? '\n' : '\n\n')) + 模板;
   ta.value = 新文本;
@@ -606,7 +725,7 @@ function 插入界面模板() {
   const 数据 = 取界面数据();
   if (数据 && 数据.解析 && 数据.解析.根.length) 状态.选中 = [0];
   渲染设计器(); 渲染属性面板();
-  提示('已插入 #lnye 界面模板（盒子1 / 盒子2 / 后端）', 'ok');
+  提示('已插入 #lnye 界面模板（页面 / 容器 / 按钮 / 后端）', 'ok');
 }
 
 function 选中设计块(路径) {

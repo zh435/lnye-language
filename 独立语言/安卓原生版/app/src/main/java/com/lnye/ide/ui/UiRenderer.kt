@@ -346,8 +346,16 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
     val fsize = parsePx(a("字号") ?: a("字体大小")) ?: tagFontSize
     val ffamilyKey = fontFamilyKey(a("字体", "字体族", "font", "fontFamily", "typeface"))
     val alphaV = parseOpacity(a("透明度", "opacity", "Opacity", "alpha")) ?: 1f
-    val bold = (a("字重") ?: a("粗体"))?.let { it.contains("粗") || it.contains("bold") || it == "700" || it == "800" || it == "900" }
-        ?: (tag in setOf("h1", "h2", "h3", "h4", "h5", "h6", "button"))
+    val weightRaw = (a("字重") ?: a("粗体"))?.trim()
+    val fontWeight = if (weightRaw != null) parseFontWeight(weightRaw)
+    else if (tag in setOf("h1", "h2", "h3", "h4", "h5", "h6", "button")) FontWeight.Bold
+    else FontWeight.Normal
+    // 字间距：只控制字符间距，不改字号（px / 字号换算成 sp）
+    val letterSpacingV = parsePx(a("字间距", "字符间距", "letterSpacing"))
+    // 横向缩放：只缩放视觉宽度，不改布局占位宽高
+    val scaleXRaw = a("横向缩放", "横向拉伸", "缩放X")?.trim()?.toFloatOrNull()
+    val scaleXVal = if (scaleXRaw != null && scaleXRaw > 0f) scaleXRaw.coerceIn(0.02f, 20f) else 1f
+    val tabularNums = (a("数字等宽") ?: "").let { it == "是" || it == "真" || it.equals("true", true) }
     val italic = (a("斜体"))?.let { it == "真" || it == "是" || it.contains("italic") } ?: false
     val alignRaw = (a("对齐") ?: a("水平对齐"))?.trim() ?: ""
     val textAlign = when {
@@ -432,6 +440,8 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
         m = m.border(bw.dp, bc, RoundedCornerShape(radius.dp))
     }
     if (pad > 0f) m = m.padding(pad.dp)
+    // 横向缩放：围绕「中心·顶部」缩放，只改视觉宽度，布局占位宽高不变，兄弟节点不受影响
+    if (scaleXVal != 1f) m = m.graphicsLayer { scaleX = scaleXVal; transformOrigin = TransformOrigin(0.5f, 0f) }
     parsePx(a("层级"))?.let { z -> m = m.zIndex(z) }
     if (boundClick) m = m.clickable { onEvent(name, "点击") }
     if (boundSwipe.isNotEmpty()) {
@@ -489,10 +499,16 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
                     text = text,
                     color = fg,
                     fontSize = fsize.sp,
-                    fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = fontWeight,
                     fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                     fontFamily = resolveFontFamily(ffamilyKey),
+                    letterSpacing = if (letterSpacingV != null) letterSpacingV.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    style = if (tabularNums) androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum") else androidx.compose.ui.text.TextStyle.Default,
                     textAlign = textAlign,
+                    // 开了横向缩放就是要「整行不折行、宽度靠缩放收窄」，否则 120px 的大字会在 300px 盒子里折成两行
+                    softWrap = !(scaleXVal != 1f && !text.contains(' ')),
+                    maxLines = if (scaleXVal != 1f && !text.contains(' ')) 1 else Int.MAX_VALUE,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -534,6 +550,20 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
             }
         }
     }
+}
+
+/** 字重：细/细体/轻 → 300，100~900 直接取值，normal → 400，bold/粗 → 700 */
+internal fun parseFontWeight(raw: String): FontWeight {
+    val s = raw.trim()
+    if (s.isEmpty()) return FontWeight.Normal
+    if (s == "细" || s == "细体" || s == "轻" || s == "细黑" || s.equals("thin", true) || s.equals("light", true)) return FontWeight.W300
+    if (s == "极细" || s == "超细") return FontWeight.W200
+    if (s == "粗" || s == "粗体" || s == "加粗" || s.equals("bold", true)) return FontWeight.W700
+    if (s == "半粗" || s == "中黑" || s == "中等" || s.equals("semibold", true)) return FontWeight.W600
+    if (s.equals("normal", true) || s.equals("regular", true) || s == "常规" || s == "正常") return FontWeight.Normal
+    val n = s.toIntOrNull()
+    if (n != null) return FontWeight(n.coerceIn(1, 1000))
+    return FontWeight.Normal
 }
 
 private fun isAbsChild(c: MapV): Boolean {

@@ -83,7 +83,7 @@ import androidx.compose.ui.unit.sp
 
 private const val CURSOR = "§"
 
-val UiTemplate = "#lnye{\n  <页面>\n    <块 标识=\"容器\" 宽=\"300px\" 高=\"600px\" 圆角=\"15px\" 位置=\"相对\" 背景色=\"#102824\">\n      <块 标识=\"盒子2\" 宽=\"80px\" 高=\"80px\" 圆角=\"12px\" 位置=\"绝对\" 左=\"30px\" 上=\"30px\" 背景色=\"#1FD6A6\" 对齐=\"中\" 字号=\"14px\" 点击=\"$CURSOR\">点我</块>\n    </块>\n  </页面>\n}\n"
+val UiTemplate = "#lnye{\n  <页面>\n    <块 标识=\"容器\" 类=\"容器\">\n      <块 标识=\"盒子2\" 类=\"盒子2\" 点击=\"点我\">点我</块>\n    </块>\n  </页面>\n  <样式>\n    .容器 {\n      宽: 300px;\n      高: 600px;\n      位置: 相对;\n      背景色: #102824;\n    }\n    .盒子2 {\n      宽: 80px;\n      高: 80px;\n      圆角: 12px;\n      位置: 绝对;\n      左: 30px;\n      上: 30px;\n      背景色: #1FD6A6;\n      对齐: 中;\n      字号: 14px;\n    }\n  </样式>\n}\n"
 
 class Snip(val label: String, val template: String)
 
@@ -355,6 +355,13 @@ private fun CodeEditor(state: AppState, p: Palette, modifier: Modifier) {
                 value = TextFieldValue(state.code, state.selection),
                 onValueChange = { v ->
                     val old = state.code
+                    // 中文输入法组词期间（composition 未结束）只更新文本，不触发补全/配对/闭合，避免吃字、跳光标
+                    val composing = v.composition != null && v.composition!!.start != v.composition!!.end
+                    if (composing) {
+                        state.code = v.text
+                        state.selection = v.selection
+                        return@BasicTextField
+                    }
                     val paired = EditorAssist.autoPair(old, state.selection, v)
                     val indented = autoIndent(old, state.selection, paired)
                     // 退格删到左括号时，把配对的右括号一起删掉
@@ -627,6 +634,18 @@ internal fun autoIndent(old: String, oldSel: TextRange, new: TextFieldValue): Te
     if (Regex("^</\\s*[\\p{L}_][\\p{L}\\p{N}_]*\\s*>").containsMatchIn(rest)) {
         val inner = parentBase + INDENT_STEP
         val newText = old.substring(0, insStart) + "\n" + inner + "\n" + parentBase + rest
+        val pos = insStart + 1 + inner.length
+        return TextFieldValue(newText, TextRange(pos, pos))
+    }
+    // <样式> 里 `.面板 {` 回车：自动补一行 `}`，规则体缩进一级
+    if (prevLine.trimEnd().endsWith("{") && EditorAssist.inStyleBlock(old, insStart)) {
+        if (rest.startsWith("}")) {
+            val newText = old.substring(0, insStart) + "\n" + parentBase + rest
+            val pos = insStart + 1 + parentBase.length
+            return TextFieldValue(newText, TextRange(pos, pos))
+        }
+        val inner = parentBase + INDENT_STEP
+        val newText = old.substring(0, insStart) + "\n" + inner + "\n" + parentBase + "}" + rest
         val pos = insStart + 1 + inner.length
         return TextFieldValue(newText, TextRange(pos, pos))
     }

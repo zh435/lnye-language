@@ -91,7 +91,9 @@ function 工作线程入口(self) {
         文件名: 请求.文件名,
         文件表: 请求.文件表 || {},
         参数: 请求.参数 || [],
-        写: function (s) { self.postMessage({ 类型: '输出', 文本: String(s) }); }
+        写: function (s) { self.postMessage({ 类型: '输出', 文本: String(s) }); },
+        界面变化: function (列表) { self.postMessage({ 类型: '界面', 界面: 列表 || [] }); },
+        下载: function (名称, 内容) { self.postMessage({ 类型: '下载', 名称: String(名称 || ''), 内容: String(内容 || '') }); }
       });
       self.postMessage({
         类型: '完成',
@@ -131,6 +133,18 @@ function 启动工作线程(源, 文件名, 文件表, t0) {
   工作线程.onmessage = (e) => {
     const m = e.data || {};
     if (m.类型 === '输出') 追加输出(m.文本);
+    else if (m.类型 === '界面') {
+      const 活动 = 状态.活动;
+      状态.最近预览 = { 文件: 活动, html列表: (m.界面 || []).map(x => (x && x.HTML) || '').filter(Boolean) };
+      const fr = document.getElementById('preview-frame');
+      if (fr && 状态.最近预览.html列表.length) {
+        try { fr.srcdoc = 组合预览HTML(状态.最近预览.html列表); } catch (e) {}
+      }
+    }
+    else if (m.类型 === '下载') {
+      try { if (typeof 下载文件 === 'function') 下载文件(m.名称 || 'lnye-output.txt', m.内容 || ''); 输出('📥 已保存到下载：' + (m.名称 || 'lnye-output.txt'), 'info'); }
+      catch (e) { 输出('下载失败：' + (e && e.message ? e.message : e), 'err'); }
+    }
     else if (m.类型 === '完成') { 清理(); 结束运行(); 完成运行(m, t0); }
     else if (m.类型 === '错误') { 清理(); 结束运行(); 报错运行(m); }
   };
@@ -154,7 +168,17 @@ function 直接运行(源, 文件名, 文件表, t0) {
     结果 = LNYE.运行源码(源, {
       文件名,
       文件表,
-      写: function (s) { 追加输出(s); }
+      写: function (s) { 追加输出(s); },
+      界面变化: function (列表) {
+        const 活动 = 状态.活动;
+        状态.最近预览 = { 文件: 活动, html列表: (列表 || []).map(x => (x && x.HTML) || '').filter(Boolean) };
+        const fr = document.getElementById('preview-frame');
+        if (fr && 状态.最近预览.html列表.length) { try { fr.srcdoc = 组合预览HTML(状态.最近预览.html列表); } catch (e) {} }
+      },
+      下载: function (名称, 内容) {
+        try { if (typeof 下载文件 === 'function') 下载文件(String(名称 || 'lnye-output.txt'), String(内容 || '')); 输出('📥 已保存到下载：' + (名称 || 'lnye-output.txt'), 'info'); }
+        catch (e) { 输出('下载失败：' + (e && e.message ? e.message : e), 'err'); }
+      }
     });
   } catch (err) {
     错误 = { 名称: (err && err.name) || '错误', 信息: (err && err.message) || String(err), 行: (err && err.行) || 0 };
@@ -252,11 +276,13 @@ function 打开网页预览() {
   运行当前文件();
 }
 
+function 组合预览HTML(列表) {
+  return (列表 || []).join('\n<hr style="border:0;border-top:1px dashed #ccc;margin:16px 0">\n');
+}
 function 显示最近预览() {
   const 预览 = 状态.最近预览;
   if (!预览 || !预览.html列表 || !预览.html列表.length) { 提示('还没有可预览的界面，先运行一次带 #lnye 的程序', 'err'); return; }
-  const html = 预览.html列表.join('\n<hr style="border:0;border-top:1px dashed #ccc;margin:16px 0">\n');
-  显示预览弹窗(html, 预览.文件);
+  显示预览弹窗(组合预览HTML(预览.html列表), 预览.文件);
 }
 
 /* ---------- 字节码：编译 / 保存 / 反汇编 ---------- */
@@ -334,7 +360,7 @@ function 处理终端命令(原文) {
   } else if (命令 === '清空' || 命令 === 'clear' || 命令 === 'cls') {
     const out = $('#term-out'); if (out) out.innerHTML = '';
   } else if (命令 === '版本' || 命令 === 'ver' || 命令 === 'version') {
-    终端写('玲语言 · 独立版 v' + (LNYE.版本 || '1.1.0') + ' · 浏览器内置 VM（词法 → 语法 → 字节码 → 虚拟机）');
+    终端写('LNYE Studio · 玲语言 v' + (LNYE.版本 || '1.4.11') + ' · 浏览器内置 VM（词法 → 语法 → 字节码 → 虚拟机）');
   } else if (命令 === '列表' || 命令 === 'ls' || 命令 === 'dir') {
     const 文件s = Object.keys(状态.文件).sort();
     for (const f of 文件s) 终端写('  ' + f + '  (' + (状态.文件[f] || '').length + ' 字符)');
@@ -460,7 +486,7 @@ function 打开三端打包说明() {
   const cards = [
     {
       图标: '🌐', 名: '网页端（现在就能用）',
-      述: '本 IDE 本身就是一个单文件网页，内置 v1.1.0 完整解释器（词法 → 语法 → 字节码 → 虚拟机），零依赖直接跑。要做独立 .html 单文件：<br>① 用本 IDE 的「下载 HTML / 网页预览」；<br>② 或者走三端原生 POC 的 WASM 路线（Go 编译成 lnye-core-web.wasm，再嵌进单个 .html）。',
+      述: '本 IDE 本身就是一个单文件网页，内置 v1.4.11 完整解释器（词法 → 语法 → 字节码 → 虚拟机），零依赖直接跑。要做独立 .html 单文件：<br>① 用本 IDE 的「下载 HTML / 网页预览」；<br>② 或者走三端原生 POC 的 WASM 路线（Go 编译成 lnye-core-web.wasm，再嵌进单个 .html）。',
       命令: '# 原生核心（Go）出网页 WASM：\nGOOS=js GOARCH=wasm go build -o lnye-core-web.wasm .\n# 再把 wasm_exec.js + lnye-core-web.wasm 嵌进单文件 HTML（见 三端可行性/产物）',
       按钮: '下载当前文件为 .ly 源码'
     },
