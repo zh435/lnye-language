@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* LNYE Studio v1.4.19 网页内核回归测试：结构标签 + <样式> 中文 CSS、旧语法报错、事件、标准库 */
+/* LNYE Studio v1.4.20 网页内核回归测试：结构标签 + <样式> 中文 CSS、旧语法报错、事件、标准库 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +17,7 @@ function run(src) { let out = ''; const r = L.运行源码(src, { 写: s => out 
 function 错(src) { const r = L.检查源码(src, 't.ly'); return r && !r.成功 ? { message: r.错误.信息, 行: r.错误.行 } : null; }
 
 console.log('[1] 版本与模块');
-ok(L.版本 === '1.4.19', '运行时版本为 1.4.19');
+ok(L.版本 === '1.4.20', '运行时版本为 1.4.20');
 ok(typeof L.界面语法.色名表['深蓝'] === 'string', '中文色名表可用');
 ok(L.界面语法.标签别名 && L.界面语法.标签别名['页面'] === 'html' && L.界面语法.标签别名['块'] === 'div', '标签词表已导出（中文标签 → HTML 标签）');
 ok(Array.from(L.界面语法.结构属性 || []).indexOf('标识') >= 0, '结构属性表已导出');
@@ -77,6 +77,26 @@ const html = L.界面语法.生成HTML(L.界面语法.解析界面块(`<页面>
 ok(html.indexOf('<p') >= 0 && html.indexOf('一段文字') >= 0, '段落标签生成 <p> 且文字在标签内');
 ok(html.indexOf('<img') >= 0 && html.indexOf('src="a.png"') >= 0, '图片 源 → src');
 ok(html.indexOf('<hr') >= 0, '分割线生成 <hr>');
+
+const 图源 = `#lnye{
+  <页面>
+    <块 标识="手电筒" 类="手电筒">
+      <图片 标识="图片9" 类="图标" 源="a.png"/>
+    </块>
+  </页面>
+  <样式>
+    .手电筒 { 宽: 40px; 高: 40px; 背景色: 白; }
+    .图标 { 图片宽: 20px; 图片高: 20px; 图片填充: 完整; }
+  </样式>
+}`;
+ok(!!(L.检查源码(图源, 't.ly') || {}).成功, '图片宽/图片高/图片填充 可以写进 <样式>');
+const 图html = L.界面语法.生成HTML(L.界面语法.解析界面块(`<页面>
+  <图片 标识="图片9" 类="图标" 源="a.png"/>
+</页面>
+<样式>
+  .图标 { 图片宽: 20px; 图片高: 20px; 图片填充: 完整; }
+</样式>`));
+ok(图html.indexOf('width:20px;height:20px') >= 0 && 图html.indexOf('object-fit:contain') >= 0, '图片宽/图片高/图片填充 → img 的 width/height/object-fit');
 
 console.log('[4] 旧写法必须报错（不兼容、不静默转换）');
 const 旧1 = 错(`#lnye（\n “盒子1\n 宽=300px;\n ”\n）`);

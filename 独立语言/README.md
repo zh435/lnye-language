@@ -100,7 +100,7 @@ node 测试.js                             # 111 项自动化测试
 │   ├── screenshots/           桌面 / 手机端截图
 │   ├── build-runtime.js       把 ../src 打包进浏览器运行包
 │   └── build-ide.js           打包生成 ../玲语言编译器IDE.html
-├── 安卓原生版/                 【实验】Kotlin + Jetpack Compose 原生 IDE（解释器内核 + 编辑器/高亮/渲染，v1.4.19 快照，17 个示例）
+├── 安卓原生版/                 【实验】Kotlin + Jetpack Compose 原生 IDE（解释器内核 + 编辑器/高亮/渲染，v1.4.20 快照，17 个示例）
 └── 原生三端POC/               【实验】网页 WASM / Windows EXE / Android APK 三端可行性验证
     ├── 玲语言三端原生可行性报告.md
     ├── poc-go/                Go 原生核心 POC（交叉编译 exe / wasm）
@@ -160,7 +160,7 @@ node 测试.js                             # 111 项自动化测试
 ## 七、LNYE Studio（IDE）
 
 - [`玲语言编译器IDE.html`](./玲语言编译器IDE.html) 是**自包含单文件**，用浏览器打开即可编辑、运行 `.ly`：代码视图、命令面板、文件抽屉、可视化设计器、运行输出与预览弹窗，含桌面 / 手机多套主题。
-- 当前运行时版本 **v1.4.19**（`runtime/runtime-core.js` 内 `版本号`），内置 9 个示例；`test/smoke.js` **129 项**、`test/kernel-v1416.js` **20 项**全绿。
+- 当前运行时版本 **v1.4.20**（`runtime/runtime-core.js` 内 `版本号`），内置 9 个示例；`test/smoke.js` **129 项**、`test/kernel-v1416.js` **22 项**全绿。
   - ⚠️ 已知：`test/e2e-chromium.js` 的断言仍停留在 v1.4.16 之前的旧 UI / 旧「界面演示.ly」结构（品牌文案、设计器盒子数 2、`界面数量：1 / 事件绑定数：2`、盒子 50×50、拖拽写 `左=40px; 上=30px;`），**测试未跟随新界面**，源仓与仓库两侧均红，待上游更新测试。
 - 想从源码重新构建（零依赖，Node 18+）：
 
@@ -174,14 +174,14 @@ node build-ide.js       # 把 samples/ 与运行时打进 ../玲语言编译器I
 
 ---
 
-## 八、安卓原生版（实验性 · Compose IDE v1.4.19 快照）
+## 八、安卓原生版（实验性 · Compose IDE v1.4.20 快照）
 
 [`安卓原生版/`](./安卓原生版/) 是用 **Kotlin + Jetpack Compose** 写的 Android 原生 IDE：内置解释器内核（`lang/` 下 `Lexer / Ast / Parser / Sema / Interpreter / Stdlib / UiDsl / Values` 共 8 个模块），并在其上实现了完整 Compose 编辑器界面（`ui/` 主题、语法高亮、代码编辑、声明式界面渲染、图片加载、`Workspace` 工作区）与 `AndroidHost` 系统能力桥（剪贴板 / 震动 / Toast / 设备信息 / 网络 / Intent / 手电筒 / 定位 / 传感器 / 音频 / 通知 / 定位等），可直接在安卓上编辑、运行 `.ly`，**不依赖 Node**。界面走 Compose 原生渲染，不走 WebView / HTML。
 
-- 用 Android Studio 打开 `安卓原生版/` 即可构建（需 JDK 17 + Android SDK 34，命令行 Gradle 步骤见该目录 `README.md`）；`app/src/main/assets/samples/` 内置 **17 个示例**（手电筒、系统能力演示、拍照、电池实时、传感器实时、图片界面、网络请求、根容器演示、锁屏上滑解锁、锁屏桌面演示等）；`CoreTest.kt` 含 **77 个单测**（全绿，含「所有示例必须过语法/语义检查」守护测试）。
+- 用 Android Studio 打开 `安卓原生版/` 即可构建（需 JDK 17 + Android SDK 34，命令行 Gradle 步骤见该目录 `README.md`）；`app/src/main/assets/samples/` 内置 **17 个示例**（手电筒、系统能力演示、拍照、电池实时、传感器实时、图片界面、网络请求、根容器演示、锁屏上滑解锁、锁屏桌面演示等）；`CoreTest.kt` 含 **81 个单测**（全绿，含「所有示例必须过语法/语义检查」守护测试）。
 - **界面语法为「结构标签 + `<样式>` 中文 CSS」唯一写法**（v1.4.17 起）：`#lnye{ <页面> <块 标识="盒子1" 类="盒子1"> … </块> </页面> <样式> .盒子1 { 宽: 300px; 高: 600px; } </样式> {后端 … } }`——标签只写结构属性（标识/类/源/点击…），宽高颜色等外观必须写进 `<样式>` 块；旧 `#lnye（…）` 引号块与标签内写外观都会报错并给迁移建议。
 - **签名文件 `*.jks` 与 `local.properties` 不入库**（见 [`.gitignore`](./.gitignore)），签名口令走环境变量、不写明文；构建时请使用自己的签名与 SDK 路径。
-- 该子项目仍在活跃开发，`main` 上为最新源码快照（安卓 IDE 自身版本 **v1.4.19 / versionCode 171**），**暂未单独发布 APK / Release**；语言核心版本仍为 v1.1.0（见 `lang-v1.1.0`），接口可能调整。
+- 该子项目仍在活跃开发，`main` 上为最新源码快照（安卓 IDE 自身版本 **v1.4.20 / versionCode 173**），**暂未单独发布 APK / Release**；语言核心版本仍为 v1.1.0（见 `lang-v1.1.0`），接口可能调整。
 
 ---
 

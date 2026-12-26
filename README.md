@@ -53,8 +53,8 @@
 
 - [`独立语言/玲语言.js`](独立语言/玲语言.js) 与 [`独立语言/src/`](独立语言/src/)：自研中文编译器（词法 → 语法/AST → 字节码）+ 栈式虚拟机 + 中文标准库（文件 / 内存 / 网络 / 系统 / 界面），`.ly` → `.lyc`，零第三方依赖。
 - [`独立语言/测试.js`](独立语言/测试.js)：**111 项自动化测试全部通过**；[`独立语言/语言手册.md`](独立语言/语言手册.md) 是完整语法与标准库 API 手册。
-- [`独立语言/玲语言编译器IDE.html`](独立语言/玲语言编译器IDE.html)：LNYE Studio 自包含单文件 IDE（浏览器直接打开，运行时 v1.4.19，内置 9 个示例），工程源码在 [`独立语言/IDE/`](独立语言/IDE/)（`smoke` 129 项 + `kernel` 20 项全绿）。
-- [`独立语言/安卓原生版/`](独立语言/安卓原生版/)：Kotlin + Jetpack Compose 原生 Android IDE（v1.4.19 / versionCode 171 快照，内置解释器内核，实验性；签名与 `local.properties` 不入库，口令走环境变量）；[`独立语言/原生三端POC/`](独立语言/原生三端POC/)：网页 WASM / Windows EXE / Android APK 三端可行性验证（实验性）。
+- [`独立语言/玲语言编译器IDE.html`](独立语言/玲语言编译器IDE.html)：LNYE Studio 自包含单文件 IDE（浏览器直接打开，运行时 v1.4.20，内置 9 个示例），工程源码在 [`独立语言/IDE/`](独立语言/IDE/)（`smoke` 129 项 + `kernel` 22 项全绿）。
+- [`独立语言/安卓原生版/`](独立语言/安卓原生版/)：Kotlin + Jetpack Compose 原生 Android IDE（v1.4.20 / versionCode 173 快照，内置解释器内核，实验性；签名与 `local.properties` 不入库，口令走环境变量）；[`独立语言/原生三端POC/`](独立语言/原生三端POC/)：网页 WASM / Windows EXE / Android APK 三端可行性验证（实验性）。
 
 独立语言 Release 统一使用 `lang-v1.1.x` tag（当前最新 [`lang-v1.1.0`](https://github.com/zh435/lnye-language/releases/tag/lang-v1.1.0)），在 Releases 列表中标记为 **Pre-release**，**不占用主板块的 Latest**。
 

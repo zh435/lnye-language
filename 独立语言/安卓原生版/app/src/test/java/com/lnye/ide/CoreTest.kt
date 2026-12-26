@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.lnye.ide.lang.RunOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -1187,6 +1188,42 @@ class CoreTest {
     }
 
     @Test
+    fun 图片宽高与填充可写进样式并导出() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="手电筒" 类="手电筒">
+   <图片 标识="图片9" 类="图标" 源="a.png"/>
+  </块>
+ </页面>
+ <样式>
+  .手电筒 { 宽: 40px; 高: 40px; 背景色: 白; }
+  .图标 { 图片宽: 20px; 图片高: 20px; 图片填充: 完整; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        fun 找(b: com.lnye.ide.lang.UiBlock, name: String): com.lnye.ide.lang.UiBlock? {
+            if (b.name == name) return b
+            for (c in b.children) 找(c, name)?.let { return it }
+            return null
+        }
+        val icon = desc.roots.mapNotNull { 找(it, "图片9") }.firstOrNull()
+        assertNotNull("应能解析 图片9", icon)
+        assertEquals("20px", icon!!.attrs.firstOrNull { it.key == "图片宽" }?.value)
+        assertEquals("20px", icon.attrs.firstOrNull { it.key == "图片高" }?.value)
+        assertEquals("完整", icon.attrs.firstOrNull { it.key == "图片填充" }?.value)
+        // 导出 HTML：内层 img 按图片宽/高/填充渲染
+        val (_, oc, rt) = runFull(src + "\n输出(1)")
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val html = UiDsl.generateHtml(rt.uiList.lastOrNull()!!)
+        assertTrue("应导出 width:20px：" + html.take(900), html.contains("width:20px") && html.contains("height:20px"))
+        assertTrue("图片填充 完整 → object-fit:contain", html.contains("object-fit:contain"))
+        assertTrue("应真的画出一个 <img>", html.contains("<img"))
+        // 图片缩放 50 → 盒子一半
+        assertEquals("50%", UiDsl.scaleToPercent("50"))
+        assertEquals("50%", UiDsl.scaleToPercent("0.5"))
+    }
+
+    @Test
     fun 字间距横向缩放与字重映射() {
         val src = """#lnye{
  <页面>
@@ -1230,6 +1267,115 @@ class CoreTest {
         // 安卓原生字重
         assertEquals(androidx.compose.ui.text.font.FontWeight.W300,
             com.lnye.ide.ui.parseFontWeight("细"))
+    }
+
+    @Test
+    fun 图片高宽与裁剪样式可用() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="面板" 类="面板">
+   <图片 标识="图" 类="壁纸" 源="a.jpg"/>
+  </块>
+ </页面>
+ <样式>
+  .面板 { 宽: 300px; 高: 600px; }
+  .壁纸 { 图片宽: 300px; 图片高: 240px; 裁剪: 完整; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        fun 找(b: com.lnye.ide.lang.UiBlock, name: String): com.lnye.ide.lang.UiBlock? {
+            if (b.name == name) return b
+            for (c in b.children) 找(c, name)?.let { return it }
+            return null
+        }
+        val img = desc.roots.mapNotNull { 找(it, "图") }.firstOrNull()
+        assertTrue("图片节点应存在", img != null)
+        fun v(k: String) = img!!.attrs.firstOrNull { it.key == k }?.value
+        assertEquals("300px", v("图片宽"))
+        assertEquals("240px", v("图片高"))
+        assertEquals("完整", v("裁剪"))
+        // 导出 HTML：图片宽高 → width/height，裁剪 → object-fit
+        val (_, oc, rt) = runFull(src + "\n输出(1)")
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val html = UiDsl.generateHtml(rt.uiList.lastOrNull()!!)
+        assertTrue("应导出 width:300px：" + html.take(800), html.contains("width:300px"))
+        assertTrue("应导出 height:240px", html.contains("height:240px"))
+        assertTrue("裁剪 完整 应导出 object-fit:contain", html.contains("object-fit:contain"))
+    }
+
+    @Test
+    fun 容器块上的图片尺寸会下发给里面的图片() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="手电筒" 类="手电筒">
+   <图片 标识="图标" 源="flash.png"/>
+  </块>
+  <块 标识="相机" 类="相机">
+   <图片 标识="图标2" 源="cam.png"/>
+  </块>
+ </页面>
+ <样式>
+  .手电筒 { 宽: 40px; 高: 40px; 图片宽: 22px; 图片高: 22px; 裁剪: 完整; }
+  .相机 { 宽: 40px; 高: 40px; 图片宽: 20px; 图片高: 20px; 图片填充: 完整; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        fun 找(b: com.lnye.ide.lang.UiBlock, name: String): com.lnye.ide.lang.UiBlock? {
+            if (b.name == name) return b
+            for (c in b.children) 找(c, name)?.let { return it }
+            return null
+        }
+        val flash = desc.roots.mapNotNull { 找(it, "图标") }.firstOrNull()
+        assertTrue("应能解析到 图标", flash != null)
+        assertEquals("22px", flash!!.attrs.firstOrNull { it.key == "图片宽" }?.value)
+        assertEquals("22px", flash.attrs.firstOrNull { it.key == "图片高" }?.value)
+        assertEquals("完整", flash.attrs.firstOrNull { it.key == "裁剪" }?.value)
+        // 容器自己的 宽/高 不能下发给图片，只下发图片类属性
+        assertNull(flash.attrs.firstOrNull { it.key == "宽" })
+        val cam = desc.roots.mapNotNull { 找(it, "图标2") }.firstOrNull()!!
+        assertEquals("20px", cam.attrs.firstOrNull { it.key == "图片宽" }?.value)
+        assertEquals("完整", cam.attrs.firstOrNull { it.key == "图片填充" }?.value)
+        // 导出 HTML：内层 img 真的带上宽高与 object-fit
+        val (_, oc, rt) = runFull(src + "\n输出(1)")
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val html = UiDsl.generateHtml(rt.uiList.lastOrNull()!!)
+        assertTrue("图标 img 应有 width:22px：" + html.take(900), html.contains("width:22px"))
+        assertTrue("图标 img 应有 object-fit:contain", html.contains("object-fit:contain"))
+    }
+
+    @Test
+    fun 样式里能写图片宽高与裁剪() {
+        val src = """#lnye{
+ <页面>
+  <块 标识="锁屏" 类="锁屏">
+   <图片 标识="壁纸" 类="壁纸" 源="a.jpg"/>
+  </块>
+ </页面>
+ <样式>
+  .壁纸 { 宽: 300px; 高: 600px; 图片宽: 90%; 图片高: 80%; 裁剪: 完整; }
+ </样式>
+}"""
+        val desc = UiDsl.parse(src, 1)
+        fun 找(b: com.lnye.ide.lang.UiBlock, name: String): com.lnye.ide.lang.UiBlock? {
+            if (b.name == name) return b
+            for (c in b.children) 找(c, name)?.let { return it }
+            return null
+        }
+        val img = desc.roots.mapNotNull { 找(it, "壁纸") }.firstOrNull()
+        assertTrue("应能解析到标识=壁纸 的图片块", img != null)
+        assertEquals("90%", img!!.attrs.firstOrNull { it.key == "图片宽" }?.value)
+        assertEquals("80%", img.attrs.firstOrNull { it.key == "图片高" }?.value)
+        assertEquals("完整", img.attrs.firstOrNull { it.key == "裁剪" }?.value)
+        // 导出 HTML：图片宽高落到内层 <img>，裁剪=完整 → object-fit:contain
+        val (_, oc, rt) = runFull(src + "\n输出(1)")
+        assertTrue("期望运行成功：" + oc.display, oc.ok)
+        val html = UiDsl.generateHtml(rt.uiList.lastOrNull()!!)
+        assertTrue("应导出 width:90%：" + html.take(900), html.contains("width:90%"))
+        assertTrue("应导出 height:80%", html.contains("height:80%"))
+        assertTrue("裁剪=完整 应导出 object-fit:contain", html.contains("object-fit:contain"))
+        assertEquals("contain", UiDsl.imageFitCss("完整"))
+        assertEquals("fill", UiDsl.imageFitCss("拉伸"))
+        assertEquals("cover", UiDsl.imageFitCss("裁剪"))
     }
 
     @Test

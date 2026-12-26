@@ -400,7 +400,7 @@ object UiDsl {
     /** 外观属性：必须写在 <样式> 块里，标签内直接写就报错 */
     val STYLE_ATTRS: Set<String> = setOf(
         "宽", "高", "圆角", "背景色", "背景图", "文字色", "字号", "字重", "字体",
-        "字间距", "横向缩放", "数字等宽",
+        "字间距", "横向缩放", "数字等宽", "图片宽", "图片高", "图片缩放", "图片填充", "裁剪",
         "位置", "上", "右", "下", "左", "对齐", "竖对齐",
         "背景大小", "背景重复", "背景位置", "显示", "排列", "外边距", "内边距", "透明度", "层级"
     )
@@ -508,6 +508,7 @@ object UiDsl {
             if (roots.isEmpty()) fail("界面块是空的", "至少写一个 <页面>…</页面>")
             validateEvents()
             fillStyles()
+            inheritImageAttrs()
             return UiDesc(startLine, roots, events, "html", styles)
         }
 
@@ -588,7 +589,7 @@ object UiDsl {
                         )
                         fail(
                             "未知样式属性「$key」",
-                            "可用：宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/字间距/横向缩放/数字等宽/位置/上/右/下/左/对齐/竖对齐/背景大小/背景重复/背景位置/显示/排列/外边距/内边距/透明度/层级",
+                            "可用：宽/高/圆角/背景色/背景图/文字色/字号/字重/字体/字间距/横向缩放/数字等宽/图片宽/图片高/图片缩放/图片填充/裁剪/位置/上/右/下/左/对齐/竖对齐/背景大小/背景重复/背景位置/显示/排列/外边距/内边距/透明度/层级",
                             keyPos, keyLine
                         )
                     }
@@ -624,6 +625,30 @@ object UiDsl {
                         val old = b.attrs.firstOrNull { it.key == k }
                         if (old != null) b.attrs[b.attrs.indexOf(old)] = UiAttr(k, v, b.line)
                         else b.attrs.add(UiAttr(k, v, b.line))
+                    }
+                    walk(b.children)
+                }
+            }
+            walk(roots)
+        }
+
+        /* 容器块上的图片类属性（图片宽/图片高/图片缩放/图片填充/裁剪）下发给框内的 <图片> 子节点，
+           子节点自己写了就不覆盖。常见写法 <块 类="手电筒"><图片 源="x.png"/></块> 把图片尺寸
+           写在 .手电筒 规则里，不下发就完全不生效，看起来像「图片宽/裁剪没作用」。 */
+        private fun inheritImageAttrs() {
+            val 图片属性 = setOf("图片宽", "图片高", "图片缩放", "图片填充", "裁剪")
+            val 源属性 = setOf("源", "图片", "图像", "图片地址")
+            fun 自己有图(b: UiBlock) = b.attrs.any { it.key in 源属性 && it.value.isNotBlank() }
+            fun walk(blocks: List<UiBlock>) {
+                for (b in blocks) {
+                    if (!自己有图(b)) {
+                        val 来源 = b.attrs.filter { it.key in 图片属性 }
+                        if (来源.isNotEmpty()) {
+                            for (c in b.children) {
+                                if (c.tagType != "img") continue
+                                for (a in 来源) if (c.attrs.none { it.key == a.key }) c.attrs.add(UiAttr(a.key, a.value, c.line))
+                            }
+                        }
                     }
                     walk(b.children)
                 }
@@ -1069,6 +1094,26 @@ object UiDsl {
         "宽高比" to "aspect-ratio", "对象适配" to "object-fit",
         "竖对齐" to "vertical-align", "排列" to "flex-direction", "层级" to "z-index"
     )
+    /** 图片缩放：0.5 / 50 / 50% 都当成盒子尺寸的百分比，返回 CSS 值 */
+    fun scaleToPercent(raw: String): String {
+        val t = raw.trim()
+        if (t.endsWith("%")) return t
+        val n = t.toFloatOrNull() ?: return "100%"
+        val pct = if (n <= 1f) n * 100f else n
+        return pct.coerceIn(1f, 100f).toString().trimEnd('0').trimEnd('.') + "%"
+    }
+
+    /** 图片适配：裁剪/覆盖 → cover，完整/包含/适应 → contain，拉伸/铺满 → fill */
+    fun imageFitCss(raw: String): String {
+        val v = raw.trim()
+        return when {
+            v.contains("完整") || v.contains("包含") || v.contains("适应") || v.equals("contain", true) -> "contain"
+            v.contains("拉伸") || v.contains("铺满") || v.equals("fill", true) -> "fill"
+            v.contains("原始") || v.equals("none", true) -> "none"
+            else -> "cover"
+        }
+    }
+
     /** 字重：细 / 100 / 200 / normal / bold 都归一成 CSS font-weight */
     fun fontWeightCss(raw: String): String {
         val s = raw.trim()
@@ -1094,6 +1139,11 @@ object UiDsl {
         val styles = ArrayList<String>()
         val data = ArrayList<String>()
         var textContent = (block.map["文字"] as? StrV)?.v ?: ""
+        var imgSrc = ""
+        var imgW = ""
+        var imgH = ""
+        var imgScale = ""
+        var imgFit = "cover"
         val attrs = block.map["属性"] as? MapV
         if (attrs != null) {
             for ((k, vv) in attrs.map) {
@@ -1113,11 +1163,25 @@ object UiDsl {
                         styles.add("transform:scaleX(" + (if (n != null && n > 0f) n else 1f) + ")")
                         styles.add("transform-origin:center top")
                     }
+                    k == "图片填充" -> imgFit = when {
+                        raw.contains("完整") || raw.contains("适应") || raw.contains("contain", true) -> "contain"
+                        raw.contains("拉伸") || raw.contains("fill", true) -> "fill"
+                        else -> "cover"
+                    }
+                    k == "图片宽" -> imgW = raw.trim()
+                    k == "图片高" -> imgH = raw.trim()
+                    k == "图片缩放" -> imgScale = raw.trim()
                     k == "数字等宽" -> styles.add(
                         "font-variant-numeric:" + if (raw.contains("是") || raw.contains("真") || raw.equals("true", true)) "tabular-nums" else "normal"
                     )
                     k == "背景图" -> styles.add("background-image:url('" + raw + "');background-size:cover")
-                    k == "源" -> styles.add("object-fit:cover")
+                    // 裁剪 / 填充 都是「图在盒子里的适配方式」，作用在内层 <img> 上，不是盒子自己的 CSS
+                    k == "裁剪" || k == "填充" -> imgFit = when {
+                        raw.contains("完整") || raw.contains("适应") || raw.contains("contain", true) -> "contain"
+                        raw.contains("拉伸") || raw.contains("fill", true) -> "fill"
+                        else -> "cover"
+                    }
+                    k == "源" -> imgSrc = raw.trim()
                     k == "类" || k == "样式" -> data.add("data-" + k + "=\"" + escapeHtml(raw) + "\"")
                     k == "边框" -> styles.add("border:" + raw.trim().split(Regex("\\s+")).joinToString(" ") {
                         NAMED_COLORS[it.lowercase()] ?: it
@@ -1141,8 +1205,16 @@ object UiDsl {
         val children = ArrayList<String>()
         (block.map["子"] as? ArrV)?.let { a -> for (c in a.list) if (c is MapV) children.add(blockToHtml(c, eventMap)) }
         val dataAttr = if (data.isNotEmpty()) " " + data.joinToString(" ") else ""
+        // 图片：内层 <img> 撑满盒子；图片宽/图片高/图片缩放 控制图本身大小，居中显示
+        var imgHtml = ""
+        if (imgSrc.isNotEmpty()) {
+            val w = imgW.ifEmpty { if (imgScale.isNotEmpty()) scaleToPercent(imgScale) else "100%" }
+            val h = imgH.ifEmpty { if (imgScale.isNotEmpty()) scaleToPercent(imgScale) else "100%" }
+            imgHtml = "<img class=\"lnye-img\" src=\"" + escapeHtml(imgSrc) + "\" style=\"display:block;margin:auto;width:" + w + ";height:" + h + ";object-fit:" + imgFit + "\">"
+        }
         return "<div class=\"lnye-box\" data-name=\"" + escapeHtml(name) + "\"" + dataAttr + " style=\"" + styles.joinToString(";") + "\">" +
             (if (textContent.isNotEmpty()) "<span class=\"lnye-text\">" + escapeHtml(textContent) + "</span>" else "") +
+            imgHtml +
             (if (children.isNotEmpty()) "\n" + children.joinToString("\n") + "\n" else "") +
             "</div>"
     }

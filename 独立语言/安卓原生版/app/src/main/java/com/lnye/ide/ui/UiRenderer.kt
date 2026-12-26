@@ -491,7 +491,7 @@ private fun BlockView(ui: MapV, block: MapV, p: Palette, onEvent: (String, Strin
             UiImage(bgImage, "覆盖", null, null, null, baseDir, Modifier.fillMaxSize())
         }
         if (imageSrc.isNotEmpty()) {
-            UiImage(imageSrc, a("裁剪") ?: a("填充"), imgW, imgH, imgRatio, baseDir, Modifier.fillMaxSize())
+            UiImage(imageSrc, a("图片填充") ?: a("裁剪") ?: a("填充"), imgW, imgH, imgRatio, baseDir, Modifier.fillMaxSize())
         }
         if (text.isNotEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = boxAlign) {
